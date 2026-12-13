@@ -303,6 +303,11 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
 
             if (!mustStop)
             {
+                if (target.Choice is not null && devices.LaunchTools?.Selection == target.Choice)
+                {
+                    devices.LaunchTools.Clear.Execute(null);
+                }
+
                 Status = text.Get("sessions.status.running");
             }
 

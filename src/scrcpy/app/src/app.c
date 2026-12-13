@@ -22,6 +22,7 @@
 #include "events.h"
 #ifdef _WIN32
 # include "ipc/ipc_json.h"
+# include "sys/win/mirror_tools.h"
 # include "ipc/machine.h"
 # include "ipc/machine_exit.h"
 #endif
@@ -63,6 +64,7 @@ struct sc_app {
     bool retirement_quit_is_terminal;
 #ifdef _WIN32
     struct sc_session_metrics retired_metrics;
+    struct sc_mirror_tools *tools;
     sc_tick next_clipboard_poll;
 #endif
 };
@@ -373,6 +375,7 @@ sc_app_wait(struct sc_app *s, bool has_screen, bool reconnect,
 #ifdef _WIN32
         if (has_screen && s->state == SC_APP_STREAMING) {
             sc_app_poll_clipboard(s);
+            sc_mirror_tools_poll(&s->tools, &s->screen);
         }
 #endif
 
@@ -586,6 +589,9 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
     memset(&scrcpy, 42, sizeof(scrcpy));
 #endif
     struct sc_app *s = &scrcpy;
+#ifdef _WIN32
+    s->tools = NULL;
+#endif
 
     const struct sc_connection_launch_plan *plan = options->connection_plan;
     bool reconnect = plan && plan->reconnect;
@@ -912,6 +918,9 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
                                       "unknown", "unknown");
         }
 #endif
+#ifdef _WIN32
+        sc_mirror_tools_suspend(s->tools);
+#endif
         if (retry_session && screen_initialized) {
             sc_screen_prepare_reconnect(&s->screen);
         }
@@ -987,6 +996,8 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
             sc_retire_presentation(s, dispatcher);
 #ifdef _WIN32
             sc_machine_set_window(NULL);
+            sc_mirror_tools_destroy(s->tools);
+            s->tools = NULL;
 #endif
             sc_screen_destroy(&s->screen);
         }

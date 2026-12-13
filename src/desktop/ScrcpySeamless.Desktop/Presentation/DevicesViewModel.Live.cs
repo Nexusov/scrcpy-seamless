@@ -262,6 +262,11 @@ public sealed partial class DevicesViewModel
         {
             if (SetProperty(ref selectedObservedDevice, value))
             {
+                foreach (PhoneConnection route in PhoneCards.SelectMany(card => card.Connections))
+                {
+                    route.Selected = route.Choice == value;
+                }
+
                 OnPropertyChanged(nameof(SelectedObservedDevice));
             }
         }
@@ -575,7 +580,9 @@ public sealed partial class DevicesViewModel
             AdbResult<IReadOnlyList<AdbMdnsService>> services = await discovery!.GetServicesAsync(
                 ownedCancellation.Token);
             AdbResult<IReadOnlyList<AdbDevice>> devices = await discovery.GetDevicesAsync(ownedCancellation.Token);
-            dispatch!(() => PublishDiscovery(generation, devices, services));
+            var identities = await ReadNetworkIdentitiesAsync(devices, ownedCancellation.Token);
+            ownedCancellation.Token.ThrowIfCancellationRequested();
+            dispatch!(() => PublishDiscovery(generation, devices, services, identities));
         }
         catch (OperationCanceledException) when (ownedCancellation.IsCancellationRequested)
         {
@@ -629,23 +636,28 @@ public sealed partial class DevicesViewModel
     }
 
     /// <summary>Runs a captured pairing attempt without retaining its visible code.</summary>
-    private async Task PairCoreAsync(CancellationToken cancellationToken)
+    private async Task PairCoreAsync(CancellationToken cancellationToken, IAdbQrGateway? qrGateway = null)
     {
-        PairEligibility eligibility = EvaluatePairEligibility();
+        PairEligibility? manual = null;
 
-        if (!eligibility.IsAvailable || eligibility.Endpoint is null)
+        if (qrGateway is null)
         {
-            PairingMessage = text.Get(eligibility.MessageKey);
-            return;
+            manual = EvaluatePairEligibility();
+
+            if (!manual.IsAvailable || manual.Endpoint is null)
+            {
+                PairingMessage = text.Get(manual.MessageKey);
+                return;
+            }
         }
 
-        NetworkEndpoint endpoint = eligibility.Endpoint;
-        string code = PairingCode;
+        string code = qrGateway is null ? PairingCode : string.Empty;
         PairingCode = string.Empty;
         long generation = ++pairingGeneration;
         CancellationTokenSource ownedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         pairingCancellation = ownedCancellation;
         isPairing = true;
+        IsQrPairing = qrGateway is not null;
         PairingOutcome = null;
         PairingMessage = text.Get("devices.live.pairing");
         OnPropertyChanged(nameof(IsPairing));
@@ -662,8 +674,9 @@ public sealed partial class DevicesViewModel
             // Pair waits until a cancelled discovery process has actually settled.
             await discoveryGate.WaitAsync(ownedCancellation.Token);
             enteredDiscoveryGate = true;
-            AdbResult<AdbPairingOutcome> result = await pairing!.PairAsync(endpoint, code, null,
-                null, ownedCancellation.Token);
+            AdbResult<AdbPairingOutcome> result = qrGateway is not null
+                ? await ScanQrAsync(qrGateway, ownedCancellation.Token)
+                : await pairing!.PairAsync(manual!.Endpoint!, code, null, null, ownedCancellation.Token);
             dispatch!(() => PublishPairing(generation, result));
         }
         catch (OperationCanceledException) when (ownedCancellation.IsCancellationRequested)
@@ -702,6 +715,7 @@ public sealed partial class DevicesViewModel
 
         pairingCancellation?.Cancel();
         pairingGeneration++;
+        ClearQr();
         isPairing = false;
         PairingCode = string.Empty;
         PairingMessage = text.Get("devices.live.pairCancelled");
@@ -840,11 +854,13 @@ public sealed partial class DevicesViewModel
     public void DisposeLive()
     {
         liveDisposed = true;
+        WatchUsb = false;
         discoveryGeneration++;
         pairingGeneration++;
         connectionGeneration++;
         discoveryCancellation?.Cancel();
         pairingCancellation?.Cancel();
+        ClearQr();
         connectionCancellation?.Cancel();
         if (isConnecting)
         {
@@ -893,7 +909,7 @@ public sealed partial class DevicesViewModel
 
     /// <summary>Publishes a current ADB result without guessing profile or device equivalence.</summary>
     private void PublishDiscovery(long generation, AdbResult<IReadOnlyList<AdbDevice>> devices,
-        AdbResult<IReadOnlyList<AdbMdnsService>> services)
+        AdbResult<IReadOnlyList<AdbMdnsService>> services, IReadOnlyDictionary<ulong, string> identities)
     {
         if (liveDisposed || generation != discoveryGeneration)
         {
@@ -912,6 +928,8 @@ public sealed partial class DevicesViewModel
                 ObservedDevices.Add(new ObservedDeviceChoice(device, DescribeObservedDevice(device)));
             }
 
+            networkIdentities = identities;
+            UpdatePhoneCards();
             SelectedDeviceChoice = ObservedDevices.FirstOrDefault(choice => choice.Device.Serial == selectedSerial);
             DiscoveryStateChanged(ObservedDevices.Count == 0 ? LiveDiscoveryState.Empty : LiveDiscoveryState.Ready,
                 null);
@@ -947,33 +965,37 @@ public sealed partial class DevicesViewModel
         OnPropertyChanged(nameof(PairingDiscoveryStatusLabel));
         NotifyPairEligibility();
         OnPropertyChanged(nameof(CanConnect));
+        ObserveUsbArrival();
     }
 
     /// <summary>Labels model, route and actual ADB selector separately without equating their identities.</summary>
     private string DescribeObservedDevice(AdbDevice device)
     {
         string model = device.Model ?? text.Get("devices.live.unknownModel");
-        string route = text.Get(device.TransportKind switch
-        {
-            AdbTransportKind.Usb => "devices.live.routeUsb",
-            AdbTransportKind.Network => "devices.live.routeNetwork",
-            _ => "devices.live.routeUnknown",
-        });
+        string route = RouteLabel(device);
+        string state = StateLabel(device);
         string selector = text.Get(device.TransportKind switch
         {
             AdbTransportKind.Usb => "devices.live.usbSelector",
             AdbTransportKind.Network => "devices.live.networkSelector",
             _ => "devices.live.adbSelector",
         });
-        string state = text.Get(device.State switch
+        return $"{model} · {route} · {state} · {selector}: {device.Serial}";
+    }
+
+    private string RouteLabel(AdbDevice device) => text.Get(device.TransportKind switch
+        {
+            AdbTransportKind.Usb => "devices.live.routeUsb",
+            AdbTransportKind.Network => "devices.live.routeNetwork",
+            _ => "devices.live.routeUnknown",
+        });
+    private string StateLabel(AdbDevice device) => text.Get(device.State switch
         {
             AdbDeviceState.Device => "devices.availability.available",
             AdbDeviceState.Unauthorized => "devices.availability.unauthorized",
             AdbDeviceState.Offline => "devices.availability.offline",
             _ => "devices.availability.unavailable",
         });
-        return $"{model} · {route} · {state} · {selector}: {device.Serial}";
-    }
 
     /// <summary>Preserves a previously observed list on failure and marks it non-authoritative.</summary>
     private void PublishDiscoveryFailure(long generation)
@@ -1029,7 +1051,9 @@ public sealed partial class DevicesViewModel
             {
                 AdbFailureKind.Unavailable => "devices.live.pairUnavailable",
                 AdbFailureKind.TimedOut => "devices.live.pairTimedOut",
-                AdbFailureKind.PairingRejected => "devices.live.pairRejected",
+                AdbFailureKind.QrExpired => "devices.live.qrTimeout",
+                AdbFailureKind.MdnsUnavailable => "doctor.mdnsUnavailable",
+                AdbFailureKind.PairingRejected when !IsQrPairing => "devices.live.pairRejected",
                 AdbFailureKind.MalformedResponse => "devices.live.pairResponseUnknown",
                 _ => "devices.live.pairProcessFailed",
             });
@@ -1068,6 +1092,7 @@ public sealed partial class DevicesViewModel
     private void FinishPairing()
     {
         isPairing = false;
+        ClearQr();
         PairingCode = string.Empty;
         OnPropertyChanged(nameof(IsPairing));
         OnPropertyChanged(nameof(CanRefresh));

@@ -43,6 +43,34 @@ public sealed class LanguageSettingsTests
     }
 
     [Fact]
+    public void OfflineRc4UpgradeOnlyAcceptsPinnedCompletePreviousPacks()
+    {
+        using var root = new PreferencesTestDirectory();
+        var catalog = LanguageSettingsViewModel.Catalog;
+        using var store = new ScrcpySeamless.Infrastructure.Localization.LanguagePackStore(root.Path, catalog,
+            (bytes, locale) => PresentationText.TryReadPack(bytes, locale, out _));
+        string folder = Path.Combine(root.Path, "translations");
+        Directory.CreateDirectory(folder);
+
+        foreach (var pack in catalog)
+        {
+            string json = Encoding.UTF8.GetString(Pack(pack.Locale));
+            int split = json.IndexOf(",\n    \"devices.live.watchUsb\"", StringComparison.Ordinal);
+            var prior = Encoding.UTF8.GetBytes(json[..split] + "\n  }\n}\n");
+            Assert.Equal(pack.PreviousSha256, Convert.ToHexStringLower(SHA256.HashData(prior)));
+            string path = Path.Combine(folder, pack.Locale + ".json");
+            File.WriteAllBytes(path, prior);
+            var restored = store.ReadInstalled(pack.Locale);
+            Assert.NotNull(restored);
+            Assert.True(PresentationText.TryReadPack(restored, pack.Locale, out var messages));
+            Assert.True(PresentationText.TryReadPack(Pack(pack.Locale), pack.Locale, out var current));
+            Assert.Equal(current!["tools.title"], messages!["tools.title"]);
+            File.AppendAllText(path, " ");
+            Assert.Null(store.ReadInstalled(pack.Locale));
+        }
+    }
+
+    [Fact]
     public void RejectsWrongLocaleMissingKeyUnexpectedFormatAndDuplicateProperty()
     {
         string json = Encoding.UTF8.GetString(Pack("ru"));

@@ -95,6 +95,8 @@ if host_machine.system() == 'windows'
     src += [
         'src/util/command.c',
         'src/sys/win/file.c',
+        'src/sys/win/mirror_clip.c',
+        'src/sys/win/mirror_tools.c',
         'src/sys/win/process.c',
         'src/ipc/ipc_frame.c',
         'src/ipc/ipc_json.c',
@@ -162,6 +164,7 @@ if host_machine.system() == 'windows'
     dependencies += cc.find_library('ws2_32')
     dependencies += cc.find_library('rpcrt4')
     dependencies += cc.find_library('psapi')
+    dependencies += cc.find_library('gdi32')
 endif
 
 check_functions = [
@@ -685,6 +688,14 @@ if get_option('buildtype') == 'debug'
          args: ['--selftest', meson.project_source_root() / '../../spec/device-protocol/golden'])
 
     if host_machine.system() == 'windows'
+        mirror_clip_test = executable('test_mirror_clip', [
+            'tests/test_mirror_clip.c',
+            'src/sys/win/mirror_clip.c',
+        ], include_directories: include_directories('src'),
+           dependencies: [dependency('sdl3')],
+        )
+        test('test_mirror_clip', mirror_clip_test)
+
         machine_exit_test = executable('test_machine_exit', [
             'tests/test_machine_exit.c',
             'src/ipc/machine_exit.c',

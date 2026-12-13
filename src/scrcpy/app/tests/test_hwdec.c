@@ -221,6 +221,50 @@ test_decoder_selection(void) {
     avcodec_free_context(&ctx);
 }
 
+// Exercise short rows, full SSE2 groups and tails, including offset input
+// planes and nonzero row padding. Check against NV12's byte layout directly.
+static void
+test_nv12_rows(int width, int height, int padding) {
+    AVFrame *nv12 = av_frame_alloc();
+    AVFrame *scratch = av_frame_alloc();
+    assert(nv12 && scratch);
+    nv12->format = AV_PIX_FMT_NV12;
+    nv12->width = width;
+    nv12->height = height;
+    int cw = (width + 1) / 2;
+    int ch = (height + 1) / 2;
+    nv12->linesize[0] = width + padding;
+    nv12->linesize[1] = 2 * cw + padding;
+    int luma = height * nv12->linesize[0];
+    int chroma = ch * nv12->linesize[1];
+    nv12->buf[0] = av_buffer_alloc(luma + chroma + 2);
+    assert(nv12->buf[0]);
+    nv12->data[0] = nv12->buf[0]->data + 1;
+    nv12->data[1] = nv12->data[0] + luma + 1;
+    for (int i = 0; i < luma; ++i) {
+        nv12->data[0][i] = (uint8_t) (i * 43);
+    }
+    for (int i = 0; i < chroma; ++i) {
+        nv12->data[1][i] = (uint8_t) (255 - i * 19);
+    }
+
+    assert(sc_hwdec_to_planar(nv12, scratch) == scratch);
+    assert(av_buffer_get_ref_count(nv12->buf[0]) == 1);
+    for (int y = 0; y < height; ++y) {
+        assert(!memcmp(scratch->data[0] + y * scratch->linesize[0],
+                       nv12->data[0] + y * nv12->linesize[0], width));
+    }
+    for (int y = 0; y < ch; ++y) {
+        const uint8_t *uv = nv12->data[1] + y * nv12->linesize[1];
+        for (int x = 0; x < cw; ++x) {
+            assert(scratch->data[1][y * scratch->linesize[1] + x] == uv[2 * x]);
+            assert(scratch->data[2][y * scratch->linesize[2] + x] == uv[2 * x + 1]);
+        }
+    }
+    av_frame_free(&nv12);
+    av_frame_free(&scratch);
+}
+
 static void
 test_conversion_owns_visible_frame_and_metadata(void) {
     AVFrame *nv12 = av_frame_alloc();
@@ -442,6 +486,13 @@ int
 main(void) {
     test_decoder_selection();
     test_conversion_owns_visible_frame_and_metadata();
+    test_nv12_rows(1, 1, 0);
+    test_nv12_rows(30, 5, 5);   // 15 UV pairs
+    test_nv12_rows(31, 7, 0);   // 16 UV pairs
+    test_nv12_rows(33, 3, 5);   // 16 + 1
+    test_nv12_rows(93, 13, 3);  // 32 + 15
+    test_nv12_rows(1920, 8, 0);
+    test_nv12_rows(1919, 9, 7);
     test_fallback_per_video_session();
     test_forced_video_failures();
     test_decoder_publishes_only_owned_software_frames();

@@ -1,5 +1,29 @@
 # Changes from scrcpy 4.0
 
+## Portable 2.0 RC5
+
+- Devices groups a USB connection with its verified Wi-Fi route. The
+  connection check compares addresses without writing to the profile.
+  A saved USB phone can be armed for one launch on its next reconnection.
+- Pair via the Wireless debugging QR scanner or enter the six-digit code.
+  The QR invitation is local to the open pairing step and expires after
+  two minutes. Both methods require Android wireless debugging.
+- Use Ctrl+K inside the control center to find pages, options, devices and
+  loaded apps. A user-assigned command on that key takes precedence.
+- Load phone apps on demand, mark favorites and choose a virtual display.
+  Gaming, Presentation and Max quality apply to one launch. Work uses
+  saved settings. The existing preflight still checks incompatible options.
+- Copy a picture, or select a region with Win+Shift+S, then request local
+  Windows OCR or explicitly save the PNG in the phone's Downloads folder.
+  OCR uses installed recognition languages. There is no background image sync.
+- The Windows mirror has a per-window tool strip. Use MOD+F8 to hide or
+  show it. It supports navigation, volume, screen power, a local freeze,
+  compact mode, pinning, FPS, PNG to Pictures, clipboard image copy and
+  silent GIF clips to Videos (up to 15 seconds at 5 fps). Customize and
+  Dock affect that window. The strip currently uses English labels.
+- On x64, the D3D11VA download path splits NV12 chroma with SSE2 and
+  copies contiguous luma in one pass. Rendering still uses system memory.
+
 ## Windows x64 development source
 
 The client/server pair now targets [scrcpy 5.1](upstream/PORTS.md#scrcpy-51-for-windows-x64).

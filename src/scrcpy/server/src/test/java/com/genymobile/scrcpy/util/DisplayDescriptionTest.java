@@ -10,6 +10,14 @@ import org.junit.Test;
 
 public class DisplayDescriptionTest {
     @Test
+    public void desktopCatalogIsAnExplicitListOnlyMode() {
+        Options options = Options.parse(BuildConfig.VERSION_NAME, "list_apps=desktop");
+        Assert.assertTrue(options.getList());
+        Assert.assertTrue(options.getDesktopCatalog());
+        Assert.assertFalse(Options.parse(BuildConfig.VERSION_NAME, "list_apps=true").getDesktopCatalog());
+    }
+
+    @Test
     public void virtualDisplayNameDefaultsToScrcpyAndPreservesCustomName() {
         Assert.assertEquals("scrcpy", Options.parse(BuildConfig.VERSION_NAME).getVDName());
         Options options = Options.parse(BuildConfig.VERSION_NAME, "new_display=800x600/320", "vd_name=Desktop = 2");

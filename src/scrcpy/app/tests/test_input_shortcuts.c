@@ -258,6 +258,37 @@ test_taps_repeats_and_conditions(void) {
 }
 
 static void
+test_panel_shortcuts(void) {
+    struct shortcut_fixture fixture;
+    fixture_init(&fixture, "{}", false, true);
+    struct sc_input_manager *im = &fixture.manager;
+    uint64_t generation = SC_INPUT_TEST_GENERATION;
+    unsigned down = injected_down, up = injected_up;
+    sc_input_manager_tap(im, generation, SC_SHORTCUT_ACTION_HOME);
+    assert(injected_down == down && injected_up == up);
+    assert(sc_input_manager_mark_presented(im, generation));
+    sc_input_manager_tap(im, generation + 1, SC_SHORTCUT_ACTION_HOME);
+    assert(injected_down == down && injected_up == up);
+    sc_input_manager_tap(im, generation, SC_SHORTCUT_ACTION_HOME);
+    assert(injected_down == down + 1 && injected_up == up + 1);
+    assert(injected_key == AKEYCODE_HOME);
+    fixture.screen.paused = true;
+    sc_input_manager_tap(im, generation, SC_SHORTCUT_ACTION_HOME);
+    assert(injected_down == down + 1 && injected_up == up + 1);
+
+#ifdef _WIN32
+    send_key(&fixture, SDLK_F8, SDL_SCANCODE_F8, SDL_KMOD_LALT, true, false);
+    send_key(&fixture, SDLK_F8, SDL_SCANCODE_F8, SDL_KMOD_LALT, true, true);
+    send_key(&fixture, SDLK_F8, SDL_SCANCODE_F8, 0, false, false);
+    assert(fixture.screen.tools_hidden);
+    send_key(&fixture, SDLK_F8, SDL_SCANCODE_F8, SDL_KMOD_LALT, true, false);
+    send_key(&fixture, SDLK_F8, SDL_SCANCODE_F8, 0, false, false);
+    assert(!fixture.screen.tools_hidden);
+#endif
+    sc_input_manager_destroy(im);
+}
+
+static void
 test_quit_press_once(void) {
     struct shortcut_fixture fixture;
     fixture_init(&fixture, "{}", false, false);
@@ -305,6 +336,7 @@ main(int count, char **arguments) {
     test_text_and_aliases();
     test_every_action_remaps();
     test_taps_repeats_and_conditions();
-    puts("input shortcuts: 8 groups, all 34 remapped actions");
+    test_panel_shortcuts();
+    puts("input shortcuts: 9 groups, all 34 remapped actions");
     return 0;
 }

@@ -99,6 +99,7 @@ public sealed class NormalDesktopComposition
             return false;
         }
 
+        Devices.LaunchTools?.Close();
         Devices.DisposeLive();
         bool settled = await Devices.ShutdownLiveAsync();
 
@@ -332,6 +333,8 @@ public static class NormalDesktopFactory
                     adbChildEnvironment));
                 devices.AttachLiveServices(new AdbDiscoveryService(gateway), new AdbPairingService(gateway),
                     action => Dispatcher.UIThread.Post(action), gateway);
+                devices.AttachTools(new PhoneTools(AdbProcessRunner.ForAppCatalog(readyBundle.AdbExecutablePath,
+                    adbChildEnvironment), readyBundle.ServerPath), text, paths.Directory);
                 profiles.AttachObservedDevices(devices);
             }
         }

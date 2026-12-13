@@ -115,3 +115,8 @@ Keep direct NuGet versions in `Directory.Packages.props`, the exact SDK in
 `global.json`, and transitive dependency graphs in project lock files. Use
 compiled bindings for typed Avalonia views. Verify locked restore, Release build
 and all Core/Infrastructure/Avalonia headless tests after changing these projects.
+
+Preserve the previous digest and the complete RC5 supplement for offline
+language upgrades. Keep app enumeration, image transfer and OCR explicit.
+Bind phone operations to the selected live transport and settle them on
+close. Never persist QR secrets or commit one-session options to profiles.

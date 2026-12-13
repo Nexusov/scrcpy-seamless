@@ -1,11 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <OutputType>WinExe</OutputType>
     <Version>2.0.0-rc.1</Version>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Net.Codecrete.QrCodeGenerator" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
@@ -30,6 +33,7 @@
       <LogicalName>ScrcpySeamless.Desktop.Resources.Options.GeneratedOptionResources.en.json</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="Resources/Options/VirtualDisplayName.json" />
+    <EmbeddedResource Include="Resources/Options/LaunchTools.json" />
     <EmbeddedResource Include="../../../lang/catalog.json">
       <WithCulture>false</WithCulture>
       <LogicalName>ScrcpySeamless.Desktop.Resources.LanguageCatalog.json</LogicalName>

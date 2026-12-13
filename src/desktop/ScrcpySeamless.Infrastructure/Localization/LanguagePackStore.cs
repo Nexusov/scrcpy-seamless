@@ -5,12 +5,12 @@ using System.Text.RegularExpressions;
 
 namespace ScrcpySeamless.Infrastructure.Localization;
 
-public sealed record LanguagePack(string Locale, string Name, int Bytes, string Sha256);
+public sealed record LanguagePack(string Locale, string Name, int Bytes, string Sha256, string? PreviousSha256 = null);
 
 /// <summary>Installs only catalogued packs. The primary Desktop serializes changes within its data root.</summary>
 public sealed class LanguagePackStore : IDisposable
 {
-    private const string BaseUrl = "https://raw.githubusercontent.com/Nexusov/scrcpy-seamless/2.0/language-packs/lang/";
+    private const string BaseUrl = "https://raw.githubusercontent.com/Nexusov/scrcpy-seamless/2.0/portable-ui-rc5/lang/";
     private const int MaximumPackBytes = 256 * 1024;
     private const int MaximumLocaleBytes = 7;
     private const int ChunkBytes = 8192;
@@ -65,7 +65,14 @@ public sealed class LanguagePackStore : IDisposable
 
         var pack = GetPack(locale);
         var bytes = ReadBounded(PackPath(pack), pack.Bytes);
-        return bytes is not null && Matches(pack, bytes) ? bytes : null;
+        if (bytes is null)
+        {
+            return null;
+        }
+
+        bool previous = pack.PreviousSha256 is not null &&
+            string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), pack.PreviousSha256, StringComparison.OrdinalIgnoreCase);
+        return (previous ? validate(bytes, locale) : Matches(pack, bytes)) ? bytes : null;
     }
 
     public void Select(string locale)

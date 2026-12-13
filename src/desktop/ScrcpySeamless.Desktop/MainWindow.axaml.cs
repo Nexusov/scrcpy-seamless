@@ -37,6 +37,7 @@ public partial class MainWindow : Window
         Classes.Set("motion", DesktopMotionPreference.IsEnabled());
         DataContext = viewModel;
         closeText = viewModel.Text;
+        AddHandler(KeyDownEvent, OnCommandGesture, RoutingStrategies.Tunnel);
         UpdateCaption(viewModel);
         Closing += OnClosing;
         PropertyChanged += (_, change) =>
@@ -156,6 +157,7 @@ public partial class MainWindow : Window
     /// <summary>Activates only committed Desktop command bindings in the local window.</summary>
     public void ApplyShortcuts(DesktopShortcutPreferences preferences)
     {
+        assignedKeys = preferences;
         KeyBindings.Clear();
         Bind(DesktopCommandIds.ShowDevices, () => ((ShellViewModel)DataContext!).ShowDevices());
         Bind(DesktopCommandIds.ShowSettings, () => ((ShellViewModel)DataContext!).ShowSettings());

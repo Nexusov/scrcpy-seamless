@@ -15,6 +15,8 @@
 #define SDL_GetWindowID sc_screen_test_window_id
 #define SDL_GetKeyboardFocus sc_screen_test_keyboard_focus
 #define SDL_SetRenderDrawColor sc_screen_test_draw_color
+#define SDL_GetCurrentRenderOutputSize sc_screen_test_output_size
+#define SDL_RenderReadPixels sc_screen_test_read_pixels
 #define SDL_RenderTexture sc_screen_test_render_texture
 #define SDL_RenderTextureRotated sc_screen_test_render_rotated
 #define SDL_SetWindowAspectRatio sc_screen_test_aspect_ratio
@@ -38,6 +40,8 @@ SDL_WindowID sc_screen_test_window_id(SDL_Window *window);
 SDL_Window *sc_screen_test_keyboard_focus(void);
 bool sc_screen_test_draw_color(SDL_Renderer *renderer, Uint8 red, Uint8 green,
                                Uint8 blue, Uint8 alpha);
+bool sc_screen_test_output_size(SDL_Renderer *renderer, int *w, int *h);
+SDL_Surface *sc_screen_test_read_pixels(SDL_Renderer *renderer, const SDL_Rect *rect);
 bool sc_screen_test_render_texture(SDL_Renderer *renderer, SDL_Texture *texture,
                                    const SDL_FRect *source,
                                    const SDL_FRect *destination);

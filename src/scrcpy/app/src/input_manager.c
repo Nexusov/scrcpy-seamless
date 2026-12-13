@@ -755,6 +755,19 @@ sc_input_manager_execute_shortcut(struct sc_input_manager *im,
     return false;
 }
 
+void
+sc_input_manager_tap(struct sc_input_manager *im, uint64_t generation,
+                     enum sc_shortcut_action action) {
+    if (!sc_input_manager_is_ready(im) || generation != im->binding.generation) {
+        return;
+    }
+
+    bool admitted = sc_input_manager_execute_shortcut(im, action, true, false, false);
+    if (admitted && sc_input_manager_is_held_shortcut(action)) {
+        sc_input_manager_execute_shortcut(im, action, false, false, true);
+    }
+}
+
 static struct sc_shortcut_press *
 sc_input_manager_find_shortcut_press(struct sc_input_manager *im,
                                      const SDL_KeyboardEvent *event) {
@@ -801,6 +814,19 @@ sc_input_manager_process_shortcut(struct sc_input_manager *im,
     enum sc_shortcut_action action = sc_shortcut_map_match(&im->shortcuts, event->key,
         modifiers, im->sdl_shortcut_mods, im->camera, im->key_repeat, &claimed);
 
+#ifdef _WIN32
+    // Keep configured gestures authoritative, including user remaps of MOD+F8.
+    bool tools = !claimed && im->screen->video && event->key == SDLK_F8
+              && sc_shortcut_mods_is_shortcut_mod(im->sdl_shortcut_mods, modifiers)
+              && !(modifiers & SDL_KMOD_SHIFT);
+    if (tools) {
+        if (down && !event->repeat) {
+            im->screen->tools_hidden = !im->screen->tools_hidden;
+        }
+        // Record this local press too, so releasing MOD first can't leak F8 up.
+        claimed = true;
+    }
+#endif
     if (!claimed) {
         if (down && !namespace_key) {
             for (unsigned index = 0; index < SC_SHORTCUT_MAX_PRESSED; ++index) {

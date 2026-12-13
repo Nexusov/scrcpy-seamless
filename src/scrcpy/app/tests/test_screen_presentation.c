@@ -40,6 +40,8 @@ static SDL_Renderer *const owned_renderer = (SDL_Renderer *) &renderer_token;
 static SDL_Texture *const owned_texture = (SDL_Texture *) &texture_token;
 static struct {
     bool fail_window;
+    bool oversized;
+    unsigned readbacks;
     bool fail_renderer;
     bool fail_texture_init;
     bool texture_mipmaps;
@@ -382,6 +384,21 @@ sc_screen_test_draw_color(SDL_Renderer *renderer, Uint8 red, Uint8 green,
     assert(renderer == owned_renderer);
     (void) red; (void) green; (void) blue; (void) alpha;
     return !effects.fail_draw_color;
+}
+
+bool
+sc_screen_test_output_size(SDL_Renderer *renderer, int *w, int *h) {
+    assert(renderer == owned_renderer);
+    *w = effects.oversized ? 8192 : TEST_FRAME_WIDTH;
+    *h = effects.oversized ? 8192 : TEST_FRAME_HEIGHT;
+    return true;
+}
+
+SDL_Surface *
+sc_screen_test_read_pixels(SDL_Renderer *renderer, const SDL_Rect *rect) {
+    assert(renderer == owned_renderer && !rect);
+    ++effects.readbacks;
+    return SDL_CreateSurface(TEST_FRAME_WIDTH, TEST_FRAME_HEIGHT, SDL_PIXELFORMAT_RGB24);
 }
 
 /** Control texture rendering separately from texture upload and presentation. */
@@ -902,6 +919,18 @@ test_presentation_gate(void) {
     present_frame(&context, frame);
     assert(sc_input_manager_is_ready(&context.screen.im));
     assert(effects.readiness == TEST_FIRST_READINESS && effects.captured);
+#ifdef _WIN32
+    effects.oversized = true;
+    assert(!sc_screen_capture(&context.screen) && !effects.readbacks);
+    effects.oversized = false;
+    SDL_Surface *capture = sc_screen_capture(&context.screen);
+    assert(capture && capture->format == SDL_PIXELFORMAT_XRGB8888);
+    assert(capture->w == TEST_FRAME_WIDTH && capture->h == TEST_FRAME_HEIGHT);
+    assert(effects.readbacks == 1 && effects.readiness == TEST_FIRST_READINESS);
+    SDL_DestroySurface(capture);
+    effects.fail_present = true;
+    assert(!sc_screen_capture(&context.screen) && effects.readbacks == 2);
+#endif
     assert(context.screen.frame->pts == frame->pts);
     assert(av_buffer_get_ref_count(frame->buf[0]) == 2);
     av_frame_free(&frame);

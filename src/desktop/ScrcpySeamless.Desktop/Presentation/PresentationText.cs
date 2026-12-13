@@ -98,6 +98,23 @@ public sealed class PresentationText
                 AddVirtualDisplayName(locale, translated);
             }
 
+            // Offline upgrades keep installed RC4 packs. Never fill a partially supplied set.
+            if (!translated.Keys.Any(key => key.StartsWith("tools.", StringComparison.Ordinal)))
+            {
+                using var additions = ReadResource("ScrcpySeamless.Desktop.Resources.Options.LaunchTools.json");
+
+                if (additions.RootElement.TryGetProperty(locale, out var fields))
+                {
+                    foreach (var field in fields.EnumerateObject())
+                    {
+                        if (!translated.TryAdd(field.Name, field.Value.GetString()!))
+                        {
+                            return false;
+                        }
+                    }
+                }
+            }
+
             if (translated.Count != English.Count || translated["app.title"] != English["app.title"])
             {
                 return false;

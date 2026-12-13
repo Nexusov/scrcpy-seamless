@@ -60,6 +60,7 @@ public sealed class ShellViewModel : ObservableViewModel
     public string ProductSubtitle => Text.Get("app.subtitle");
     public bool ShowModeLabel { get; }
     public string ModeLabel => Text.Get(IsPreview ? "app.preview" : "app.normal");
+    public string CommandsLabel => Text.Get("tools.commands");
     public string DevicesLabel => Text.Get("nav.devices");
     public string SessionsLabel => Text.Get("nav.sessions");
     public string ProfilesLabel => Text.Get("nav.profiles");

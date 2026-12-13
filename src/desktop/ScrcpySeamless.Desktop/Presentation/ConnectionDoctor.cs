@@ -84,7 +84,7 @@ public sealed partial class DevicesViewModel
 
         if (change.PropertyName is nameof(SelectedObservedDevice) or nameof(SelectedConnectionEndpoint)
             or nameof(PairingDiscoveryStatusLabel) or nameof(PairingMessage) or nameof(ConnectionMessage)
-            or nameof(IsLiveEnabled) or nameof(SessionActions) or nameof(DeviceSessionViewModel.SelectedLaunchProfile)
+            or nameof(IsWirelessSetupOpen) or nameof(IsLiveEnabled) or nameof(SessionActions) or nameof(DeviceSessionViewModel.SelectedLaunchProfile)
             or nameof(DeviceSessionViewModel.HasOwnedSession) or nameof(DeviceSessionViewModel.HasStatus)
             or nameof(ConfigurationWorkspaceViewModel.Draft)
             or nameof(ConfigurationWorkspaceViewModel.HasPendingProfileEdit) or nameof(ConfigurationWorkspaceViewModel.IsBusy))
@@ -99,6 +99,7 @@ public sealed partial class DevicesViewModel
         OnPropertyChanged(nameof(ShowProfileStep));
         OnPropertyChanged(nameof(ShowSessionPanel));
         SessionActions?.RefreshMirrorAction();
+        RefreshPhoneActions();
 
         if (doctorOpen)
         {

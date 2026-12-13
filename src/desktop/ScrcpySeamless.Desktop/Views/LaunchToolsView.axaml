@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
+             x:Class="ScrcpySeamless.Desktop.Views.LaunchToolsView"
+             x:DataType="vm:LaunchToolsViewModel">
+  <Expander Header="{Binding Header}" HorizontalAlignment="Stretch">
+    <StackPanel Spacing="8">
+      <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" />
+      <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Presets}" SelectedIndex="{Binding Preset, Mode=TwoWay}" AutomationProperties.Name="{Binding Header}" />
+      <WrapPanel>
+        <Button Margin="0,0,8,4" Content="{Binding LoadLabel}" Command="{Binding Load}" />
+        <Button Margin="0,0,8,4" Content="{Binding ResetLabel}" Command="{Binding Clear}" IsVisible="{Binding HasSelection}" />
+      </WrapPanel>
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
+      <StackPanel Spacing="6" IsVisible="{Binding HasApps}">
+        <TextBox Text="{Binding Query, Mode=TwoWay}" PlaceholderText="{Binding SearchLabel}" AutomationProperties.Name="{Binding SearchLabel}" />
+        <ListBox MaxHeight="220" ItemsSource="{Binding Matches}" SelectedItem="{Binding Chosen, Mode=TwoWay}" AutomationProperties.Name="{Binding LoadLabel}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:AppChoice">
+              <Grid ColumnDefinitions="32,*">
+                <Image Source="{Binding Icon}" Width="24" Height="24" />
+                <StackPanel Grid.Column="1">
+                  <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Package}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMutedBrush}" FontSize="{DynamicResource SmallFontSize}" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <WrapPanel IsVisible="{Binding HasApp}">
+          <Button Margin="0,0,10,4" Content="{Binding FavoriteLabel}" Command="{Binding Star}" />
+          <CheckBox Content="{Binding SeparateLabel}" IsChecked="{Binding Separate, Mode=TwoWay}" />
+        </WrapPanel>
+      </StackPanel>
+      <WrapPanel>
+        <Button Margin="0,0,8,4" Content="{Binding SendLabel}" IsEnabled="{Binding CanLoad}" Click="SendImage" />
+        <Button Margin="0,0,8,4" Content="{Binding OcrLabel}" IsEnabled="{Binding CanLoad}" Click="ReadText" />
+      </WrapPanel>
+      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+      <TextBox Name="Recognized" IsReadOnly="True" IsVisible="False" MaxHeight="168" TextWrapping="Wrap" AutomationProperties.Name="{Binding OcrLabel}" />
+    </StackPanel>
+  </Expander>
+</UserControl>

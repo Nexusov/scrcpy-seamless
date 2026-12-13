@@ -45,7 +45,7 @@ files. The application reads only its current data root and never requests
 translations at startup. Preview uses English without a persistent adapter.
 
 A user action in **Settings → Appearance** downloads a missing pack from
-`Nexusov/scrcpy-seamless`, branch `2.0/language-packs`, under `lang/`. The
+`Nexusov/scrcpy-seamless`, branch `2.0/portable-ui-rc5`, under `lang/`. The
 download has a 30-second budget and a 256 KiB cap. Redirects are disabled.
 Locale, schema, complete key set, nonblank messages and formatting fields
 must match before a separate temporary file replaces the destination.
@@ -53,7 +53,10 @@ The catalog and packs must be published together for the corresponding
 build. A changed upstream file cannot replace an older pinned pack.
 The pinned v1 translations predate scrcpy 5.1. Desktop supplies the three
 `vd-name` strings for each supported locale from a small embedded resource
-only when the entire triplet is absent. Other omissions still fail validation.
+only when the entire triplet is absent. For an installed pack matching
+the previous pinned digest, the embedded RC5 translation supplement fills
+the complete missing group. Partial groups fail. Downloads use only the
+current byte count and hash.
 
 The portable cache and selection live under `data/translations/`. The
 selection is independent of Apply/Cancel for appearance or mirroring drafts.
@@ -427,3 +430,20 @@ remote input would need separate, permitted mechanisms. This would be a
 separate product path with its own permissions, pairing and recovery behavior.
 [Android MediaProjection guide](https://developer.android.com/media/grow/media-projection).
 [Android audio playback capture guide](https://developer.android.com/media/platform/av-capture).
+
+## Phone tools and session choices
+
+The Devices page can query the selected transport for launchable packages.
+Names and icons stay in memory. Up to 256 starred package names are kept in
+`favorite-apps.txt` under the current data root. App selection and presets
+overlay a copy of the committed launch options and are cleared after
+acquisition. They do not write the profile, application settings or reconnect
+policy. The optional USB watch runs only while Desktop stays open and disarms
+on incompatible edits, selection changes or a launch. It requires a newly
+observed USB absence and return for the chosen profile.
+
+Image operations are explicit. Read text runs Windows OCR locally. Send
+image writes a separate PNG under Android Download and removes its local
+temporary copy. Neither action runs as a result of a clipboard notification.
+The Windows Desktop uses the Windows 10 2004 SDK surface for OCR. Core and
+the IPC libraries keep their platform-independent target.

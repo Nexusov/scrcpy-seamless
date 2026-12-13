@@ -401,6 +401,7 @@ public sealed class SettingsViewModel : ObservableViewModel
     public string PortUnavailableLabel => text.Get("settings.portUnavailable");
     public IReadOnlyList<SettingsCategory> Categories { get; }
     public IReadOnlyList<UnsupportedOverride> UnsupportedOverrides { get; private set; } = [];
+    internal IReadOnlyList<OptionRowViewModel> SearchableOptions => allRows;
     public ObservableCollection<OptionRowViewModel> VisibleRows { get; }
     public ICommand ResetDraftCommand { get; }
     public int VisibleCount => VisibleRows.Count;

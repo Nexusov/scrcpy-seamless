@@ -262,7 +262,11 @@ public final class Server {
             if (options.getListApps()) {
                 Workarounds.apply();
                 Ln.i("Processing Android apps... (this may take some time)");
-                Ln.print(LogUtils.buildAppListMessage());
+                if (options.getDesktopCatalog()) {
+                    AppCatalog.print();
+                } else {
+                    Ln.print(LogUtils.buildAppListMessage());
+                }
             }
             // Just print the requested data, do not mirror
             return;

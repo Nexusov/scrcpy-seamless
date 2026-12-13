@@ -1,0 +1,414 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using ScrcpySeamless.Core.Adb;
+using ScrcpySeamless.Core.Configuration;
+using ScrcpySeamless.Infrastructure.Adb;
+
+namespace ScrcpySeamless.Desktop.Presentation;
+
+internal sealed record LaunchChoice(string? Package, bool Separate, int Preset)
+{
+    internal ConfigurationV2 Apply(ConfigurationV2 source)
+    {
+        Dictionary<string, JsonElement> options = new(source.Mirroring.Options);
+
+        if (Package is not null)
+        {
+            options["start-app"] = JsonSerializer.SerializeToElement(Package);
+
+            if (Separate)
+            {
+                options.TryAdd("new-display", JsonSerializer.SerializeToElement(""));
+            }
+            else
+            {
+                options.Remove("new-display");
+                options.Remove("flex-display");
+                options.Remove("vd-name");
+            }
+        }
+
+        if (Preset == 1)
+        {
+            Set("max-fps", "60");
+            Set("max-size", "1920");
+            Set("video-buffer", "0");
+        }
+
+        if (Preset == 2)
+        {
+            Set("max-fps", "30");
+            options["no-audio"] = JsonSerializer.SerializeToElement(true);
+        }
+
+        if (Preset == 3)
+        {
+            options.Remove("max-size");
+            options.Remove("max-fps");
+            Set("video-bit-rate", "20M");
+        }
+
+        return new ConfigurationV2
+        {
+            SchemaVersion = source.SchemaVersion,
+            Profiles = source.Profiles,
+            Mirroring = new MirroringPreferences { Options = options, Reconnect = source.Mirroring.Reconnect },
+        };
+
+        void Set(string key, string value) => options[key] = JsonSerializer.SerializeToElement(value);
+    }
+}
+
+public sealed class AppChoice(PhoneApp app, bool favorite) : IDisposable
+{
+    public string Name => app.Name;
+    public string Package => app.Package;
+    public bool Favorite { get; set; } = favorite;
+    public string Label => Favorite ? $"★ {Name}" : Name;
+    private WriteableBitmap? image;
+
+    public WriteableBitmap? Icon
+    {
+        get
+        {
+            if (image is null && app.Pixels is { } pixels)
+            {
+                int width = PhoneApp.IconWidth;
+                image = new(new PixelSize(width, width), new Vector(96, 96), PixelFormats.Bgra8888, AlphaFormat.Unpremul);
+                using var buffer = image.Lock();
+
+                for (int row = 0; row < width; ++row)
+                {
+                    Marshal.Copy(pixels, row * width * 4, buffer.Address + row * buffer.RowBytes, width * 4);
+                }
+            }
+
+            return image;
+        }
+    }
+
+    public void Dispose() => image?.Dispose();
+}
+
+public sealed partial class DevicesViewModel
+{
+    public bool HasLaunchTools => LaunchTools is not null;
+    public LaunchToolsViewModel? LaunchTools { get; private set; }
+
+    internal void AttachTools(PhoneTools tools, PresentationText labels, string directory)
+    {
+        LaunchTools = new(this, tools, labels, directory);
+        LaunchTools.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName is nameof(LaunchToolsViewModel.HasSelection) or nameof(LaunchToolsViewModel.Separate))
+            {
+                RefreshDoctor();
+            }
+        };
+        PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName is nameof(SelectedObservedDevice) or nameof(IsObservationStale))
+            {
+                LaunchTools.SelectionChanged();
+            }
+        };
+    }
+
+    internal Task RunPhoneTool(Func<Task> work) => TrackAdbOperation(work);
+}
+
+public sealed class LaunchToolsViewModel : ObservableViewModel
+{
+    private readonly DevicesViewModel owner;
+    private readonly PhoneTools phone;
+    private readonly PresentationText text;
+    private readonly string favoritesPath;
+    private readonly HashSet<string> favorites = new(StringComparer.Ordinal);
+    private IReadOnlyList<AppChoice> apps = [];
+    private AdbDevice? device;
+    private AppChoice? chosen;
+    private int preset;
+    private bool separate;
+    private string query = "";
+    private string? notice;
+    private CancellationTokenSource? active;
+    private bool closed;
+
+    internal LaunchToolsViewModel(DevicesViewModel owner, PhoneTools phone, PresentationText text, string directory)
+    {
+        this.owner = owner;
+        this.phone = phone;
+        this.text = text;
+        text.Track(this);
+        favoritesPath = Path.Combine(directory, "favorite-apps.txt");
+        try
+        {
+            if (new FileInfo(favoritesPath) is { Exists: true, Length: <= 65536 })
+            {
+                favorites.UnionWith(File.ReadLines(favoritesPath).Take(256));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            notice = "tools.failed";
+        }
+
+        Load = new AsyncActionCommand(() => RunAsync(LoadAsync), () => CanLoad, _ => Notify("tools.failed"));
+        Clear = new ActionCommand(() =>
+        {
+            Chosen = null;
+            Preset = 0;
+            Separate = false;
+            Query = "";
+        });
+        Star = new ActionCommand(ToggleFavorite);
+    }
+
+    public bool CanLoad => !closed && active is null && !owner.IsObservationStale &&
+        owner.SelectedObservedDevice is { State: AdbDeviceState.Device, TransportId: > 0 };
+    public bool HasSelection => Chosen is not null || Preset > 0;
+    internal LaunchChoice? Selection => HasSelection ? new(Chosen?.Package, Separate, Preset) : null;
+    public string Header => HasSelection ? $"{text.Get("tools.title")} · {Chosen?.Name ?? Presets[Preset]}" : text.Get("tools.title");
+    public string Hint => text.Get("tools.hint");
+    public string LoadLabel => text.Get("tools.load");
+    public string SearchLabel => text.Get("settings.search");
+    public string SeparateLabel => text.Get("tools.separate");
+    public string FavoriteLabel => text.Get("tools.favorite");
+    public string ResetLabel => text.Get("tools.clear");
+    public string SendLabel => text.Get("tools.send");
+    public string OcrLabel => text.Get("tools.ocr");
+    public string Status => notice is null ? "" : text.Get(notice);
+    public bool HasApps => apps.Count > 0;
+    public bool HasApp => Chosen is not null;
+    public bool Busy => active is not null;
+    public AsyncActionCommand Load { get; }
+    public ActionCommand Clear { get; }
+    public ActionCommand Star { get; }
+    public IReadOnlyList<string> Presets => [text.Get("tools.normal"), text.Get("tools.games"), text.Get("tools.present"), text.Get("tools.quality")];
+
+    public IReadOnlyList<AppChoice> Matches => apps.Where(app =>
+        app.Name.Contains(Query, StringComparison.OrdinalIgnoreCase) || app.Package.Contains(Query, StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(app => app.Favorite).ToArray();
+
+    public string Query
+    {
+        get => query;
+        set
+        {
+            if (SetProperty(ref query, value ?? ""))
+            {
+                OnPropertyChanged(nameof(Matches));
+            }
+        }
+    }
+
+    public AppChoice? Chosen
+    {
+        get => chosen;
+        set
+        {
+            if ((value is null || apps.Contains(value)) && SetProperty(ref chosen, value))
+            {
+                Changed();
+            }
+        }
+    }
+
+    public int Preset
+    {
+        get => preset;
+        set
+        {
+            if (value is >= 0 and <= 3 && SetProperty(ref preset, value))
+            {
+                Changed();
+            }
+        }
+    }
+
+    public bool Separate
+    {
+        get => separate;
+        set => SetProperty(ref separate, value);
+    }
+
+    private void Changed()
+    {
+        OnPropertyChanged(nameof(Header));
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(HasApp));
+    }
+
+    internal void SelectionChanged()
+    {
+        if (device != owner.SelectedObservedDevice)
+        {
+            active?.Cancel();
+            device = owner.SelectedObservedDevice;
+            Chosen = null;
+            Separate = false;
+            Query = "";
+            Notify(null);
+            Replace([]);
+        }
+
+        UpdateAvailability();
+    }
+
+    internal void Close()
+    {
+        closed = true;
+        active?.Cancel();
+        Replace([]);
+    }
+
+    internal void Notify(string? key)
+    {
+        notice = key;
+        OnPropertyChanged(nameof(Status));
+    }
+
+    private void UpdateAvailability()
+    {
+        Load.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanLoad));
+        OnPropertyChanged(nameof(Busy));
+    }
+
+    private void Replace(IReadOnlyList<AppChoice> next)
+    {
+        var old = apps;
+        apps = next;
+        OnPropertyChanged(nameof(Matches));
+        OnPropertyChanged(nameof(HasApps));
+
+        foreach (var item in old)
+        {
+            item.Dispose();
+        }
+    }
+
+    private void ToggleFavorite()
+    {
+        if (Chosen is not { } item)
+        {
+            return;
+        }
+
+        var next = new HashSet<string>(favorites);
+        if (!next.Remove(item.Package))
+        {
+            next.Add(item.Package);
+        }
+
+        try
+        {
+            if (next.Count > 256)
+            {
+                throw new IOException();
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(favoritesPath)!);
+            string temp = favoritesPath + ".tmp";
+            File.WriteAllLines(temp, next);
+            File.Move(temp, favoritesPath, true);
+            favorites.Clear();
+            favorites.UnionWith(next);
+            item.Favorite = next.Contains(item.Package);
+            OnPropertyChanged(nameof(Matches));
+            Chosen = item;
+            OnPropertyChanged(nameof(Chosen));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Notify("tools.failed");
+        }
+    }
+
+    private async Task LoadAsync(AdbDevice selected, CancellationToken token)
+    {
+        var results = await phone.ReadAppsAsync(selected, token);
+        token.ThrowIfCancellationRequested();
+        Chosen = null;
+        Query = "";
+        Replace(results.Select(app => new AppChoice(app, favorites.Contains(app.Package))).ToArray());
+        Notify(results.Count == 0 ? "tools.empty" : null);
+    }
+
+    internal Task UseImageAsync(bool recognize, Func<Task<byte[]?>> read, Action<string> display) =>
+        RunAsync(async (selected, token) =>
+        {
+            byte[]? png = await read();
+            token.ThrowIfCancellationRequested();
+
+            if (png is null)
+            {
+                Notify("tools.image");
+                return;
+            }
+
+            if (!recognize)
+            {
+                await phone.SendImageAsync(selected, png, token);
+                token.ThrowIfCancellationRequested();
+                Notify("tools.sent");
+                return;
+            }
+
+            string result;
+            try
+            {
+                result = await WindowsTextRecognition.ReadAsync(png, token);
+            }
+            catch (COMException)
+            {
+                Notify("tools.ocrFailed");
+                return;
+            }
+
+            token.ThrowIfCancellationRequested();
+
+            if (string.IsNullOrWhiteSpace(result))
+            {
+                Notify("tools.ocrFailed");
+                return;
+            }
+
+            display(result);
+        });
+
+    private async Task RunAsync(Func<AdbDevice, CancellationToken, Task> work)
+    {
+        if (!CanLoad || owner.SelectedObservedDevice is not { } selected)
+        {
+            return;
+        }
+
+        device = selected;
+        using var operation = new CancellationTokenSource();
+        active = operation;
+        UpdateAvailability();
+        Notify(null);
+
+        try
+        {
+            await owner.RunPhoneTool(() => work(selected, operation.Token));
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
+        {
+            Notify(null);
+        }
+        catch (Exception)
+        {
+            Notify(operation.IsCancellationRequested ? null : "tools.failed");
+        }
+        finally
+        {
+            active = null;
+            UpdateAvailability();
+        }
+    }
+}

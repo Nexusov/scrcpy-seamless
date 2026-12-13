@@ -9,7 +9,7 @@ namespace ScrcpySeamless.Desktop.Presentation;
 public sealed partial class DeviceSessionViewModel
 {
     private sealed record LaunchTarget(INativeHost Host, SavedProfileChoice Profile, AdbDevice Device,
-        NetworkEndpoint? Endpoint, string? Revision);
+        NetworkEndpoint? Endpoint, string? Revision, LaunchChoice? Choice);
 
     private sealed record LaunchReadiness<T>(string GuidanceKey, T? Target = null, string? Detail = null)
         where T : class
@@ -45,7 +45,7 @@ public sealed partial class DeviceSessionViewModel
             return new("doctor.select");
         }
 
-        return new("doctor.authorized", new(host, profile, device, devices.SelectedConnectionEndpoint, configuration.Revision));
+        return new("doctor.authorized", new(host, profile, device, devices.SelectedConnectionEndpoint, configuration.Revision, devices.LaunchTools?.Selection));
     }
 
     private LaunchReadiness<NativeStartRequest> PrepareLaunch(LaunchTarget target, ConfigurationV2? snapshot)
@@ -64,6 +64,7 @@ public sealed partial class DeviceSessionViewModel
                 "The selected Wi-Fi address differs from the saved profile. Check the address in Profiles.");
         }
 
+        snapshot = target.Choice?.Apply(snapshot) ?? snapshot;
         var preparation = NativeLaunchPreflight.Prepare(snapshot, target.Revision, profileId, target.Device, SessionId.New());
 
         if (!preparation.IsReady)

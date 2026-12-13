@@ -132,6 +132,11 @@ bool
 sc_input_manager_request_resize(struct sc_input_manager *im, uint16_t width,
                                 uint16_t height);
 
+/** Execute a button tap only if its captured endpoint is still ready. */
+void
+sc_input_manager_tap(struct sc_input_manager *im, uint64_t generation,
+                     enum sc_shortcut_action action);
+
 /** Release local router resources; initialized endpoints remain borrowed. */
 void
 sc_input_manager_destroy(struct sc_input_manager *im);

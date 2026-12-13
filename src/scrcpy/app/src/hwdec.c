@@ -10,6 +10,11 @@
 #include <libavutil/hwcontext.h>
 #include <libavutil/pixfmt.h>
 
+#if defined(__SSE2__) || (defined(_MSC_VER) && defined(_M_X64))
+# include <emmintrin.h>
+# define SC_HWDEC_SSE2
+#endif
+
 static bool
 sc_hwdec_is_planar(enum AVPixelFormat format) {
     return format == AV_PIX_FMT_YUV420P || format == AV_PIX_FMT_YUVJ420P;
@@ -90,6 +95,30 @@ sc_hwdec_clone_unopened_video(const AVCodecContext *original) {
 }
 
 #ifdef HAVE_D3D11VA
+static void
+sc_hwdec_split_uv(const uint8_t *uv, uint8_t *u, uint8_t *v, int pairs) {
+    int col = 0;
+#ifdef SC_HWDEC_SSE2
+    // Each little-endian word contains one U/V pair. Never load row padding.
+    const __m128i mask = _mm_set1_epi16(0xff);
+    for (; col + 16 <= pairs; col += 16) {
+        const uint8_t *src = uv + 2 * col;
+        __m128i lo = _mm_loadu_si128((const void *) src);
+        __m128i hi = _mm_loadu_si128((const void *) (src + 16));
+        __m128i us = _mm_packus_epi16(_mm_and_si128(lo, mask),
+                                       _mm_and_si128(hi, mask));
+        __m128i vs = _mm_packus_epi16(_mm_srli_epi16(lo, 8),
+                                       _mm_srli_epi16(hi, 8));
+        _mm_storeu_si128((void *) (u + col), us);
+        _mm_storeu_si128((void *) (v + col), vs);
+    }
+#endif
+    for (; col < pairs; ++col) {
+        u[col] = uv[2 * col];
+        v[col] = uv[2 * col + 1];
+    }
+}
+
 const AVFrame *
 sc_hwdec_to_planar(const AVFrame *downloaded, AVFrame *scratch) {
     if (sc_hwdec_is_planar(downloaded->format)) {
@@ -117,10 +146,16 @@ sc_hwdec_to_planar(const AVFrame *downloaded, AVFrame *scratch) {
         return NULL;
     }
 
-    for (int row = 0; row < height; ++row) {
-        memcpy(scratch->data[0] + (size_t) row * scratch->linesize[0],
-               downloaded->data[0] + (size_t) row * downloaded->linesize[0],
-               width);
+    // Keep an independent planar buffer: borrowing Y could pin the entire
+    // downloaded NV12 buffer, including interleaved chroma, in every sink.
+    if (downloaded->linesize[0] == width && scratch->linesize[0] == width) {
+        memcpy(scratch->data[0], downloaded->data[0], (size_t) width * height);
+    } else {
+        for (int row = 0; row < height; ++row) {
+            memcpy(scratch->data[0] + (size_t) row * scratch->linesize[0],
+                   downloaded->data[0] + (size_t) row * downloaded->linesize[0],
+                   width);
+        }
     }
 
     int chroma_width = (width + 1) / 2;
@@ -131,10 +166,7 @@ sc_hwdec_to_planar(const AVFrame *downloaded, AVFrame *scratch) {
         uint8_t *u = scratch->data[1] + (size_t) row * scratch->linesize[1];
         uint8_t *v = scratch->data[2] + (size_t) row * scratch->linesize[2];
 
-        for (int col = 0; col < chroma_width; ++col) {
-            u[col] = uv[2 * col];
-            v[col] = uv[2 * col + 1];
-        }
+        sc_hwdec_split_uv(uv, u, v, chroma_width);
     }
 
     return scratch;

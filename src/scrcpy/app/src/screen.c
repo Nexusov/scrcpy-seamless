@@ -273,7 +273,8 @@ sc_screen_update_content_rect(struct sc_screen *screen) {
 // Set the update_content_rect flag if the window or content size may have
 // changed, so that the content rectangle is recomputed
 static bool
-sc_screen_render(struct sc_screen *screen, bool update_content_rect) {
+sc_screen_draw(struct sc_screen *screen, bool update_content_rect,
+               SDL_Surface **capture) {
     assert(screen->window_shown);
 
     if (update_content_rect) {
@@ -335,8 +336,42 @@ sc_screen_render(struct sc_screen *screen, bool update_content_rect) {
         LOGE("Could not render texture: %s", SDL_GetError());
         return false;
     }
+    if (capture) {
+        *capture = SDL_RenderReadPixels(renderer, NULL);
+    }
     return sc_sdl_render_present(renderer);
 }
+
+static bool
+sc_screen_render(struct sc_screen *screen, bool update_content_rect) {
+    return sc_screen_draw(screen, update_content_rect, NULL);
+}
+
+#ifdef _WIN32
+SDL_Surface *
+sc_screen_capture(struct sc_screen *screen) {
+    assert(sc_thread_is_main());
+    int w, h;
+    const int64_t max_pixels = 16 * 1024 * 1024;
+    if (!screen->window_shown || !screen->video || screen->reconnecting
+            || !sc_input_manager_is_ready(&screen->im)
+            || !SDL_GetCurrentRenderOutputSize(screen->renderer, &w, &h)
+            || w < 1 || h < 1 || (int64_t) w * h > max_pixels) {
+        return NULL;
+    }
+
+    SDL_Surface *raw = NULL;
+    bool ok = sc_screen_draw(screen, false, &raw);
+    if (!raw) {
+        return NULL;
+    }
+
+    SDL_Surface *pixels = ok ? SDL_ConvertSurface(raw, SDL_PIXELFORMAT_XRGB8888)
+                             : NULL;
+    SDL_DestroySurface(raw);
+    return pixels;
+}
+#endif
 
 static void
 sc_screen_request_resize_display(struct sc_screen *screen, uint16_t width,
@@ -435,6 +470,11 @@ sc_screen_init(struct sc_screen *screen,
     screen->reconnecting = false;
     screen->restore_mouse_capture = false;
     screen->reopening = false;
+#ifdef _WIN32
+    screen->tools_hidden = false;
+    screen->presented = 0;
+    screen->skipped = 0;
+#endif
     screen->connected_title = NULL;
 
     screen->resize_pending = false;
@@ -1024,6 +1064,9 @@ sc_screen_present(void *binding, struct sc_video_ingress *ingress,
     }
 
     sc_fps_counter_add_skipped_frames(&screen->fps_counter, skipped);
+#ifdef _WIN32
+    screen->skipped += skipped;
+#endif
 
     if (screen->paused) {
         if (!screen->resume_frame) {
@@ -1070,6 +1113,7 @@ sc_screen_present(void *binding, struct sc_video_ingress *ingress,
     av_frame_unref(previous);
     bool first = sc_input_manager_mark_presented(&screen->im, generation);
 #ifdef _WIN32
+    ++screen->presented;
     sc_machine_on_frame_presented();
 #endif
 

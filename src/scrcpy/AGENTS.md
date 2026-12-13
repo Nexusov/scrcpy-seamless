@@ -206,3 +206,8 @@ behavior is validated unless a real device test actually exercised it.
 
 When this tree is split into future `src/native/` and `src/server/` locations,
 move/split these instructions with the code and remove this obsolete file.
+
+On Windows, keep mirror tools local to their exact screen. Discard pending
+actions on generation change, gate phone input through the input manager
+and join export work before releasing its owner. The optional desktop
+app-catalog response must not change the ordinary list-apps format.
