@@ -108,8 +108,9 @@ Android server lockfiles and Gradle verification metadata are checked-in build
 inputs. Normal build and CI paths verify them; regenerate them only during a
 reviewed dependency update described in `docs/development/server-build.md`.
 
-Windows CI validates its provisioned JDK and Android SDK before the wire
-contract and source-built server checks. The local default uses the pinned
+Windows CI combines the runner's versioned Android packages with pinned
+Platform-Tools in a job-local SDK. Preserve the hash and revision checks
+for both the wire contract and source-built server. The local default uses the pinned
 bootstrap. Keep SDK license review outside unattended builds.
 
 ## Tests

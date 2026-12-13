@@ -29,6 +29,7 @@
     "Package": "platform-tools",
     "Revision": "37.0.1",
     "ArchiveName": "platform-tools_r37.0.1-win.zip",
+    "Sha256": "45f4d63113e895ebde0c90f194099a4676b6ac653bd28d54314a9e022bbc1a99",
     "RepositorySha1": "e03e78b1d80b396f1c3358e31251cb31740e1110"
   },
   "Gradle": "9.3.1",

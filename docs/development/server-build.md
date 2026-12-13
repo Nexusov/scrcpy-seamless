@@ -127,15 +127,19 @@ licensing and device tests receive their own review.
 
 ## Provisioned Windows CI tools
 
-The Windows native CI job uses preinstalled SDK packages and JDK 17 from the
+The Windows native CI job uses JDK 17, Android Platform and Build Tools from the
 [Windows Server 2025 runner image](https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-Readme.md).
+The image updates Platform-Tools in place. The job creates its own SDK in
+RUNNER_TEMP with the two versioned packages and the pinned Google Platform-Tools
+archive, verified against the SHA-256 and repository SHA-1 in server-toolchain.json.
+Only subsequent steps in that job use this SDK. The runner SDK stays intact.
 Pass -UseProvisionedToolchain to scripts/test-device-protocol.ps1 or
 scripts/build-server.ps1 when JAVA_HOME_17_X64 and ANDROID_HOME identify a
 trusted, complete installation. Both commands validate the JDK major and
 architecture and check the installed Android platform, Build Tools and
 Platform-Tools metadata against server-toolchain.json. Provisioned mode
-records the actual JDK runtime version and package revisions and leaves SDK
-installation and license review to the image provider. The local default
+records the actual JDK runtime version and package revisions. SDK license
+review remains outside unattended builds. The local default
 continues to use the exact pinned bootstrap.
 
 Set -ArtifactDirectory to write scrcpy-server and server-build.json in a

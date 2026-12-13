@@ -52,6 +52,31 @@ jobs:
         run: |
           $sdk = ./scripts/bootstrap-dotnet.ps1
           ./scripts/test-ipc-contract.ps1 -CompilerPath ./work/native-5.1/w64devkit/bin/gcc.exe -DotnetPath $sdk -ConnectionPlanHarnessPath ./work/native-tests/app/test_connection_plan.exe
+      - name: Prepare isolated Android SDK with pinned Platform-Tools
+        shell: powershell
+        run: |
+          $pins = Get-Content -LiteralPath ./scripts/server-toolchain.json -Raw | ConvertFrom-Json
+          $tools = $pins.AndroidPlatformTools
+          $archive = Join-Path $env:RUNNER_TEMP $tools.ArchiveName
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest -UseBasicParsing -Uri "https://dl.google.com/android/repository/$($tools.ArchiveName)" -OutFile $archive
+
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $tools.Sha256 -or
+              (Get-FileHash -LiteralPath $archive -Algorithm SHA1).Hash -ne $tools.RepositorySha1) {
+            throw 'Android Platform-Tools archive does not match server-toolchain.json.'
+          }
+
+          $sdk = Join-Path $env:RUNNER_TEMP 'seamless-server-sdk'
+          New-Item -ItemType Directory -Path $sdk | Out-Null
+          Expand-Archive -LiteralPath $archive -DestinationPath $sdk
+
+          foreach ($package in @($pins.AndroidPlatform.Package, $pins.AndroidBuildTools.Package)) {
+            $category, $version = $package -split ';', 2
+            $folder = New-Item -ItemType Directory -Path (Join-Path $sdk $category)
+            Copy-Item -LiteralPath (Join-Path $env:ANDROID_HOME "$category/$version") -Destination $folder.FullName -Recurse
+          }
+
+          "ANDROID_HOME=$sdk", "ANDROID_SDK_ROOT=$sdk" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Verify native and Android device wire contracts in both languages
         shell: powershell
         run: |
