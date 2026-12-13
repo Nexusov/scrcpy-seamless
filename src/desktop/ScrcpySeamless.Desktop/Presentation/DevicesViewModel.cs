@@ -117,34 +117,31 @@ public sealed class DeviceCardViewModel : ObservableViewModel
 /// <summary>Owns the Devices workspace and deterministic preview selection.</summary>
 public sealed partial class DevicesViewModel : ObservableViewModel
 {
+    internal PresentationText Text => text;
     private readonly PresentationText text;
     private DeviceScenarioChoice? selectedScenario;
 
     public DevicesViewModel(IDevicePresentationSource source, PresentationText text)
     {
         this.text = text;
+        text.Track(this);
         PropertyChanged += DoctorStateChanged;
         IsPreview = source.IsPreview;
         Scenarios = source.Scenarios
             .Select(scenario => new DeviceScenarioChoice(scenario, text.Get(scenario.LabelResourceKey)))
             .ToArray();
         Cards = [];
-        Title = text.Get("devices.title");
-        Subtitle = text.Get("devices.subtitle");
-        ScenarioLabel = text.Get("devices.previewScenario");
-        EmptyTitle = text.Get("devices.empty.title");
-        EmptyBody = text.Get(source.IsPreview ? "devices.empty.previewBody" : "devices.empty.body");
         SelectedScenario = Scenarios.FirstOrDefault();
     }
 
     public bool IsPreview { get; }
     public IReadOnlyList<DeviceScenarioChoice> Scenarios { get; }
     public ObservableCollection<DeviceCardViewModel> Cards { get; }
-    public string Title { get; }
-    public string Subtitle { get; }
-    public string ScenarioLabel { get; }
-    public string EmptyTitle { get; }
-    public string EmptyBody { get; }
+    public string Title => text.Get("devices.title");
+    public string Subtitle => text.Get("devices.subtitle");
+    public string ScenarioLabel => text.Get("devices.previewScenario");
+    public string EmptyTitle => text.Get("devices.empty.title");
+    public string EmptyBody => text.Get(IsPreview ? "devices.empty.previewBody" : "devices.empty.body");
     public bool IsEmpty => Cards.Count == 0 && !IsLiveEnabled && !HasSessionActions;
 
     public DeviceScenarioChoice? SelectedScenario

@@ -32,6 +32,37 @@ checks, downloads and link operations before disposing the adapter. See
 [portable updates](portable-packaging.md#update-a-portable-installation) for the
 supported package and local rollback procedure.
 
+## Desktop language and window controls
+
+The main Desktop window draws its own caption and accessible minimize,
+restore/maximize and close buttons. Closing still uses the normal save and
+session-settlement guard. Native mirror windows have a separate lifetime.
+
+The English UI and generated option resources ship in the Desktop assembly.
+The embedded `lang/catalog.json` pins the locale, display name, exact byte
+count and SHA-256 of each optional JSON pack. The package excludes the pack
+files. The application reads only its current data root and never requests
+translations at startup. Preview uses English without a persistent adapter.
+
+A user action in **Settings → Appearance** downloads a missing pack from
+`Nexusov/scrcpy-seamless`, branch `2.0/language-packs`, under `lang/`. The
+download has a 30-second budget and a 256 KiB cap. Redirects are disabled.
+Locale, schema, complete key set, nonblank messages and formatting fields
+must match before a separate temporary file replaces the destination.
+The catalog and packs must be published together for the corresponding
+build. A changed upstream file cannot replace an older pinned pack.
+The pinned v1 translations predate scrcpy 5.1. Desktop supplies the three
+`vd-name` strings for each supported locale from a small embedded resource
+only when the entire triplet is absent. Other omissions still fail validation.
+
+The portable cache and selection live under `data/translations/`. The
+selection is independent of Apply/Cancel for appearance or mirroring drafts.
+Switching to English or another valid installed language requires no network.
+A missing or incompatible selected pack falls back to English and can be
+downloaded again. Never remove English or the current selection. Close cancels
+and awaits an outstanding download. Previously reported status messages and
+external diagnostic identifiers can retain their original wording.
+
 ## Storage and authority
 
 `ApplicationDataPaths.Resolve` takes explicit roots. Portable mode stores
@@ -384,7 +415,7 @@ address. It does not enable that listener, and an endpoint saved for TLS
 pairing is not interchangeable with the classic TCP/IP endpoint. Classic ADB
 TCP/IP does not encrypt the mirroring traffic. Device policy, OEM behavior
 and network isolation can prevent or end the route.
-[scrcpy connection guide](https://github.com/Genymobile/scrcpy/blob/v5.0.1/doc/connection.md#tcpip-wireless).
+[scrcpy connection guide](https://github.com/Genymobile/scrcpy/blob/v5.1/doc/connection.md#tcpip-wireless).
 [Android mirroring documentation](https://developer.android.com/studio/run/device#device-mirroring).
 
 Without ADB, a companion Android app could capture the screen using

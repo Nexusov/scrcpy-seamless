@@ -1,0 +1,72 @@
+{
+  "cs": {
+    "label": "Název virtuálního displeje",
+    "description": "Výchozí název je „scrcpy“.",
+    "argument": "název"
+  },
+  "da": {
+    "label": "Navn på virtuel skærm",
+    "description": "Standardnavnet er »scrcpy«.",
+    "argument": "navn"
+  },
+  "de": {
+    "label": "Name des virtuellen Displays",
+    "description": "Der Standardname ist „scrcpy“.",
+    "argument": "Name"
+  },
+  "es": {
+    "label": "Nombre de la pantalla virtual",
+    "description": "El nombre predeterminado es «scrcpy».",
+    "argument": "nombre"
+  },
+  "fr": {
+    "label": "Nom de l’écran virtuel",
+    "description": "Le nom par défaut est « scrcpy ».",
+    "argument": "nom"
+  },
+  "ja": {
+    "label": "仮想ディスプレイ名",
+    "description": "既定の名前は「scrcpy」です。",
+    "argument": "名前"
+  },
+  "ko": {
+    "label": "가상 디스플레이 이름",
+    "description": "기본 이름은 ‘scrcpy’입니다.",
+    "argument": "이름"
+  },
+  "pl": {
+    "label": "Nazwa wyświetlacza wirtualnego",
+    "description": "Domyślna nazwa to „scrcpy”.",
+    "argument": "nazwa"
+  },
+  "pt-BR": {
+    "label": "Nome da tela virtual",
+    "description": "O nome padrão é “scrcpy”.",
+    "argument": "nome"
+  },
+  "ru": {
+    "label": "Название виртуального дисплея",
+    "description": "По умолчанию дисплей называется «scrcpy».",
+    "argument": "имя"
+  },
+  "sv": {
+    "label": "Namn på virtuell skärm",
+    "description": "Standardnamnet är ”scrcpy”.",
+    "argument": "namn"
+  },
+  "tr": {
+    "label": "Sanal ekran adı",
+    "description": "Varsayılan ad “scrcpy”dir.",
+    "argument": "ad"
+  },
+  "uk": {
+    "label": "Назва віртуального дисплея",
+    "description": "Типова назва — «scrcpy».",
+    "argument": "назва"
+  },
+  "zh-Hans": {
+    "label": "虚拟显示屏名称",
+    "description": "默认名称为“scrcpy”。",
+    "argument": "名称"
+  }
+}

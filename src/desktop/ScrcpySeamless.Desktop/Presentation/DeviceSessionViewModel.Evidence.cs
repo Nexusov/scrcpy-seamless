@@ -56,13 +56,13 @@ public sealed partial class DeviceSessionViewModel
             SessionEvidenceSnapshot snapshot = CaptureSessionEvidence();
             string formatted = await Task.Run(() => SessionEvidenceFormatter.Format(snapshot));
             await evidenceClipboard(formatted);
-            EvidenceCopyStatus = "Session evidence copied. Capture again before a new launch or Desktop exit.";
+            EvidenceCopyStatus = text.Get("sessions.message.copied");
             return true;
         }
         catch (Exception)
         {
             // Clipboard and formatting faults are observation failures, never session failures.
-            EvidenceCopyStatus = "Session evidence could not be copied. Retry explicitly.";
+            EvidenceCopyStatus = text.Get("sessions.message.copyFailed");
             return false;
         }
         finally

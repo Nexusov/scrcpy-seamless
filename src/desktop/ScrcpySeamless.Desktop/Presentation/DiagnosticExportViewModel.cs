@@ -27,6 +27,7 @@ public sealed class DiagnosticExportViewModel : ObservableViewModel
         this.writer = writer;
         this.chooseNewDestination = chooseNewDestination;
         this.text = text;
+        text.Track(this);
         exportCommand = new AsyncActionCommand(ExportAsync, () => CanExport, UnexpectedFailure);
         cancelCommand = new AsyncActionCommand(() => { Cancel(); return Task.CompletedTask; },
             () => CanCancel, UnexpectedFailure);

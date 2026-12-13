@@ -13,7 +13,10 @@ namespace ScrcpySeamless.Desktop.Presentation;
 public sealed record SavedProfileChoice(ProfileId Id, string Label);
 
 /// <summary>A localized transport preference choice for saved profile policy.</summary>
-public sealed record ProfileTransportChoice(TransportPreference Value, string Label);
+public sealed class ProfileTransportChoice(TransportPreference value, PresentationText text, string key) : LocalizedChoice(text, key)
+{
+    public TransportPreference Value { get; } = value;
+}
 
 /// <summary>Edits saved profiles in a detached v2 draft or isolated preview memory.</summary>
 public sealed class ProfilesViewModel : ObservableViewModel
@@ -48,38 +51,18 @@ public sealed class ProfilesViewModel : ObservableViewModel
         IReadOnlyList<DeviceProfile>? previewProfiles = null)
     {
         this.text = text;
+        text.Track(this);
         this.session = session;
         previewBaseline = previewProfiles?.ToArray() ?? [];
         previewDraft = [.. previewBaseline];
         TransportChoices =
         [
-            new(TransportPreference.Automatic, text.Get("profiles.transport.automatic")),
-            new(TransportPreference.Usb, text.Get("profiles.transport.usb")),
-            new(TransportPreference.Network, text.Get("profiles.transport.network")),
+            new(TransportPreference.Automatic, text, "profiles.transport.automatic"),
+            new(TransportPreference.Usb, text, "profiles.transport.usb"),
+            new(TransportPreference.Network, text, "profiles.transport.network"),
         ];
         selectedTransport = TransportChoices[0];
         Profiles = [];
-        Title = text.Get("profiles.title");
-        Subtitle = text.Get("profiles.subtitle");
-        ListLabel = text.Get("profiles.list");
-        EmptyLabel = text.Get("profiles.empty");
-        AddLabel = text.Get("profiles.add");
-        AliasLabel = text.Get("profiles.alias");
-        UsbLabel = text.Get("profiles.usb");
-        MdnsLabel = text.Get("profiles.mdns");
-        PairingLabel = text.Get("profiles.pairing");
-        ConnectionLabel = text.Get("profiles.connection");
-        TransportLabel = text.Get("profiles.transport");
-        FallbackLabel = text.Get("profiles.fallback");
-        SaveDraftLabel = text.Get("profiles.saveDraft");
-        ApplyLabel = text.Get("profiles.apply");
-        CancelLabel = text.Get("profiles.cancel");
-        DiscardProfilesLabel = text.Get("profiles.discardAll");
-        DeleteLabel = text.Get("profiles.delete");
-        ConfirmDeleteLabel = text.Get("profiles.confirmDelete");
-        KeepLabel = text.Get("profiles.keep");
-        PreviewLabel = text.Get("profiles.preview");
-        UseObservedTransportLabel = text.Get("profiles.useObservedTransport");
         NewCommand = new ActionCommand(BeginNewProfile);
         UseObservedTransportCommand = new ActionCommand(() => TryUseSelectedTransport());
         SaveDraftCommand = new ActionCommand(SaveToDraft);
@@ -92,27 +75,27 @@ public sealed class ProfilesViewModel : ObservableViewModel
         RefreshFromDraft();
     }
 
-    public string Title { get; }
-    public string Subtitle { get; }
-    public string ListLabel { get; }
-    public string EmptyLabel { get; }
-    public string AddLabel { get; }
-    public string AliasLabel { get; }
-    public string UsbLabel { get; }
-    public string MdnsLabel { get; }
-    public string PairingLabel { get; }
-    public string ConnectionLabel { get; }
-    public string TransportLabel { get; }
-    public string FallbackLabel { get; }
-    public string SaveDraftLabel { get; }
-    public string ApplyLabel { get; }
-    public string CancelLabel { get; }
-    public string DiscardProfilesLabel { get; }
-    public string DeleteLabel { get; }
-    public string ConfirmDeleteLabel { get; }
-    public string KeepLabel { get; }
-    public string PreviewLabel { get; }
-    public string UseObservedTransportLabel { get; }
+    public string Title => text.Get("profiles.title");
+    public string Subtitle => text.Get("profiles.subtitle");
+    public string ListLabel => text.Get("profiles.list");
+    public string EmptyLabel => text.Get("profiles.empty");
+    public string AddLabel => text.Get("profiles.add");
+    public string AliasLabel => text.Get("profiles.alias");
+    public string UsbLabel => text.Get("profiles.usb");
+    public string MdnsLabel => text.Get("profiles.mdns");
+    public string PairingLabel => text.Get("profiles.pairing");
+    public string ConnectionLabel => text.Get("profiles.connection");
+    public string TransportLabel => text.Get("profiles.transport");
+    public string FallbackLabel => text.Get("profiles.fallback");
+    public string SaveDraftLabel => text.Get("profiles.saveDraft");
+    public string ApplyLabel => text.Get("profiles.apply");
+    public string CancelLabel => text.Get("profiles.cancel");
+    public string DiscardProfilesLabel => text.Get("profiles.discardAll");
+    public string DeleteLabel => text.Get("profiles.delete");
+    public string ConfirmDeleteLabel => text.Get("profiles.confirmDelete");
+    public string KeepLabel => text.Get("profiles.keep");
+    public string PreviewLabel => text.Get("profiles.preview");
+    public string UseObservedTransportLabel => text.Get("profiles.useObservedTransport");
     public string ObservedTransportHint => showStatusByDevice && StatusMessage is not null
         ? StatusMessage : text.Get("profiles.observedTransportHint");
     public string DetailsLabel => text.Get("profiles.details");

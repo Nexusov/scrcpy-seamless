@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:ScrcpySeamless.Infrastructure.Localization"
              xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
              x:Class="ScrcpySeamless.Desktop.Views.DesktopPreferencesView"
              x:DataType="vm:DesktopPreferencesViewModel">
@@ -17,6 +18,52 @@
         RowSpacing="{DynamicResource SectionGap}">
     <ScrollViewer Name="PreferencesScroll" Grid.Row="0" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Spacing="18">
+        <ContentControl Content="{Binding Languages}" HorizontalContentAlignment="Stretch">
+          <ContentControl.ContentTemplate>
+            <DataTemplate x:DataType="vm:LanguageSettingsViewModel">
+              <Border Classes="card">
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="sectionTitle" Text="{Binding Title}" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Current}" IsVisible="{Binding ShowCurrent}" TextWrapping="Wrap" />
+                  <WrapPanel ItemSpacing="10" LineSpacing="6" IsVisible="{Binding !Confirming}">
+                    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                              MinWidth="172" IsEnabled="{Binding !Busy}"
+                              AutomationProperties.AutomationId="language.choice"
+                              AutomationProperties.Name="{Binding ChooseLabel}">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type loc:LanguagePack}">
+                          <TextBlock Text="{Binding Name}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Command="{Binding UseCommand}" IsVisible="{Binding CanUse}" AutomationProperties.Name="{Binding UseLabel}"
+                            AutomationProperties.AutomationId="language.use">
+                      <TextBlock Text="{Binding UseLabel}" TextWrapping="Wrap" />
+                    </Button>
+                    <Button Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}" AutomationProperties.Name="{Binding RemoveLabel}">
+                      <TextBlock Text="{Binding RemoveLabel}" TextWrapping="Wrap" />
+                    </Button>
+                    <Button Command="{Binding CancelCommand}" Content="{Binding CancelLabel}" IsVisible="{Binding Busy}" />
+                    <TextBlock Text="{Binding State}" Classes="muted" VerticalAlignment="Center"
+                               IsVisible="{Binding !Busy}" TextWrapping="Wrap" />
+                  </WrapPanel>
+                  <StackPanel IsVisible="{Binding Confirming}" Spacing="6">
+                    <TextBlock Text="{Binding ConfirmText}" TextWrapping="Wrap" />
+                    <WrapPanel ItemSpacing="10" LineSpacing="6">
+                      <Button Command="{Binding ConfirmCommand}" Content="{Binding ConfirmLabel}" />
+                      <Button Command="{Binding KeepCommand}" Content="{Binding CancelLabel}" />
+                    </WrapPanel>
+                  </StackPanel>
+                  <ProgressBar Value="{Binding Progress}" Maximum="100" IsVisible="{Binding Busy}"
+                               AutomationProperties.Name="{Binding Status}" />
+                  <TextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" TextWrapping="Wrap"
+                             AutomationProperties.LiveSetting="Polite" />
+                  <TextBlock Classes="muted" Text="{Binding Hint}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ContentControl.ContentTemplate>
+        </ContentControl>
         <TextBlock Classes="muted" Text="{Binding Subtitle}" TextWrapping="Wrap" />
         <Border Classes="card" IsEnabled="{Binding CanEdit}">
           <StackPanel Spacing="8">
@@ -24,9 +71,15 @@
             <WrapPanel ItemSpacing="20" LineSpacing="8">
               <StackPanel Spacing="4">
                 <TextBlock Text="{Binding ThemeLabel}" />
-                <ComboBox ItemsSource="{Binding ThemeChoices}" SelectedItem="{Binding Theme, Mode=TwoWay}"
+                <ComboBox ItemsSource="{Binding ThemeChoices}" SelectedIndex="{Binding ThemeIndex, Mode=TwoWay}"
                           AutomationProperties.AutomationId="preferences.theme"
-                          AutomationProperties.Name="{Binding ThemeLabel}" />
+                          AutomationProperties.Name="{Binding ThemeLabel}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LocalizedChoice">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
               </StackPanel>
               <StackPanel Spacing="4">
                 <TextBlock Text="{Binding ScaleLabel}" TextWrapping="Wrap" />
@@ -36,7 +89,7 @@
               </StackPanel>
             </WrapPanel>
             <TextBlock Text="{Binding FontLabel}" />
-            <TextBox Text="{Binding FontFamily, Mode=TwoWay}" PlaceholderText="System default"
+            <TextBox Text="{Binding FontFamily, Mode=TwoWay}" PlaceholderText="{Binding DefaultLabel}"
                      AutomationProperties.AutomationId="preferences.font"
                      AutomationProperties.Name="{Binding FontLabel}" />
             <TextBlock Text="{Binding DefaultHint}" Classes="muted" />

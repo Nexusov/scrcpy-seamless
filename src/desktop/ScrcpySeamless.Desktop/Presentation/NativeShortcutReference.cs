@@ -12,8 +12,9 @@ public sealed record NativeShortcutRow(string Action, string Gesture, string Con
 public sealed record NativeShortcutGroup(string Title, IReadOnlyList<NativeShortcutRow> Rows);
 
 /// <summary>Presentation reference checked against the bundled Seamless native input handler.</summary>
-public sealed class NativeShortcutReference
+public sealed class NativeShortcutReference : ObservableViewModel
 {
+    private readonly PresentationText text;
     private sealed record ShortcutSpec(string Action, string Gesture, string? Condition = null);
     private sealed record GroupSpec(string Title, ShortcutSpec[] Rows);
 
@@ -38,22 +39,25 @@ public sealed class NativeShortcutReference
     /// <summary>Resolves native reference copy from Desktop-owned resources without starting adapters.</summary>
     public NativeShortcutReference(PresentationText text)
     {
-        Title = text.Get("shortcuts.title");
-        Subtitle = text.Get("shortcuts.subtitle");
-        ControlCenterTitle = text.Get("shortcuts.controlCenter.title");
-        ControlCenterDescription = text.Get("shortcuts.controlCenter.description");
-        EditControlCenterLabel = text.Get("shortcuts.controlCenter.edit");
-        MirrorTitle = text.Get("shortcuts.mirror.title");
-        MirrorDescription = text.Get("shortcuts.mirror.description");
-        ModifierLegend = text.Get("shortcuts.modifier.legend");
-        ModifierOptionLabel = text.Get("shortcuts.modifier.option");
-        ReadOnlyNote = text.Get("shortcuts.readOnly");
+        this.text = text;
+        Groups = BuildGroups();
+        text.Track(this);
+    }
+
+    internal override void RefreshLanguage()
+    {
+        Groups = BuildGroups();
+        base.RefreshLanguage();
+    }
+
+    private IReadOnlyList<NativeShortcutGroup> BuildGroups()
+    {
         IEnumerable<NativeShortcutGroup> keyboard = GeneratedNativeShortcutCatalog.Actions.GroupBy(action => action.Group)
             .Select(group => new NativeShortcutGroup(text.Get($"shortcuts.group.{group.Key}"),
                 Array.AsReadOnly(group.Select(action => new NativeShortcutRow(text.Get($"shortcuts.action.{action.Id}"),
                     action.Tap == 2 ? text.Get("shortcuts.editor.doubleTap") : string.Join(" · ", action.DefaultGestures),
                     action.Condition.Length == 0 ? string.Empty : text.Get($"shortcuts.condition.{action.Condition}"))).ToArray())));
-        Groups = Array.AsReadOnly(keyboard.Concat(Source.Select(group =>
+        return Array.AsReadOnly(keyboard.Concat(Source.Select(group =>
             new NativeShortcutGroup(text.Get($"shortcuts.group.{group.Title}"),
                 Array.AsReadOnly(group.Rows.Select(row =>
                     new NativeShortcutRow(text.Get($"shortcuts.action.{row.Action}"), row.Gesture,
@@ -62,15 +66,15 @@ public sealed class NativeShortcutReference
             .ToArray());
     }
 
-    public string Title { get; }
-    public string Subtitle { get; }
-    public string ControlCenterTitle { get; }
-    public string ControlCenterDescription { get; }
-    public string EditControlCenterLabel { get; }
-    public string MirrorTitle { get; }
-    public string MirrorDescription { get; }
-    public string ModifierLegend { get; }
-    public string ModifierOptionLabel { get; }
-    public string ReadOnlyNote { get; }
-    public IReadOnlyList<NativeShortcutGroup> Groups { get; }
+    public string Title => text.Get("shortcuts.title");
+    public string Subtitle => text.Get("shortcuts.subtitle");
+    public string ControlCenterTitle => text.Get("shortcuts.controlCenter.title");
+    public string ControlCenterDescription => text.Get("shortcuts.controlCenter.description");
+    public string EditControlCenterLabel => text.Get("shortcuts.controlCenter.edit");
+    public string MirrorTitle => text.Get("shortcuts.mirror.title");
+    public string MirrorDescription => text.Get("shortcuts.mirror.description");
+    public string ModifierLegend => text.Get("shortcuts.modifier.legend");
+    public string ModifierOptionLabel => text.Get("shortcuts.modifier.option");
+    public string ReadOnlyNote => text.Get("shortcuts.readOnly");
+    public IReadOnlyList<NativeShortcutGroup> Groups { get; private set; }
 }

@@ -4,7 +4,10 @@ using ScrcpySeamless.Core.Application.Updates;
 
 namespace ScrcpySeamless.Desktop.Presentation;
 
-public sealed record ReleaseChannelChoice(ReleaseChannel Channel, string Label);
+public sealed class ReleaseChannelChoice(ReleaseChannel value, PresentationText text, string key) : LocalizedChoice(text, key)
+{
+    public ReleaseChannel Channel { get; } = value;
+}
 
 /// <summary>One bounded check at a time, shared by startup and manual checks.</summary>
 public sealed class ReleaseCheckViewModel : ObservableViewModel
@@ -40,13 +43,14 @@ public sealed class ReleaseCheckViewModel : ObservableViewModel
     {
         this.checker = checker;
         this.text = text;
+        text.Track(this);
         this.openReleaseLink = openReleaseLink;
         this.installUpdate = installUpdate;
         CurrentVersion = currentProductVersion;
         Channels = Array.AsReadOnly(new[]
         {
-            new ReleaseChannelChoice(ReleaseChannel.Stable, text.Get("releaseCheck.channel.stable")),
-            new ReleaseChannelChoice(ReleaseChannel.Prerelease, text.Get("releaseCheck.channel.prerelease")),
+            new ReleaseChannelChoice(ReleaseChannel.Stable, text, "releaseCheck.channel.stable"),
+            new ReleaseChannelChoice(ReleaseChannel.Prerelease, text, "releaseCheck.channel.prerelease"),
         });
         bool validVersion = SemanticVersion.TryParse(CurrentVersion, out SemanticVersion? version);
         channel = version?.IsPrerelease == true ? Channels[1] : Channels[0];

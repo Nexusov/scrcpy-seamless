@@ -239,6 +239,7 @@ public static class NormalDesktopFactory
 
         ApplicationDataPaths paths = ResolveDataPaths(options);
         PresentationText text = new();
+        var languages = new LanguageSettingsViewModel(text, paths.Directory);
         InMemoryOptionDraft optionDraft = new();
         VersionedConfigurationStore store = new(paths.ConfigurationFile);
         ConfigurationEditSession session = new(store);
@@ -270,6 +271,7 @@ public static class NormalDesktopFactory
                 activateShortcuts(shortcuts);
                 settings.SetActiveShortcutHelp(shortcuts.EffectiveBinding(DesktopCommandIds.FocusSettingsSearch));
             }, resolveEffectiveFont, beforePreferencesCommit);
+        preferences.Languages = languages;
         settings.AttachPersistence(configuration, preferences, paths.ConfigurationFile);
         shell = new ShellViewModel(devices, settings, text, false, AppTheme.System,
             theme => preferences.Theme = theme switch

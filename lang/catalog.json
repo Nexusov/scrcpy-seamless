@@ -1,0 +1,86 @@
+[
+  {
+    "Locale": "cs",
+    "Name": "Čeština",
+    "Bytes": 92890,
+    "Sha256": "e851a20edc7f2194eed42d728eb7662482837d0f705279c8b39f1b857f148a9a"
+  },
+  {
+    "Locale": "da",
+    "Name": "Dansk",
+    "Bytes": 93443,
+    "Sha256": "7ebd422d62aabb4d457808d1b546230c5af01ae3a5d6e6fa76823a3a54c3de63"
+  },
+  {
+    "Locale": "de",
+    "Name": "Deutsch",
+    "Bytes": 98799,
+    "Sha256": "1e070e3eb727432ebf3d52d95ba96a1cf570db9d3b5dd8b17fa0d40eb9f10c6a"
+  },
+  {
+    "Locale": "es",
+    "Name": "Español",
+    "Bytes": 93464,
+    "Sha256": "a8feeedb1250ae555d6ef5c477cf055601c19c0d00b8113e598cbb715450a1d6"
+  },
+  {
+    "Locale": "fr",
+    "Name": "Français",
+    "Bytes": 96418,
+    "Sha256": "93418625df4f8935ff216eea8c0e7af27ff07dc14df7f90d8872ac5c54bd2b26"
+  },
+  {
+    "Locale": "ja",
+    "Name": "日本語",
+    "Bytes": 111188,
+    "Sha256": "5e74224b3b502e1279acd7bb20f592221559490ab80e186aeac190733477e5fc"
+  },
+  {
+    "Locale": "ko",
+    "Name": "한국어",
+    "Bytes": 101210,
+    "Sha256": "ad7ca43c471d92bfb16f69f02d9b043634d4f13ac93f64db1abc07b07ea7b962"
+  },
+  {
+    "Locale": "pl",
+    "Name": "Polski",
+    "Bytes": 93062,
+    "Sha256": "f93c817c2dc8a6003beb6aa1dc26c6ec09dfb36f151ababc8b270f9f368af3f0"
+  },
+  {
+    "Locale": "pt-BR",
+    "Name": "Português (Brasil)",
+    "Bytes": 91237,
+    "Sha256": "869e556d294933c8d9960cce019096d97a12cc630033467715a5d23cd5cb3115"
+  },
+  {
+    "Locale": "ru",
+    "Name": "Русский",
+    "Bytes": 130882,
+    "Sha256": "c90590b039f32dbf9d76312e932de3e98181c650570e4d9297d4e70ced4b4c54"
+  },
+  {
+    "Locale": "sv",
+    "Name": "Svenska",
+    "Bytes": 95416,
+    "Sha256": "b134a6dcc5b570047583e5b614c95c0a14a35d69de10a04a09099079a54d707e"
+  },
+  {
+    "Locale": "tr",
+    "Name": "Türkçe",
+    "Bytes": 91813,
+    "Sha256": "dbfc86ad73a90368cea99939f0a463fa99384a8161aed251942b7871bd33f578"
+  },
+  {
+    "Locale": "uk",
+    "Name": "Українська",
+    "Bytes": 131219,
+    "Sha256": "356b50820c1325dbde7b209d3a7feed0f44f3124e69fd5cd1e3b56cf7cb9adde"
+  },
+  {
+    "Locale": "zh-Hans",
+    "Name": "简体中文",
+    "Bytes": 85111,
+    "Sha256": "e27d09a4d428bbd8b246e3acf9ec638591ce38273a3e673d0cd1fe50a42d4034"
+  }
+]

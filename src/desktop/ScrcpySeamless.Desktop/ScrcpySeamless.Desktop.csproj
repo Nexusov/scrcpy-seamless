@@ -29,6 +29,11 @@
       <WithCulture>false</WithCulture>
       <LogicalName>ScrcpySeamless.Desktop.Resources.Options.GeneratedOptionResources.en.json</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="Resources/Options/VirtualDisplayName.json" />
+    <EmbeddedResource Include="../../../lang/catalog.json">
+      <WithCulture>false</WithCulture>
+      <LogicalName>ScrcpySeamless.Desktop.Resources.LanguageCatalog.json</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="Resources/Ui.en.json">
       <WithCulture>false</WithCulture>
       <LogicalName>ScrcpySeamless.Desktop.Resources.Ui.en.json</LogicalName>

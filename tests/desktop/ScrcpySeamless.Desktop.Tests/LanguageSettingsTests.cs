@@ -1,0 +1,236 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using ScrcpySeamless.Desktop.Presentation;
+using Xunit;
+
+namespace ScrcpySeamless.Desktop.Tests;
+
+public sealed class LanguageSettingsTests
+{
+    private static byte[] Pack(string locale)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "ScrcpySeamless.slnx")))
+        {
+            root = root.Parent;
+        }
+
+        Assert.NotNull(root);
+        return File.ReadAllBytes(Path.Combine(root.FullName, "lang", $"{locale}.json"));
+    }
+
+    [Fact]
+    public void PinnedPacksIncludeVirtualDisplayTextWithoutEmbeddingFullTranslations()
+    {
+        var catalog = LanguageSettingsViewModel.Catalog;
+        Assert.Equal("cs da de es fr ja ko pl pt-BR ru sv tr uk zh-Hans", string.Join(" ", catalog.Select(p => p.Locale)));
+        var resources = typeof(PresentationText).Assembly.GetManifestResourceNames();
+
+        foreach (var pack in catalog)
+        {
+            var bytes = Pack(pack.Locale);
+            Assert.Equal(pack.Bytes, bytes.Length);
+            Assert.Equal(pack.Sha256, Convert.ToHexStringLower(SHA256.HashData(bytes)));
+            Assert.True(PresentationText.TryReadPack(bytes, pack.Locale, out var messages), pack.Locale);
+            Assert.NotNull(messages);
+            Assert.NotEqual("Virtual display name", messages["options.vd-name.label"]);
+            Assert.Contains("scrcpy", messages["options.vd-name.description"]);
+            Assert.NotEmpty(messages["options.vd-name.argument"]);
+            Assert.DoesNotContain(resources, name => name.EndsWith($".{pack.Locale}.json", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void RejectsWrongLocaleMissingKeyUnexpectedFormatAndDuplicateProperty()
+    {
+        string json = Encoding.UTF8.GetString(Pack("ru"));
+        Assert.False(PresentationText.TryReadPack(Pack("ru"), "de", out _));
+
+        foreach (string invalid in new[]
+        {
+            json.Replace("nav.settings", "nav.missing"),
+            json.Replace("\"messages\": {", "\"messages\": {\"options.vd-name.label\":\"Partial\","),
+            json.Replace("{0}", "{2}"),
+            json.Replace("\"messages\": {", "\"messages\": {\"nav.settings\":\"Duplicate\","),
+            "{}",
+        })
+        {
+            Assert.False(PresentationText.TryReadPack(Encoding.UTF8.GetBytes(invalid), "ru", out _));
+        }
+    }
+
+    [Fact]
+    public async Task SwitchesLiveWithoutLosingDraftThenRestoresOfflineAndRemovesOnlyInactivePack()
+    {
+        using var root = new PreferencesTestDirectory();
+        using var handler = new DownloadHandler((request, _) =>
+        {
+            Assert.EndsWith("/lang/ru.json", request.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Pack("ru")) });
+        });
+        using var client = new HttpClient(handler);
+        PresentationText text = new();
+        LanguageSettingsViewModel languages = new(text, root.Path, client);
+        var settings = new SettingsViewModel(text, new InMemoryOptionDraft());
+        var audio = settings.Categories.Single(category => category.Id == "Audio");
+        settings.SelectedCategory = audio;
+        settings.SearchText = "audio";
+        var home = settings.ShortcutEditor.Rows.Single(row => row.Id == "home");
+        home.ModeIndex = 1;
+        home.Gesture = "F12";
+
+        Assert.Equal("en", languages.Selected.Locale);
+        Assert.False(languages.CanRemove);
+        languages.Selected = languages.Choices.Single(pack => pack.Locale == "ru");
+        Assert.Equal(0, handler.Count);
+        await languages.UseAsync();
+        Assert.Equal("Настройки", text.Get("nav.settings"));
+        Assert.Same(audio, settings.SelectedCategory);
+        Assert.Equal("Звук", audio.Label);
+        Assert.Equal("audio", settings.SearchText);
+        Assert.Equal(1, home.ModeIndex);
+        Assert.Equal("F12", home.Gesture);
+        Assert.False(languages.CanRemove);
+        Assert.False(languages.CanUse);
+        await languages.CloseAsync();
+
+        PresentationText restarted = new();
+        languages = new(restarted, root.Path, client);
+        Assert.Equal("Настройки", restarted.Get("nav.settings"));
+        var russian = languages.Selected;
+        var english = languages.Choices.Single(pack => pack.Locale == "en");
+        languages.Selected = english;
+        await languages.UseAsync();
+        Assert.Equal("Settings", restarted.Get("nav.settings"));
+        languages.Selected = russian;
+        await languages.UseAsync();
+        Assert.Equal(1, handler.Count);
+        languages.Selected = english;
+        await languages.UseAsync();
+        languages.Selected = russian;
+        Assert.True(languages.CanRemove);
+        languages.RemoveCommand.Execute(null);
+        languages.KeepCommand.Execute(null);
+        Assert.True(languages.CanRemove);
+        languages.RemoveCommand.Execute(null);
+        languages.ConfirmCommand.Execute(null);
+        Assert.False(languages.CanRemove);
+        Assert.False(File.Exists(Path.Combine(root.Path, "translations", "ru.json")));
+        Assert.Equal(1, handler.Count);
+        await languages.CloseAsync();
+    }
+
+    [Theory]
+    [InlineData(0, "offline")]
+    [InlineData(403, "denied")]
+    [InlineData(404, "unpublished")]
+    [InlineData(200, "invalid")]
+    [InlineData(408, "timeout")]
+    public async Task FailedRepairKeepsEnglishUsableAndPreservesSavedChoice(int status, string message)
+    {
+        using var root = new PreferencesTestDirectory();
+        string folder = Directory.CreateDirectory(Path.Combine(root.Path, "translations")).FullName;
+        File.WriteAllText(Path.Combine(folder, "selected.txt"), "de");
+        File.WriteAllText(Path.Combine(folder, "de.json"), "{}");
+        using var client = new HttpClient(new DownloadHandler((_, _) => status switch
+        {
+            0 => throw new HttpRequestException(),
+            408 => throw new TaskCanceledException(),
+            _ => Task.FromResult(new HttpResponseMessage((HttpStatusCode)status) { Content = new ByteArrayContent([1, 2]) }),
+        }));
+        PresentationText text = new();
+        LanguageSettingsViewModel languages = new(text, root.Path, client);
+        Assert.Equal(text.Get("language.fallback"), languages.Status);
+        Assert.Equal(text.Get("language.repair"), languages.UseLabel);
+        await languages.UseAsync();
+        Assert.Equal(text.Get($"language.{message}"), languages.Status);
+        Assert.Equal("Settings", text.Get("nav.settings"));
+        Assert.Equal("de", File.ReadAllText(Path.Combine(folder, "selected.txt")));
+        Assert.Equal("{}", File.ReadAllText(Path.Combine(folder, "de.json")));
+        languages.Selected = languages.Choices.First();
+        await languages.UseAsync();
+        Assert.Equal("en", File.ReadAllText(Path.Combine(folder, "selected.txt")));
+        await languages.CloseAsync();
+    }
+
+    [Fact]
+    public async Task SelectionWriteFailureKeepsTheOldLanguageAndReusesVerifiedBytesOnRetry()
+    {
+        using var root = new PreferencesTestDirectory();
+        using var handler = new DownloadHandler((_, _) => Task.FromResult(
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Pack("ru")) }));
+        using var client = new HttpClient(handler);
+        PresentationText text = new();
+        LanguageSettingsViewModel languages = new(text, root.Path, client);
+        languages.Selected = languages.Choices.Single(pack => pack.Locale == "ru");
+        string blocked = Directory.CreateDirectory(Path.Combine(root.Path, "translations", "selected.txt")).FullName;
+        await languages.UseAsync();
+        Assert.Equal("Settings", text.Get("nav.settings"));
+        Assert.Equal(text.Get("language.io"), languages.Status);
+        Assert.Equal(text.Get("language.use"), languages.UseLabel);
+        Directory.Delete(blocked);
+        await languages.UseAsync();
+        Assert.Equal("Настройки", text.Get("nav.settings"));
+        Assert.Equal(1, handler.Count);
+        await languages.CloseAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancelOrCloseSettlesTheSingleDownloadAndPreventsLateLanguageChanges(bool close)
+    {
+        using var root = new PreferencesTestDirectory();
+        using var handler = new DownloadHandler(async (_, token) =>
+        {
+            var delivery = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var registration = token.Register(() => delivery.TrySetCanceled(token));
+            return await delivery.Task;
+        });
+        using var client = new HttpClient(handler);
+        PresentationText text = new();
+        LanguageSettingsViewModel languages = new(text, root.Path, client);
+        languages.Selected = languages.Choices[1];
+        var pending = languages.UseAsync();
+        Assert.True(languages.Busy);
+        Assert.Contains("0%", languages.Status);
+        languages.Selected = languages.Choices[2];
+        Assert.Equal(languages.Choices[1], languages.Selected);
+        Assert.Same(pending, languages.UseAsync());
+
+        if (close)
+        {
+            await languages.CloseAsync();
+        }
+        else
+        {
+            languages.CancelCommand.Execute(null);
+        }
+
+        await pending;
+        Assert.Equal(1, handler.Count);
+        Assert.False(languages.Busy);
+        Assert.Equal(text.Get("language.cancelled"), languages.Status);
+        Assert.Equal("Settings", text.Get("nav.settings"));
+        Assert.False(Directory.Exists(Path.Combine(root.Path, "translations")));
+
+        if (!close)
+        {
+            await languages.CloseAsync();
+        }
+    }
+
+    private sealed class DownloadHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send)
+        : HttpMessageHandler
+    {
+        public int Count { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Count++;
+            return send(request, cancellationToken);
+        }
+    }
+}

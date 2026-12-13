@@ -204,6 +204,11 @@ public partial class App : Application
                                 }
                                 finally
                                 {
+                                    if (composition.Preferences.Languages is { } languages)
+                                    {
+                                        await languages.CloseAsync();
+                                    }
+
                                     if (composition.Releases is { } releases)
                                     {
                                         await releases.CloseAsync();
@@ -258,7 +263,7 @@ public partial class App : Application
     private static async Task RequestPortableUpdateAsync(MainWindow window, GitHubReleaseChecker checker,
         string applicationDirectory, string version, PortableReleaseAsset? asset, CancellationToken cancellationToken)
     {
-        var text = new PresentationText();
+        var text = ((ShellViewModel)window.DataContext!).Text;
 
         if (asset is null || !PortableUpdateOperation.IsSupportedInstallation(applicationDirectory))
         {

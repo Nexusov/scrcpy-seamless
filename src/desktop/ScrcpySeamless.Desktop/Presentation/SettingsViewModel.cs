@@ -6,7 +6,11 @@ using ScrcpySeamless.Core.Options;
 namespace ScrcpySeamless.Desktop.Presentation;
 
 /// <summary>A localized category entry backed by an invariant generated category key.</summary>
-public sealed record SettingsCategory(string Id, string Label);
+public sealed class SettingsCategory(string id, string label) : ObservableViewModel
+{
+    public string Id { get; } = id;
+    public string Label { get => label; internal set => SetProperty(ref label, value); }
+}
 
 public sealed record UnsupportedOverride(string Id, string RemoveLabel, ICommand RemoveCommand);
 
@@ -25,7 +29,7 @@ public sealed class OptionRowViewModel : ObservableViewModel
     private string textValue = string.Empty;
     private string? choiceValue;
     private bool booleanValue;
-    private string? validationMessage;
+    private OptionDiagnostic? diagnostic;
 
     public OptionRowViewModel(
         OptionDescriptor descriptor,
@@ -37,14 +41,6 @@ public sealed class OptionRowViewModel : ObservableViewModel
         this.draft = draft;
         this.text = text;
         this.onChanged = onChanged;
-        CatalogLabel = text.Get(descriptor.LabelResourceKey);
-        Label = text.GetOrDefault($"settings.option.{Id}.title", CatalogLabel);
-        Description = text.Get(descriptor.DescriptionResourceKey);
-        ShortDescription = text.GetOrDefault($"settings.option.{Id}.hint", Description.Split('\n')[0]);
-        HelpLabel = text.Get("settings.row.help");
-        ResetLabel = text.Get("settings.row.reset");
-        OverrideLabel = text.Get("settings.row.override");
-        PortUnavailableLabel = text.Get("settings.portUnavailable");
         IsCompositePort = descriptor.Id == "port";
         IsBoolean = descriptor.ArgumentShape == OptionArgumentShape.None;
         IsChoice = !IsBoolean && descriptor.EnumValues.Count > 0;
@@ -52,22 +48,23 @@ public sealed class OptionRowViewModel : ObservableViewModel
         Choices = descriptor.EnumValues;
         ResetCommand = new ActionCommand(Reset);
         LoadValue();
+        text.Track(this);
     }
 
     public OptionDescriptor Descriptor { get; }
     public string Id => Descriptor.Id;
     public string AutomationId => $"option.{Id}";
     public string ValidationAutomationId => $"{AutomationId}.validation";
-    public string Label { get; }
-    public string CatalogLabel { get; }
+    public string Label => text.GetOrDefault($"settings.option.{Id}.title", CatalogLabel);
+    public string CatalogLabel => text.Get(Descriptor.LabelResourceKey);
     public string OptionName => $"--{Descriptor.LongName}";
     public string OptionDetails => CatalogLabel == Label ? OptionName : $"{CatalogLabel} · {OptionName}";
-    public string Description { get; }
-    public string ShortDescription { get; }
-    public string HelpLabel { get; }
-    public string ResetLabel { get; }
-    public string OverrideLabel { get; }
-    public string PortUnavailableLabel { get; }
+    public string Description => text.Get(Descriptor.DescriptionResourceKey);
+    public string ShortDescription => text.GetOrDefault($"settings.option.{Id}.hint", Description.Split('\n')[0]);
+    public string HelpLabel => text.Get("settings.row.help");
+    public string ResetLabel => text.Get("settings.row.reset");
+    public string OverrideLabel => text.Get("settings.row.override");
+    public string PortUnavailableLabel => text.Get("settings.portUnavailable");
     public bool IsCompositePort { get; }
     public bool CanEdit => true;
     public bool IsBoolean { get; }
@@ -108,19 +105,10 @@ public sealed class OptionRowViewModel : ObservableViewModel
     }
     public string OriginLabel => HasOverride ? string.Empty : text.Get("settings.default");
     public string DefaultLabel => Descriptor.DefaultValue is string value
-        ? string.Format(System.Globalization.CultureInfo.CurrentCulture, text.Get("settings.defaultValue"), value)
+        ? string.Format(System.Globalization.CultureInfo.InvariantCulture, text.Get("settings.defaultValue"), value)
         : text.Get("settings.defaultUnspecified");
-    public string? ValidationMessage
-    {
-        get => validationMessage;
-        private set
-        {
-            SetProperty(ref validationMessage, value);
-            OnPropertyChanged(nameof(HasValidation));
-        }
-    }
-
-    public bool HasValidation => ValidationMessage is not null;
+    public string? ValidationMessage => DescribeDiagnostic(diagnostic);
+    public bool HasValidation => diagnostic is not null;
 
     public string TextValue
     {
@@ -172,16 +160,23 @@ public sealed class OptionRowViewModel : ObservableViewModel
     /// <summary>Displays a semantic Core diagnostic through a Desktop-owned message.</summary>
     public void SetDiagnostic(OptionDiagnostic? diagnostic)
     {
+        if (SetProperty(ref this.diagnostic, diagnostic, nameof(ValidationMessage)))
+        {
+            OnPropertyChanged(nameof(HasValidation));
+        }
+    }
+
+    private string? DescribeDiagnostic(OptionDiagnostic? diagnostic)
+    {
         if (diagnostic?.Code == OptionDiagnosticCode.InvalidValue &&
             Descriptor.Minimum is decimal minimum && Descriptor.Maximum is decimal maximum)
         {
             string rangeKey = Descriptor.ArgumentHint is null ? "settings.validation.range" : "settings.validation.rangeUnit";
-            ValidationMessage = string.Format(System.Globalization.CultureInfo.CurrentCulture,
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture,
                 text.Get(rangeKey), minimum, maximum, Descriptor.ArgumentHint);
-            return;
         }
 
-        ValidationMessage = diagnostic is null ? null : text.Get(diagnostic.Code switch
+        return diagnostic is null ? null : text.Get(diagnostic.Code switch
         {
             OptionDiagnosticCode.InvalidValue => "settings.validation.invalid",
             OptionDiagnosticCode.InvalidValueType => "settings.validation.type",
@@ -236,7 +231,7 @@ public sealed class SettingsViewModel : ObservableViewModel
     private readonly PresentationText text;
     private readonly IReadOnlyList<OptionRowViewModel> allRows;
     private string searchText = string.Empty;
-    private string shortcutHelp;
+    private string activeSearchGesture = SettingsShortcuts.FocusSearch.ToString();
     private SettingsCategory? selectedCategory;
     private SettingsSection selectedSection = SettingsSection.Mirroring;
 
@@ -245,16 +240,6 @@ public sealed class SettingsViewModel : ObservableViewModel
         this.draft = draft;
         this.text = text;
         IsPreview = isPreview;
-        Title = text.Get(isPreview ? "settings.title" : "settings.title.normal");
-        Subtitle = text.Get(isPreview ? "settings.subtitle" : "settings.subtitle.normal");
-        SearchLabel = text.Get("settings.search");
-        SearchWatermark = text.Get("settings.searchWatermark");
-        shortcutHelp = $"{SettingsShortcuts.FocusSearch}: {text.Get(SettingsShortcuts.FocusSearchHelpKey)}";
-        CategoriesLabel = text.Get("settings.categories");
-        EmptyLabel = text.Get("settings.noResults");
-        ResetLabel = text.Get("settings.reset");
-        ResetRowLabel = text.Get("settings.row.reset");
-        PortUnavailableLabel = text.Get("settings.portUnavailable");
         Categories = Array.AsReadOnly(new[] { new SettingsCategory("all", text.Get("settings.all")) }
             .Concat(GeneratedOptionCatalog.All
                 .Where(option => option.Classification == OptionClassification.Editable)
@@ -274,19 +259,11 @@ public sealed class SettingsViewModel : ObservableViewModel
         ShowShortcutsCommand = new ActionCommand(() => SelectedSection = SettingsSection.Shortcuts);
         ShowUpdatesCommand = new ActionCommand(() => SelectedSection = SettingsSection.Updates);
         ShowShortcutModifierCommand = new ActionCommand(ShowShortcutModifier);
-        MirroringSectionLabel = text.Get("settings.section.mirroring");
-        DesktopSectionLabel = text.Get("settings.section.desktop");
-        ShortcutsSectionLabel = text.Get("settings.section.shortcuts");
-        UpdatesSectionLabel = text.Get("releaseCheck.title");
         ShortcutReference = new NativeShortcutReference(text);
         ShortcutEditor = new NativeShortcutEditor(draft, text, Validate);
-        ConfigurationApplyLabel = text.Get("settings.configuration.apply");
-        ConfigurationCancelLabel = text.Get("settings.configuration.cancel");
-        MigrationPrepareLabel = text.Get("settings.migration.prepare");
-        MigrationCommitLabel = text.Get("settings.migration.commit");
-        MigrationCancelLabel = text.Get("settings.migration.cancel");
         SelectedCategory = Categories[0];
         Validate();
+        text.Track(this);
     }
 
     public bool IsPreview { get; }
@@ -296,20 +273,20 @@ public sealed class SettingsViewModel : ObservableViewModel
     public ReleaseCheckViewModel? Releases { get; private set; }
     public bool HasReleaseChecks => Releases is not null;
     public string? ConfigurationPath { get; private set; }
-    public string MirroringSectionLabel { get; }
-    public string DesktopSectionLabel { get; }
-    public string ShortcutsSectionLabel { get; }
-    public string UpdatesSectionLabel { get; }
+    public string MirroringSectionLabel => text.Get("settings.section.mirroring");
+    public string DesktopSectionLabel => text.Get("settings.section.desktop");
+    public string ShortcutsSectionLabel => text.Get("settings.section.shortcuts");
+    public string UpdatesSectionLabel => text.Get("releaseCheck.title");
     public NativeShortcutReference ShortcutReference { get; }
     public NativeShortcutEditor ShortcutEditor { get; }
-    public string ConfigurationApplyLabel { get; }
-    public string ConfigurationCancelLabel { get; }
+    public string ConfigurationApplyLabel => text.Get("settings.configuration.apply");
+    public string ConfigurationCancelLabel => text.Get("settings.configuration.cancel");
     public string ConfigurationReloadLabel => text.Get(Configuration?.ReloadRequiresDiscard == true
         ? "settings.configuration.discardAndReload"
         : "settings.configuration.reload");
-    public string MigrationPrepareLabel { get; }
-    public string MigrationCommitLabel { get; }
-    public string MigrationCancelLabel { get; }
+    public string MigrationPrepareLabel => text.Get("settings.migration.prepare");
+    public string MigrationCommitLabel => text.Get("settings.migration.commit");
+    public string MigrationCancelLabel => text.Get("settings.migration.cancel");
     public ICommand ShowMirroringCommand { get; }
     public ICommand ShowDesktopCommand { get; }
     public ICommand ShowShortcutsCommand { get; }
@@ -407,19 +384,21 @@ public sealed class SettingsViewModel : ObservableViewModel
         }
     }
     public string MigrationSummaryMessage => Configuration?.MigrationSummary is { } summary
-        ? string.Format(System.Globalization.CultureInfo.CurrentCulture, text.Get("settings.migration.summary"),
+        ? string.Format(System.Globalization.CultureInfo.InvariantCulture, text.Get("settings.migration.summary"),
             summary.ProfileCount, summary.OptionOverrideCount)
         : string.Empty;
-    public string Title { get; }
-    public string Subtitle { get; }
-    public string SearchLabel { get; }
-    public string SearchWatermark { get; }
-    public string ShortcutHelp { get => shortcutHelp; private set => SetProperty(ref shortcutHelp, value); }
-    public string CategoriesLabel { get; }
-    public string EmptyLabel { get; }
-    public string ResetLabel { get; }
-    public string ResetRowLabel { get; }
-    public string PortUnavailableLabel { get; }
+    public string Title => text.Get(IsPreview ? "settings.title" : "settings.title.normal");
+    public string Subtitle => text.Get(IsPreview ? "settings.subtitle" : "settings.subtitle.normal");
+    public string SearchLabel => text.Get("settings.search");
+    public string SearchWatermark => text.Get("settings.searchWatermark");
+    public string ShortcutHelp => activeSearchGesture.Length == 0
+        ? text.Get("settings.shortcut.unbound")
+        : $"{activeSearchGesture}: {text.Get(SettingsShortcuts.FocusSearchHelpKey)}";
+    public string CategoriesLabel => text.Get("settings.categories");
+    public string EmptyLabel => text.Get("settings.noResults");
+    public string ResetLabel => text.Get("settings.reset");
+    public string ResetRowLabel => text.Get("settings.row.reset");
+    public string PortUnavailableLabel => text.Get("settings.portUnavailable");
     public IReadOnlyList<SettingsCategory> Categories { get; }
     public IReadOnlyList<UnsupportedOverride> UnsupportedOverrides { get; private set; } = [];
     public ObservableCollection<OptionRowViewModel> VisibleRows { get; }
@@ -428,6 +407,30 @@ public sealed class SettingsViewModel : ObservableViewModel
     public bool HasNoResults => VisibleCount == 0;
     public IReadOnlyDictionary<string, JsonElement> DraftValues => draft.Values;
     public event Action<SettingsResultsChange>? ResultsChanged;
+
+    internal override void RefreshLanguage()
+    {
+        // Keep category instances stable for the list and compact selector's two-way bindings.
+        foreach (SettingsCategory category in Categories)
+        {
+            category.Label = text.Get(category.Id == "all" ? "settings.all" : $"settings.category.{category.Id}");
+        }
+
+        UnsupportedOverrides = UnsupportedOverrides.Select(item => item with
+        {
+            RemoveLabel = FormatRemoveLabel(item.Id),
+        }).ToArray();
+
+        if (!string.IsNullOrWhiteSpace(SearchText))
+        {
+            Filter();
+        }
+
+        base.RefreshLanguage();
+    }
+
+    private string FormatRemoveLabel(string id) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, text.Get("settings.removeUnsupported"), id);
 
     /// <summary>Attaches real save groups only after the normal composition selected an explicit data root.</summary>
     public void AttachPersistence(ConfigurationWorkspaceViewModel configuration,
@@ -453,9 +456,7 @@ public sealed class SettingsViewModel : ObservableViewModel
     /// <summary>Keeps visible help aligned with the last committed local command binding.</summary>
     public void SetActiveShortcutHelp(string gesture)
     {
-        ShortcutHelp = gesture.Length == 0
-            ? text.Get("settings.shortcut.unbound")
-            : $"{gesture}: {text.Get(SettingsShortcuts.FocusSearchHelpKey)}";
+        SetProperty(ref activeSearchGesture, gesture, nameof(ShortcutHelp));
     }
 
     /// <summary>Opens the existing generated modifier option without changing its draft value.</summary>
@@ -517,7 +518,7 @@ public sealed class SettingsViewModel : ObservableViewModel
         if (!unsupported.SequenceEqual(UnsupportedOverrides.Select(item => item.Id)))
         {
             UnsupportedOverrides = unsupported.Select(id => new UnsupportedOverride(id,
-                string.Format(text.Get("settings.removeUnsupported"), id),
+                FormatRemoveLabel(id),
                 new ActionCommand(() =>
                 {
                     draft.Remove(id);
@@ -539,10 +540,10 @@ public sealed class SettingsViewModel : ObservableViewModel
         string? category = SelectedCategory?.Id;
         IEnumerable<OptionRowViewModel> matches = allRows.Where(row =>
             (category is null or "all" || row.Descriptor.Category == category) &&
-            (query.Length == 0 || row.Label.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
-             row.CatalogLabel.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
-             row.ShortDescription.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
-             row.Description.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+            (query.Length == 0 || row.Label.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+             row.CatalogLabel.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+             row.ShortDescription.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+             row.Description.Contains(query, StringComparison.OrdinalIgnoreCase) ||
              row.OptionName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
              row.Id.Contains(query, StringComparison.OrdinalIgnoreCase)));
 

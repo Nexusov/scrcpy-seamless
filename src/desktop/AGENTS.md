@@ -31,6 +31,12 @@ The helper waits for the exact parent and the commit receipt before replacing
 the package. Preserve the portable `data/` and the prior folder. Historical
 managed launcher adapters are test fixtures only.
 
+Keep English and the trusted language index embedded. For new UI keys, update
+the matching `lang/*.json` packs and their catalog sizes and hashes. Run
+`LanguageSettingsTests` and `LanguagePackStoreTests`. Language selection acts
+immediately and must not reload drafts, commit unrelated settings or start a
+download on launch. Preview stays independent of network and saved language.
+
 Keep Connection Doctor read-only. Share CaptureLaunchTarget and PrepareLaunch
 with Mirror, which must also check the click-time selection after reading the
 committed revision and reserve the profile at acquisition. Keep process exit,

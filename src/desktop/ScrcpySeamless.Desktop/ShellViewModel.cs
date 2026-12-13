@@ -6,6 +6,7 @@ namespace ScrcpySeamless.Desktop;
 /// <summary>Coordinates implemented Desktop destinations without owning device or settings logic.</summary>
 public sealed class ShellViewModel : ObservableViewModel
 {
+    public PresentationText Text { get; }
     private readonly Action<AppTheme> setTheme;
     private Func<bool>? canEditTheme;
     private object currentPage;
@@ -17,8 +18,6 @@ public sealed class ShellViewModel : ObservableViewModel
     private bool narrowWindow;
     private bool compactWideSidebar;
     private bool compactNarrowSidebar = true;
-    private readonly string expandNavigationLabel;
-    private readonly string collapseNavigationLabel;
 
     public ShellViewModel(
         DevicesViewModel devices,
@@ -30,26 +29,17 @@ public sealed class ShellViewModel : ObservableViewModel
         object? profiles = null,
         bool isDevelopment = false)
     {
+        Text = text;
+        text.Track(this);
         Devices = devices;
         Settings = settings;
         this.setTheme = setTheme;
         this.profiles = profiles;
         currentPage = devices;
         IsPreview = isPreview;
-        ProductName = text.Get("app.title");
-        ProductSubtitle = text.Get("app.subtitle");
         ShowModeLabel = isPreview || isDevelopment;
-        ModeLabel = text.Get(isPreview ? "app.preview" : "app.normal");
-        DevicesLabel = text.Get("nav.devices");
-        SessionsLabel = text.Get("nav.sessions");
-        ProfilesLabel = text.Get("nav.profiles");
-        SettingsLabel = text.Get("nav.settings");
-        DiagnosticsLabel = text.Get("nav.diagnostics");
-        ThemeLabel = text.Get("app.theme.label");
-        expandNavigationLabel = text.Get("nav.expand");
-        collapseNavigationLabel = text.Get("nav.collapse");
         Themes = Enum.GetValues<AppTheme>()
-            .Select(theme => new ThemeChoice(theme, text.Get($"app.theme.{theme.ToString().ToLowerInvariant()}")))
+            .Select(theme => new ThemeChoice(theme, text, $"app.theme.{theme.ToString().ToLowerInvariant()}"))
             .ToArray();
         selectedTheme = Themes.Single(choice => choice.Theme == initialTheme);
         ShowDevicesCommand = new ActionCommand(ShowDevices);
@@ -66,16 +56,16 @@ public sealed class ShellViewModel : ObservableViewModel
     public bool IsProfilesAvailable => profiles is not null;
     public bool IsSessionsAvailable => sessions is not null;
     public bool IsDiagnosticsAvailable => diagnostics is not null;
-    public string ProductName { get; }
-    public string ProductSubtitle { get; }
+    public string ProductName => Text.Get("app.title");
+    public string ProductSubtitle => Text.Get("app.subtitle");
     public bool ShowModeLabel { get; }
-    public string ModeLabel { get; }
-    public string DevicesLabel { get; }
-    public string SessionsLabel { get; }
-    public string ProfilesLabel { get; }
-    public string SettingsLabel { get; }
-    public string DiagnosticsLabel { get; }
-    public string ThemeLabel { get; }
+    public string ModeLabel => Text.Get(IsPreview ? "app.preview" : "app.normal");
+    public string DevicesLabel => Text.Get("nav.devices");
+    public string SessionsLabel => Text.Get("nav.sessions");
+    public string ProfilesLabel => Text.Get("nav.profiles");
+    public string SettingsLabel => Text.Get("nav.settings");
+    public string DiagnosticsLabel => Text.Get("nav.diagnostics");
+    public string ThemeLabel => Text.Get("app.theme.label");
     public bool IsSidebarCompact
     {
         get => isSidebarCompact;
@@ -110,7 +100,7 @@ public sealed class ShellViewModel : ObservableViewModel
     }
 
     public bool IsSidebarExpanded => !IsSidebarCompact;
-    public string ToggleSidebarLabel => IsSidebarCompact ? expandNavigationLabel : collapseNavigationLabel;
+    public string ToggleSidebarLabel => Text.Get(IsSidebarCompact ? "nav.expand" : "nav.collapse");
     public ICommand ToggleSidebarCommand { get; }
     public IReadOnlyList<ThemeChoice> Themes { get; }
     public bool CanEditTheme => canEditTheme?.Invoke() ?? true;
@@ -220,4 +210,7 @@ public sealed class ShellViewModel : ObservableViewModel
 }
 
 /// <summary>Localized presentation choice for an application theme request.</summary>
-public sealed record ThemeChoice(AppTheme Theme, string Label);
+public sealed class ThemeChoice(AppTheme value, PresentationText text, string key) : LocalizedChoice(text, key)
+{
+    public AppTheme Theme { get; } = value;
+}

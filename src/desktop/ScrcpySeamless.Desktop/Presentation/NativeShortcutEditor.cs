@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Windows.Input;
 using ScrcpySeamless.Core.Options;
@@ -12,7 +13,7 @@ public sealed class NativeShortcutEditor : ObservableViewModel
     private readonly Action changed;
     private bool loading;
     private bool canEdit;
-    private string validationMessage = string.Empty;
+    private string? invalidActions;
 
     public NativeShortcutEditor(InMemoryOptionDraft draft, PresentationText text, Action changed)
     {
@@ -28,14 +29,17 @@ public sealed class NativeShortcutEditor : ObservableViewModel
             changed();
         });
         Reload();
+        text.Track(this);
     }
 
     public IReadOnlyList<NativeShortcutEditorRow> Rows { get; }
     public ICommand ResetCommand { get; }
     public string Help => text.Get("shortcuts.editor.help");
     public string ResetLabel => text.Get("shortcuts.editor.resetAll");
-    public string ValidationMessage { get => validationMessage; private set => SetProperty(ref validationMessage, value); }
-    public bool HasValidation => ValidationMessage.Length != 0;
+    public string ValidationMessage => !CanEdit
+        ? text.Get("shortcuts.editor.invalidStored")
+        : invalidActions is null ? string.Empty : $"{text.Get("shortcuts.editor.invalid")} {invalidActions}".TrimEnd();
+    public bool HasValidation => !CanEdit || invalidActions is not null;
     public bool CanEdit { get => canEdit; private set => SetProperty(ref canEdit, value); }
 
     /// <summary>Reload never repairs or discards malformed persisted bindings implicitly.</summary>
@@ -51,7 +55,7 @@ public sealed class NativeShortcutEditor : ObservableViewModel
             raw = value.GetString()!;
         }
         CanEdit = stringValue && NativeShortcutBindings.TryParse(raw, out _);
-        SetValidation(CanEdit ? string.Empty : text.Get("shortcuts.editor.invalidStored"));
+        SetValidation(null);
         Dictionary<string, string> overrides = CanEdit
             ? JsonSerializer.Deserialize<Dictionary<string, string>>(raw)! : [];
 
@@ -81,7 +85,7 @@ public sealed class NativeShortcutEditor : ObservableViewModel
         if (overrides.Count == 0)
         {
             draft.Remove(NativeShortcutBindings.OptionId);
-            SetValidation(string.Empty);
+            SetValidation(null);
             changed();
             return;
         }
@@ -91,20 +95,21 @@ public sealed class NativeShortcutEditor : ObservableViewModel
         if (!valid)
         {
             string actions = string.Join(", ", issues.Select(issue => issue.ActionId).Where(id => id.Length != 0).Distinct());
-            SetValidation($"{text.Get("shortcuts.editor.invalid")} {actions}".Trim());
+            SetValidation(actions);
         }
         else
         {
-            SetValidation(string.Empty);
+            SetValidation(null);
         }
         // Invalid text stays in this detached draft so Apply's Core validation can reject it.
         draft.SetText(NativeShortcutBindings.OptionId, raw);
         changed();
     }
 
-    private void SetValidation(string message)
+    private void SetValidation(string? actions)
     {
-        ValidationMessage = message;
+        invalidActions = actions;
+        OnPropertyChanged(nameof(ValidationMessage));
         OnPropertyChanged(nameof(HasValidation));
     }
 }
@@ -113,51 +118,70 @@ public sealed class NativeShortcutEditor : ObservableViewModel
 public sealed class NativeShortcutEditorRow : ObservableViewModel
 {
     private readonly Action changed;
-    private readonly string defaultMode;
-    private readonly string customMode;
-    private readonly string disabledMode;
-    private string mode;
+    private readonly NativeShortcutDefinition action;
+    private readonly PresentationText text;
+    private const int DefaultIndex = 0;
+    private const int CustomIndex = 1;
+    private const int DisabledIndex = 2;
+    private ReadOnlyCollection<string> modes;
+    private int modeIndex;
     private string gesture = string.Empty;
 
     public NativeShortcutEditorRow(NativeShortcutDefinition action, PresentationText text, Action changed)
     {
         this.changed = changed;
-        Id = action.Id;
-        Action = text.Get($"shortcuts.action.{action.Id}");
-        Condition = action.Condition.Length == 0 ? string.Empty : text.Get($"shortcuts.condition.{action.Condition}");
-        DefaultGesture = action.Tap == 2 ? text.Get("shortcuts.editor.doubleTap")
-            : string.Join(" В· ", action.DefaultGestures);
-        defaultMode = text.Get("shortcuts.editor.default");
-        customMode = text.Get("shortcuts.editor.custom");
-        disabledMode = text.Get("shortcuts.editor.disabled");
-        Modes = Array.AsReadOnly(new[] { defaultMode, customMode, disabledMode });
-        mode = defaultMode;
-        ModeLabel = text.Get("shortcuts.editor.mode");
-        GestureLabel = text.Get("shortcuts.editor.gesture");
+        this.action = action;
+        this.text = text;
+        modes = GetModes();
+        text.Track(this);
     }
 
-    public string Id { get; }
-    public string Action { get; }
-    public string Condition { get; }
-    public string DefaultGesture { get; }
-    public IReadOnlyList<string> Modes { get; }
-    public string ModeLabel { get; }
-    public string GestureLabel { get; }
+    private ReadOnlyCollection<string> GetModes() => Array.AsReadOnly(new[]
+    {
+        text.Get("shortcuts.editor.default"),
+        text.Get("shortcuts.editor.custom"),
+        text.Get("shortcuts.editor.disabled"),
+    });
+
+    internal override void RefreshLanguage()
+    {
+        modes = GetModes();
+        base.RefreshLanguage();
+        OnPropertyChanged(nameof(ModeIndex));
+    }
+
+    public string Id => action.Id;
+    public string Action => text.Get($"shortcuts.action.{Id}");
+    public string Condition => action.Condition.Length == 0 ? string.Empty : text.Get($"shortcuts.condition.{action.Condition}");
+    public string DefaultGesture => action.Tap == 2 ? text.Get("shortcuts.editor.doubleTap")
+        : string.Join(" · ", action.DefaultGestures);
+    public IReadOnlyList<string> Modes => modes;
+    public string ModeLabel => text.Get("shortcuts.editor.mode");
+    public string GestureLabel => text.Get("shortcuts.editor.gesture");
     public string ModeAutomationId => $"shortcut.{Id}.mode";
     public string GestureAutomationId => $"shortcut.{Id}.gesture";
     public string ModeAccessibleName => $"{Action}: {ModeLabel}";
     public string GestureAccessibleName => $"{Action}: {GestureLabel}";
-    public bool IsCustom => Mode == customMode;
-    public bool IsDisabled => Mode == disabledMode;
+    public bool IsCustom => ModeIndex == CustomIndex;
+    public bool IsDisabled => ModeIndex == DisabledIndex;
     public string Mode
     {
-        get => mode;
+        get => Modes[ModeIndex];
+        set => ModeIndex = modes.IndexOf(value);
+    }
+
+    // The ComboBox edits an invariant index, even when two translated labels coincide.
+    public int ModeIndex
+    {
+        get => modeIndex;
         set
         {
-            if (!Modes.Contains(value, StringComparer.Ordinal) || !SetProperty(ref mode, value))
+            if (value < 0 || value >= Modes.Count || !SetProperty(ref modeIndex, value))
             {
                 return;
             }
+
+            OnPropertyChanged(nameof(Mode));
             OnPropertyChanged(nameof(IsCustom));
             OnPropertyChanged(nameof(IsDisabled));
             changed();
@@ -178,6 +202,6 @@ public sealed class NativeShortcutEditorRow : ObservableViewModel
     internal void Load(string? value)
     {
         Gesture = value ?? string.Empty;
-        Mode = value is null ? defaultMode : value.Length == 0 ? disabledMode : customMode;
+        ModeIndex = value is null ? DefaultIndex : value.Length == 0 ? DisabledIndex : CustomIndex;
     }
 }

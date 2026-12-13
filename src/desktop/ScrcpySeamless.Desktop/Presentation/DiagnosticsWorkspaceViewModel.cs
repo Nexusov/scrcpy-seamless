@@ -18,6 +18,7 @@ public sealed class DiagnosticsWorkspaceViewModel : ObservableViewModel
     {
         this.sessions = sessions;
         this.text = text;
+        text.Track(this);
         Export = export;
         Rows = new ReadOnlyObservableCollection<SessionDiagnosticRow>(rows);
         RefreshCommand = new ActionCommand(Refresh);
@@ -46,6 +47,12 @@ public sealed class DiagnosticsWorkspaceViewModel : ObservableViewModel
         Export = new(CaptureSnapshots, writer, chooseNewDestination, text);
         OnPropertyChanged(nameof(Export));
         OnPropertyChanged(nameof(HasExport));
+    }
+
+    internal override void RefreshLanguage()
+    {
+        Refresh();
+        base.RefreshLanguage();
     }
 
     public void Refresh()

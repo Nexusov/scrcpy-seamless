@@ -1,21 +1,54 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:ScrcpySeamless.Desktop"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="ScrcpySeamless.Desktop.MainWindow"
         x:DataType="local:ShellViewModel"
         Title="{Binding ProductName}"
+        WindowDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True"
         Width="1080"
         Height="720"
         MinWidth="660"
         MinHeight="460"
         FontFamily="{DynamicResource UiFontFamily}"
         Background="{DynamicResource CanvasBrush}">
+  <Window.Styles>
+    <Style Selector="Button.caption">
+      <Setter Property="Width" Value="46" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.caption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.caption:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}" />
+    </Style>
+    <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#C42B1C" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.caption.close:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#9E2115" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+  </Window.Styles>
   <Grid ColumnDefinitions="Auto,*">
     <Border Name="SidebarPanel" Classes="sidebar" Classes.compact="{Binding IsSidebarCompact}"
             Background="{DynamicResource SidebarBrush}"
             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
       <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
-        <StackPanel Spacing="4" Margin="7,2" IsVisible="{Binding IsSidebarExpanded}">
+        <StackPanel Spacing="4" Margin="7,2" IsVisible="{Binding IsSidebarExpanded}"
+                    Background="Transparent" chrome:WindowDecorationProperties.ElementRole="TitleBar">
           <TextBlock Name="SidebarBrand" Text="{Binding ProductName}" TextWrapping="Wrap"
                      AutomationProperties.Name="{Binding ProductName}"
                      FontSize="{DynamicResource SectionFontSize}" FontWeight="Bold"
@@ -109,11 +142,33 @@
       </Grid>
     </Border>
     <Grid Grid.Column="1" RowDefinitions="Auto,*">
-      <Border Grid.Row="0" IsVisible="{Binding ShowModeLabel}" Background="{DynamicResource SurfaceSubtleBrush}"
-              BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="24,8">
-        <TextBlock Text="{Binding ModeLabel}" FontSize="{DynamicResource SmallFontSize}" FontWeight="SemiBold"
-                   Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />
-      </Border>
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+        <Border Name="TitleDragArea" Background="Transparent" Padding="16,0,8,0"
+                chrome:WindowDecorationProperties.ElementRole="TitleBar">
+          <TextBlock Name="WindowCaption" IsHitTestVisible="False" VerticalAlignment="Center"
+                     FontSize="{DynamicResource SmallFontSize}" FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+        </Border>
+        <Button Grid.Column="1" Name="MinimizeWindowButton" Classes="caption" Click="OnMinimizeWindow"
+                chrome:WindowDecorationProperties.ElementRole="MinimizeButton"
+                AutomationProperties.AutomationId="window.minimize">
+          <PathIcon Width="12" Height="1" Data="M0,0 H12 V1 H0 Z" />
+        </Button>
+        <Button Grid.Column="2" Name="MaximizeWindowButton" Classes="caption" Click="OnToggleMaximized"
+                chrome:WindowDecorationProperties.ElementRole="MaximizeButton"
+                AutomationProperties.AutomationId="window.maximize">
+          <Grid>
+            <PathIcon Name="MaximizeGlyph" Width="11" Height="11" Data="M0,0 H11 V11 H0 Z M1,1 V10 H10 V1 Z" />
+            <PathIcon Name="RestoreGlyph" Width="12" Height="12"
+                      Data="M0,3 H9 V12 H0 Z M1,4 V11 H8 V4 Z M3,0 H12 V9 H10 V8 H11 V1 H4 V2 H3 Z" />
+          </Grid>
+        </Button>
+        <Button Grid.Column="3" Name="CloseWindowButton" Classes="caption close" Click="OnCloseWindow"
+                chrome:WindowDecorationProperties.ElementRole="CloseButton"
+                AutomationProperties.AutomationId="window.close">
+          <PathIcon Width="12" Height="12" Data="M0,1 L1,0 6,5 11,0 12,1 7,6 12,11 11,12 6,7 1,12 0,11 5,6 Z" />
+        </Button>
+      </Grid>
       <ContentControl Name="WorkspaceContent" Grid.Row="1" Content="{Binding CurrentPage}"
                       AutomationProperties.AutomationId="workspace.content" />
     </Grid>

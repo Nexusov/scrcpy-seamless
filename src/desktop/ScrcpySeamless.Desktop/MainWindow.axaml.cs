@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Automation;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Layout;
 using Avalonia.Threading;
@@ -22,7 +23,7 @@ public partial class MainWindow : Window
     private bool closeApproved;
     private bool closePromptOpen;
     private PortableUpdateHandoff? pendingUpdate;
-    private readonly PresentationText closeText = new();
+    private readonly PresentationText closeText;
 
     /// <summary>Provides a truthful empty design-time shell.</summary>
     public MainWindow() : this(DesktopComposition.Create(new DesktopLaunchOptions(false, AppTheme.System, null, false), _ => { }))
@@ -35,10 +36,34 @@ public partial class MainWindow : Window
         InitializeComponent();
         Classes.Set("motion", DesktopMotionPreference.IsEnabled());
         DataContext = viewModel;
+        closeText = viewModel.Text;
+        UpdateCaption(viewModel);
         Closing += OnClosing;
+        PropertyChanged += (_, change) =>
+        {
+            if (change.Property == WindowStateProperty)
+            {
+                UpdateMaximizeButton();
+            }
+
+            if (change.Property == TitleProperty)
+            {
+                UpdateCaptionText(viewModel);
+            }
+        };
         SizeChanged += (_, args) => viewModel.UpdateSidebarWidth(args.NewSize.Width);
         viewModel.PropertyChanged += (_, change) =>
         {
+            if (string.IsNullOrEmpty(change.PropertyName))
+            {
+                UpdateCaption(viewModel);
+            }
+
+            if (change.PropertyName == nameof(ShellViewModel.IsSidebarCompact))
+            {
+                UpdateCaptionText(viewModel);
+            }
+
             if (change.PropertyName == nameof(ShellViewModel.CurrentPage))
             {
                 RevealSelectedPage();
@@ -55,6 +80,52 @@ public partial class MainWindow : Window
             });
         }
     }
+
+    private void UpdateCaption(ShellViewModel shell)
+    {
+        SetCaptionLabel("MinimizeWindowButton", "window.minimize");
+        SetCaptionLabel("CloseWindowButton", "window.close");
+        UpdateMaximizeButton();
+        UpdateCaptionText(shell);
+    }
+
+    private void UpdateCaptionText(ShellViewModel shell)
+    {
+        // Temporary startup and close warnings also reach the custom title bar.
+        string? caption = Title;
+
+        if (caption == shell.ProductName)
+        {
+            caption = shell.ShowModeLabel ? shell.ModeLabel : shell.IsSidebarCompact ? shell.ProductName : null;
+        }
+
+        this.FindControl<TextBlock>("WindowCaption")!.Text = caption;
+    }
+
+    private void SetCaptionLabel(string name, string key)
+    {
+        var button = this.FindControl<Button>(name)!;
+        string label = closeText.Get(key);
+        AutomationProperties.SetName(button, label);
+        ToolTip.SetTip(button, label);
+    }
+
+    private void UpdateMaximizeButton()
+    {
+        bool maximized = WindowState == WindowState.Maximized;
+        this.FindControl<PathIcon>("MaximizeGlyph")!.IsVisible = !maximized;
+        this.FindControl<PathIcon>("RestoreGlyph")!.IsVisible = maximized;
+        SetCaptionLabel("MaximizeWindowButton", maximized ? "window.restore" : "window.maximize");
+    }
+
+    private void OnMinimizeWindow(object? sender, RoutedEventArgs args) => WindowState = WindowState.Minimized;
+
+    private void OnToggleMaximized(object? sender, RoutedEventArgs args)
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    private void OnCloseWindow(object? sender, RoutedEventArgs args) => Close();
 
     private void RevealSelectedPage()
     {

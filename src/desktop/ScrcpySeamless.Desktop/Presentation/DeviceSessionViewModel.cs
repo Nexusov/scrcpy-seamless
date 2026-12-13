@@ -60,7 +60,8 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
         this.host = host;
         this.dispatch = dispatch;
         evidenceClipboard = copySessionEvidence;
-        text = new PresentationText();
+        text = devices.Text;
+        text.Track(this);
         HasStatus = runtime.Status != RuntimeBundleStatus.Ready;
         status = runtime.Status == RuntimeBundleStatus.Ready
             ? text.Get("sessions.status.idle")
@@ -73,7 +74,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
         FocusCommand = new ActionCommand(StartFocusCommand);
         CopySessionEvidenceCommand = new AsyncActionCommand(async () => { await CopySessionEvidenceAsync(); },
             () => CanCopySessionEvidence && !copyingEvidence,
-            _ => EvidenceCopyStatus = "Session evidence could not be copied. Retry explicitly.");
+            _ => EvidenceCopyStatus = text.Get("sessions.message.copyFailed"));
     }
 
     public ICommand MirrorCommand { get; }
@@ -208,7 +209,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
         {
             if (LaunchOccupied)
             {
-                Status = "Wait for the current mirror to close before starting another here.";
+                Status = text.Get("sessions.message.waitForClose");
                 return Task.CompletedTask;
             }
 
@@ -241,14 +242,14 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
 
             if (CaptureLaunchTarget().Target != target)
             {
-                Status = "Your selection changed during launch. Check the device and save any edits before trying again.";
+                Status = text.Get("sessions.message.selectionChanged");
                 return;
             }
 
             if (committed.Status != ConfigurationReadStatus.Loaded || committed.Configuration is null ||
                 committed.Revision != target.Revision)
             {
-                Status = "Your saved settings changed or cannot be read. Reload them in Settings before starting again.";
+                Status = text.Get("sessions.message.settingsChanged");
                 return;
             }
 
@@ -336,7 +337,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
         }
         catch (OperationCanceledException)
         {
-            Status = "Launch cancelled.";
+            Status = text.Get("sessions.message.launchCancelled");
         }
         catch (Exception exception)
         {
@@ -348,8 +349,8 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
             }
 
             Status = hasRetainedChild
-                ? $"Native stop failed ({exception.GetType().Name}); session ownership retained."
-                : $"Launch failed ({exception.GetType().Name}).";
+                ? string.Format(text.Get("sessions.message.stopFailed"), exception.GetType().Name)
+                : string.Format(text.Get("sessions.message.launchFailed"), exception.GetType().Name);
         }
         finally
         {
@@ -381,14 +382,14 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
             await StopWithEvidenceAsync(owned, NativeTerminationReason.UserStop, SessionCleanupIntent.CancelledLaunch);
             await owned.Completion;
             await SettleSessionAsync(owned);
-            Status = "Launch cancelled.";
+            Status = text.Get("sessions.message.launchCancelled");
             ProcessId = null;
             WindowHandle = nint.Zero;
             return true;
         }
         catch (Exception exception)
         {
-            Status = $"Native stop failed ({exception.GetType().Name}); session ownership retained.";
+            Status = string.Format(text.Get("sessions.message.stopFailed"), exception.GetType().Name);
             return false;
         }
         finally
@@ -560,7 +561,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
                     RetainCompletionFailure(owned);
                 }
 
-                Status = $"Native completion failed ({exception.GetType().Name}); check owned session.";
+                Status = string.Format(text.Get("sessions.message.completionFailed"), exception.GetType().Name);
             });
         }
     }
@@ -589,7 +590,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
                     if (session is null && startTask is null && !stopping &&
                         sessionGeneration == generation)
                     {
-                        Status = $"Native session ended: {result.Reason}.";
+                        Status = string.Format(text.Get("sessions.message.ended"), result.Reason);
                         ProcessId = null;
                         WindowHandle = nint.Zero;
                     }
@@ -602,7 +603,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
             {
                 if (ReferenceEquals(session, owned) && sessionGeneration == generation)
                 {
-                    Status = $"Native cleanup failed ({exception.GetType().Name}); session ownership retained.";
+                    Status = string.Format(text.Get("sessions.message.cleanupFailed"), exception.GetType().Name);
                 }
             }
         }
@@ -876,15 +877,15 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
                 bool explicitStop = !automaticTerminalCleanup &&
                     reason is NativeTerminationReason.UserStop or NativeTerminationReason.ApplicationShutdown;
                 Status = explicitStop
-                    ? "Native session stopped."
-                    : $"Native session ended: {exit.Reason}.";
+                    ? text.Get("sessions.message.stopped")
+                    : string.Format(text.Get("sessions.message.ended"), exit.Reason);
             }
             else
             {
                 // Completion may already have settled the captured session before terminal cleanup resumed.
                 Status = automaticTerminalSession is null
-                    ? "Native session stopped."
-                    : $"Native session ended: {(await automaticTerminalSession.Completion).Reason}.";
+                    ? text.Get("sessions.message.stopped")
+                    : string.Format(text.Get("sessions.message.ended"), (await automaticTerminalSession.Completion).Reason);
             }
 
             ProcessId = null;
@@ -918,13 +919,13 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
                     if (settledUnsuccessfulSession)
                     {
                         // The typed session failure remains truthful; disposal separately proved cleanup.
-                        Status = $"Native session ended: {NativeTerminationReason.NativeFailure}.";
+                        Status = string.Format(text.Get("sessions.message.ended"), NativeTerminationReason.NativeFailure);
                         return true;
                     }
                 }
                 catch (Exception cleanupException)
                 {
-                    Status = $"Native cleanup failed ({cleanupException.GetType().Name}); session ownership retained.";
+                    Status = string.Format(text.Get("sessions.message.cleanupFailed"), cleanupException.GetType().Name);
                     return false;
                 }
             }
@@ -935,14 +936,14 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
                     ? nativeFailure.Failure.ToString()
                     : exception.GetType().Name;
                 Status = childExited
-                    ? $"Native cleanup failed ({failure}); the exact child exited and was released."
-                    : $"Native cleanup failed ({failure}); session ownership retained.";
+                    ? string.Format(text.Get("sessions.message.released"), failure)
+                    : string.Format(text.Get("sessions.message.cleanupFailed"), failure);
                 return false;
             }
 
             Status = childExited
                 ? text.Get("devices.machine.stopFailedReleased")
-                : $"Native stop failed ({exception.GetType().Name}); session ownership retained.";
+                : string.Format(text.Get("sessions.message.stopFailed"), exception.GetType().Name);
             return false;
         }
         finally

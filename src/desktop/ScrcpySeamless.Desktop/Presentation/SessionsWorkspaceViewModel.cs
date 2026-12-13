@@ -25,6 +25,7 @@ public sealed class SessionsWorkspaceViewModel : ObservableViewModel
         this.createSession = createSession;
         this.selectSession = selectSession;
         this.text = text;
+        text.Track(this);
         Entries = new ReadOnlyObservableCollection<DeviceSessionViewModel>(entries);
         NewSessionCommand = new ActionCommand(() => AddSession());
         RemoveSessionCommand = new ActionCommand(() => RemoveSelected());

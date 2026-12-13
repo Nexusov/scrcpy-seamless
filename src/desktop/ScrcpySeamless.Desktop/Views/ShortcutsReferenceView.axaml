@@ -48,7 +48,7 @@
                     <TextBlock Text="{Binding Action}" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding DefaultGesture}" Classes="muted" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding Condition}" Classes="muted" TextWrapping="Wrap" />
-                    <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode, Mode=TwoWay}"
+                    <ComboBox ItemsSource="{Binding Modes}" SelectedIndex="{Binding ModeIndex, Mode=TwoWay}"
                               AutomationProperties.AutomationId="{Binding ModeAutomationId}"
                               AutomationProperties.Name="{Binding ModeAccessibleName}" />
                     <TextBox Text="{Binding Gesture, Mode=TwoWay}" IsVisible="{Binding IsCustom}" MaxLength="32"
