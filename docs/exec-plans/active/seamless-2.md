@@ -1,6 +1,11 @@
 # Seamless 2.0 execution plan
 
-## Current status — local Windows x64 2.0.0 candidate
+## Current status — Windows x64 release candidate
+
+The stabilization branch includes the P7.3 and autonomous-completion commits.
+Keep the language distribution branch separate. Use the Desktop project version
+for both the ZIP name and the application. An RC must sort below the future
+stable version for an in-place update. See the [release checks](../../development/release-process.md#supply-chain-integrity).
 
 The stabilization work starts at RC6 (`18e0639120d2879a86f3315d1f42cde2563275a7`).
 It covers automatic USB priority from either starting route and strict per-profile modes, matching changed

@@ -163,6 +163,16 @@ The in-app portable installer recognizes the exact asset name
 The release API must expose the asset size and SHA-256 digest. Staged and local
 development ZIPs follow their separate provenance rules.
 
+Before creating a release, verify that the repository's `immutable-releases`
+endpoint reports `enabled: true`. Prepare a draft with all assets before
+publication. Match the tag to the Desktop project version with a leading `v`.
+Mark an RC as a prerelease. Keep the commit suffix in build metadata only.
+For example, the asset for `v2.0.0-rc.1` is `scrcpy-seamless-2.0.0-rc.1-win-x64.zip`.
+Include its checksum and the matching dependency sources. After publication,
+read back the release and verify immutability, unique asset name, uploaded
+state, size and digest against the tested ZIP. Keep checks for older clients
+separate from an RC-to-stable update with saved portable data.
+
 Where GitHub Artifact Attestations are available for the public repository,
 use them for official distributable artifacts, not every transient test build.
 

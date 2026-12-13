@@ -12,10 +12,16 @@ scrcpy Seamless is an independent project and is not an official [Genymobile](ht
 
 ## Desktop 2.0 for Windows x64
 
-This branch builds a local 2.0.0 candidate. Extract the full portable ZIP
+This branch builds a Windows release candidate. Extract the full portable ZIP
 into a writable folder and run `ScrcpySeamless.Desktop.exe`. To move an
 existing Desktop 2.0 installation, close it first and copy the entire `data/`
 folder into the extracted copy. Keep the original until you verify your settings.
+
+The app checks for updates on startup. You can also check in **Settings → Updates**.
+Choose **Update available** to review and confirm installation. Keep the app in its
+own writable folder. The updater preserves `data/` and keeps the previous copy.
+Earlier local builds marked `2.0.0+<commit>` need the manual move above once.
+They treat the RC as older and the final 2.0.0 as the same version.
 
 ### Connect a phone
 
@@ -89,7 +95,7 @@ The remaining launcher instructions apply to the **1.x release**. For 2.0, use t
 
 ## Quick start
 
-1. Open the [latest release](https://github.com/Nexusov/scrcpy-seamless/releases/latest) and download `scrcpy-seamless-win64.zip`. The dependency source archive and GitHub's
+1. Open the [1.0.0 release](https://github.com/Nexusov/scrcpy-seamless/releases/tag/v1.0.0) and download `scrcpy-seamless-win64.zip`. The dependency source archive and GitHub's
    **Source code** downloads are not required to run the application.
 2. Extract the ZIP into an empty, writable folder. Do not run the application from inside the
    archive and do not extract a new version over an older package.

@@ -12,6 +12,9 @@ Never complete a production handshake that could reach ADB or a device.
 
 Scope: `scripts/`.
 
+For Desktop 2.0 use the staged provenance version for the updater's ZIP name.
+See [portable packaging](../docs/development/portable-packaging.md#stage-and-verify).
+
 Build/release code is security- and provenance-sensitive. Read:
 
 - `/AGENTS.md`

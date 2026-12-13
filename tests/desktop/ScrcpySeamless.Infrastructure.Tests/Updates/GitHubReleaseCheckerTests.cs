@@ -77,15 +77,20 @@ public sealed class GitHubReleaseCheckerTests
         Assert.Equal("github.com", result.ReleaseUri.Host);
     }
 
-    [Fact]
-    public async Task NewImmutableReleaseUsesTheExactPortableAssetFromTheRepositoryApi()
+    [Theory]
+    [InlineData("2.0.0-rc.1+build", ReleaseChannel.Prerelease, "2.0.0")]
+    [InlineData("2.0.0", ReleaseChannel.Stable, "2.0.1")]
+    public async Task NewImmutableReleaseUsesTheExactPortableAssetFromTheRepositoryApi(
+        string current, ReleaseChannel channel, string published)
     {
-        using Handler handler = Respond(PortableRelease(assets: [Asset()]));
+        var archive = Asset(name: $"scrcpy-seamless-{published}-win-x64.zip");
+        using Handler handler = Respond(PortableRelease([archive], version: published));
         using GitHubReleaseChecker checker = Checker(handler);
 
-        ReleaseCheckResult result = await checker.CheckAsync(new("2.0.0", ReleaseChannel.Stable), TestContext.Current.CancellationToken);
+        ReleaseCheckResult result = await checker.CheckAsync(new(current, channel), TestContext.Current.CancellationToken);
 
         Assert.Equal(ReleaseCheckStatus.UpdateAvailable, result.Status);
+        Assert.Equal(published, result.Version);
         Assert.Equal(new PortableReleaseAsset(new(AssetUrl), Payload.Length, Digest), result.PortableAsset);
     }
 
@@ -231,9 +236,9 @@ public sealed class GitHubReleaseCheckerTests
         browser_download_url = "https://untrusted.invalid/fixture",
     };
 
-    private static string PortableRelease(object[] assets, bool immutable = true) => JsonSerializer.Serialize(new[]
+    private static string PortableRelease(object[] assets, bool immutable = true, string version = "2.0.1") => JsonSerializer.Serialize(new[]
     {
-        new { tag_name = "v2.0.1", draft = false, prerelease = false, immutable, assets },
+        new { tag_name = $"v{version}", draft = false, prerelease = false, immutable, assets },
     });
 
     private static HttpResponseMessage Redirect(string location)

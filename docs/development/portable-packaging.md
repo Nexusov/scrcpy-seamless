@@ -91,9 +91,10 @@ Run these commands from the clean source checkout using Windows PowerShell 5.1.
 ~~~powershell
 $source = (git rev-parse HEAD).Trim()
 $stage = Join-Path $PWD "dist/portable/scrcpy-seamless-win-x64-g$($source.Substring(0, 8))"
-$archive = "$stage.zip"
 
 .\scripts\stage-portable.ps1 -SourceSha $source -PackageDirectory $stage
+$version = (Get-Content -LiteralPath "$stage/build-provenance.json" -Raw | ConvertFrom-Json).Version
+$archive = Join-Path $PWD "dist/portable/scrcpy-seamless-$version-win-x64.zip"
 .\scripts\package-portable.ps1 -SourceSha $source -PackageDirectory $stage -ArchivePath $archive
 .\scripts\package-portable.ps1 -SourceSha $source -ArchivePath $archive -VerifyOnly
 ~~~

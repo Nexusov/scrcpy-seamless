@@ -66,9 +66,10 @@ jobs:
           ./scripts/build-server.ps1 -UseProvisionedToolchain
           $source = (git rev-parse HEAD).Trim()
           $stage = Join-Path $PWD 'dist/portable/scrcpy-seamless-win-x64'
-          $archive = "$stage.zip"
           $sdk = Join-Path $PWD 'work/dotnet-sdk-10.0.401/dotnet.exe'
           ./scripts/stage-portable.ps1 -SourceSha $source -PackageDirectory $stage -DotnetPath $sdk
+          $version = (Get-Content -LiteralPath "$stage/build-provenance.json" -Raw | ConvertFrom-Json).Version
+          $archive = Join-Path $PWD "dist/portable/scrcpy-seamless-$version-win-x64.zip"
           ./scripts/package-portable.ps1 -SourceSha $source -PackageDirectory $stage -ArchivePath $archive
           ./scripts/package-portable.ps1 -SourceSha $source -ArchivePath $archive -VerifyOnly
       - name: Exercise the packaged IPC and parent-death cleanup without ADB
