@@ -145,7 +145,16 @@ The interface distinguishes not searched, searching, empty, failed and cancelled
 pairing discovery from USB transport observations. One fresh pairing service is
 visibly preselected, multiple services require selection, and manual pairing
 address entry is an explicit fallback. Pair eligibility and its visible reason
-use the same validation; changing or losing a target clears the pairing code.
+use the same validation. Changing or losing the selected pairing target clears
+the code. The eye button hides or reveals the six digits, initially visible.
+Closing Wi-Fi setup keeps the draft and visibility choice in memory. Reopening
+refreshes discovery unless a QR operation is active. An unrelated service
+disappearing does not invalidate a manual address.
+
+An active QR invitation keeps its original two-minute discovery deadline
+while collapsed. The owner can still cancel it from the Wi-Fi card. Reopening
+does not start a second scan. Cancellation, expiry and leaving the Devices
+view clear the invitation. Neither the invitation nor the code is saved to disk.
 Pair never needs a connection endpoint and never connects automatically.
 Refresh distinguishes a
 failed/stale observation from an authoritative empty result; selecting a saved

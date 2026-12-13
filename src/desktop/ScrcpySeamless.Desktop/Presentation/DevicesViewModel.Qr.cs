@@ -29,6 +29,7 @@ public sealed partial class DevicesViewModel
             {
                 previous?.Dispose();
                 OnPropertyChanged(nameof(ShowQrInstructions));
+                OnPropertyChanged(nameof(CanCloseWirelessSetup));
             }
         }
     }

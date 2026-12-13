@@ -57,8 +57,10 @@ public sealed class QrPairingTests
             invitation.FindEndpoint([match, match with { Endpoint = second! }]).Failure);
     }
 
-    [AvaloniaFact]
-    public async Task VisibleQrCodeIsRemovedOnCancellationAndThePendingScanIsStillOwned()
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VisibleQrCodeIsRemovedOnCancellationAndThePendingScanIsStillOwned(bool cancelCollapsed)
     {
         var runner = new Runner { InitialSetup = true };
         var gateway = new AdbGateway(runner);
@@ -88,11 +90,32 @@ public sealed class QrPairingTests
                 control => AutomationProperties.GetAutomationId(control) == "devices.pairingQrImage");
             Assert.Same(devices.PairingQrImage, image.Source);
             Assert.True(image.IsEffectivelyVisible);
+            var invitation = image.Source;
+            devices.CloseWirelessSetup();
+            Assert.False(devices.IsWirelessSetupOpen);
+            Assert.False(image.IsEffectivelyVisible);
+            Assert.True(devices.IsQrPairing);
+            var cancel = Assert.Single(view.GetVisualDescendants().OfType<Button>(),
+                button => AutomationProperties.GetAutomationId(button) == "devices.cancelCollapsedQr");
+            Assert.True(cancel.IsEffectivelyEnabled && cancel.IsEffectivelyVisible);
+            devices.OpenWirelessSetup();
+            Assert.Same(invitation, image.Source);
+            Assert.True(image.IsEffectivelyVisible);
+            Assert.Equal(1, runner.Scans);
+            Assert.False(pending.IsCompleted);
             Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(),
                 control => control.Text == devices.QrInstructions && control.IsEffectivelyVisible);
             Assert.Contains(view.GetVisualDescendants().OfType<Button>(),
                 button => AutomationProperties.GetAutomationId(button) == "devices.cancelQr"
                     && button.IsEffectivelyEnabled && button.IsEffectivelyVisible);
+
+            if (cancelCollapsed)
+            {
+                devices.CloseWirelessSetup();
+                cancel.Command!.Execute(null);
+                Assert.Null(devices.PairingQrImage);
+                Assert.False(devices.IsQrPairing);
+            }
         }
         finally
         {

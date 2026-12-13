@@ -93,7 +93,14 @@
             </Border>
             <StackPanel Grid.Column="1" Spacing="8">
               <TextBlock Classes="sectionTitle" Text="{Binding LivePairingTitle}" />
-              <TextBlock Text="{Binding WifiHint}" IsVisible="{Binding IsWirelessSetupClosed}" Classes="muted" />
+              <StackPanel IsVisible="{Binding IsWirelessSetupClosed}" Spacing="8">
+                <TextBlock Text="{Binding WifiHint}" IsVisible="{Binding !IsQrPairing}" Classes="muted" />
+                <WrapPanel IsVisible="{Binding IsQrPairing}" ItemSpacing="8" LineSpacing="8">
+                  <TextBlock Text="{Binding PairingMessage}" Classes="muted" VerticalAlignment="Center" />
+                  <Button Content="{Binding CancelPairLabel}" Command="{Binding CancelPairCommand}"
+                          AutomationProperties.AutomationId="devices.cancelCollapsedQr" />
+                </WrapPanel>
+              </StackPanel>
               <Button Content="{Binding OpenWirelessSetupLabel}" Command="{Binding OpenWirelessSetupCommand}"
                       IsVisible="{Binding IsWirelessSetupClosed}" AutomationProperties.AutomationId="devices.openWirelessSetup" />
               <WrapPanel ItemSpacing="8" LineSpacing="8" IsVisible="{Binding IsWirelessSetupOpen}">
@@ -152,10 +159,24 @@
             </StackPanel>
             <StackPanel IsVisible="{Binding ShowPairCode}" Spacing="8">
               <TextBlock Text="{Binding PairCodeLabel}" TextWrapping="Wrap" />
-              <TextBox Width="180" HorizontalAlignment="Left" PasswordChar="●" MaxLength="6"
-                       Text="{Binding PairingCode, Mode=TwoWay}"
-                       AutomationProperties.Name="{Binding PairCodeLabel}"
-                       AutomationProperties.AutomationId="devices.pairingCode" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" HorizontalAlignment="Left" Width="220">
+                <TextBox PasswordChar="●" MaxLength="6" RevealPassword="{Binding PairingCodeVisible, Mode=OneWay}"
+                         Text="{Binding PairingCode, Mode=TwoWay}"
+                         AutomationProperties.Name="{Binding PairCodeLabel}"
+                         AutomationProperties.AutomationId="devices.pairingCode" />
+                <ToggleButton Grid.Column="1" IsChecked="{Binding PairingCodeVisible, Mode=TwoWay}"
+                              Padding="10,6" VerticalAlignment="Stretch"
+                              ToolTip.Tip="{Binding PairCodeVisibilityLabel}"
+                              AutomationProperties.Name="{Binding PairCodeVisibilityLabel}"
+                              AutomationProperties.AutomationId="devices.togglePairingCode">
+                  <Panel Width="20" Height="20">
+                    <PathIcon Width="20" Height="14"
+                              Data="M0,7 Q10,-7 20,7 Q10,21 0,7 Z M2,7 Q10,-4 18,7 Q10,18 2,7 Z M7,7 A3,3 0 1 1 13,7 A3,3 0 1 1 7,7 Z" />
+                    <PathIcon Width="18" Height="18" IsVisible="{Binding !PairingCodeVisible}"
+                              Data="M0,1.5 L1.5,0 18,16.5 16.5,18 Z" />
+                  </Panel>
+                </ToggleButton>
+              </Grid>
               <TextBlock Text="{Binding PairEligibilityMessage}" TextWrapping="Wrap" Classes="muted"
                          AutomationProperties.Name="{Binding PairEligibilityMessage}" />
               <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">

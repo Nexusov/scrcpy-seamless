@@ -32,7 +32,9 @@ the package. Preserve the portable `data/` and the prior folder. Historical
 managed launcher adapters are test fixtures only.
 
 Keep English and the trusted language index embedded. For new UI keys, update
-the matching `lang/*.json` packs and their catalog sizes and hashes. Run
+the matching `lang/*.json` packs and their catalog sizes and hashes. When
+keeping published packs pinned, supply the whole new group for every locale
+through `PresentationText.CompleteGroup`. Reject partial groups. Run
 `LanguageSettingsTests` and `LanguagePackStoreTests`. Language selection acts
 immediately and must not reload drafts, commit unrelated settings or start a
 download on launch. Preview stays independent of network and saved language.
@@ -99,6 +101,10 @@ before changing v2 persistence, migration, ADB, activation or native-host APIs.
 The validated ADB 34.0.5 DEV runtime selects Openscreen only through explicit
 Desktop composition settings on child processes that may start the shared
 server. Never reset a pre-existing shared ADB server as an automatic repair.
+
+Collapsing Wi-Fi setup keeps a transient draft. Retain the original QR scan
+and deadline with a visible cancel action. Keep manual and discovered targets
+separate and never persist or log pairing codes or QR invitations.
 
 Phase 4 option descriptors under Core are generated from
 `spec/options/options.yaml`. Change the spec and run SpecGen; do not hand-edit

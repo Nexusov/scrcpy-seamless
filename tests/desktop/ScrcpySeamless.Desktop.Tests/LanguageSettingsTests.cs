@@ -35,6 +35,9 @@ public sealed class LanguageSettingsTests
             Assert.Equal(pack.Sha256, Convert.ToHexStringLower(SHA256.HashData(bytes)));
             Assert.True(PresentationText.TryReadPack(bytes, pack.Locale, out var messages), pack.Locale);
             Assert.NotNull(messages);
+            Assert.NotEqual("Hide pairing code", messages["devices.live.codeVisibility.hide"]);
+            Assert.NotEqual("Show pairing code", messages["devices.live.codeVisibility.show"]);
+            Assert.NotEqual(messages["devices.live.codeVisibility.hide"], messages["devices.live.codeVisibility.show"]);
             Assert.NotEqual("Virtual display name", messages["options.vd-name.label"]);
             Assert.Contains("scrcpy", messages["options.vd-name.description"]);
             Assert.NotEmpty(messages["options.vd-name.argument"]);

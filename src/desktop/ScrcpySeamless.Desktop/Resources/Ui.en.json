@@ -195,6 +195,8 @@
   "devices.live.manualPairing": "Pairing IP and port",
   "devices.live.manualConnection": "Connection IP and port",
   "devices.live.pairCode": "Six-digit pairing code",
+  "devices.live.codeVisibility.hide": "Hide pairing code",
+  "devices.live.codeVisibility.show": "Show pairing code",
   "devices.live.pair": "Pair phone",
   "devices.live.cancelPair": "Cancel pairing",
   "devices.live.connect": "Connect over Wi-Fi",

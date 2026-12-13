@@ -100,6 +100,7 @@ public sealed class PresentationText
 
             // Older pinned packs lack complete groups. Never repair partial downloads.
             if (!CompleteGroup("tools.", "LaunchTools") || !CompleteGroup("panel.", "MirrorControls") ||
+                !CompleteGroup("devices.live.codeVisibility.", "PairingVisibility") ||
                 !CompleteGroup("profiles.transport.manual", "TransportModes",
                     ["profiles.transport", "profiles.transport.automatic", "profiles.transport.usb",
                      "profiles.transport.network", "doctor.single", "doctor.matched"]))

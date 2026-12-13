@@ -52,6 +52,7 @@ public sealed partial class DevicesViewModel
     private string manualPairingEndpoint = string.Empty;
     private string manualConnectionEndpoint = string.Empty;
     private string pairingCode = string.Empty;
+    private bool pairingCodeVisible = true;
     private bool isPairing;
     private bool isConnecting;
     private NetworkEndpoint? connectedEndpoint;
@@ -140,6 +141,20 @@ public sealed partial class DevicesViewModel
     public string ManualPairingLabel => text.Get("devices.live.manualPairing");
     public string ManualConnectionLabel => text.Get("devices.live.manualConnection");
     public string PairCodeLabel => text.Get("devices.live.pairCode");
+    public string PairCodeVisibilityLabel => text.Get(PairingCodeVisible
+        ? "devices.live.codeVisibility.hide" : "devices.live.codeVisibility.show");
+    public bool PairingCodeVisible
+    {
+        get => pairingCodeVisible;
+        set
+        {
+            if (SetProperty(ref pairingCodeVisible, value))
+            {
+                OnPropertyChanged(nameof(PairCodeVisibilityLabel));
+            }
+        }
+    }
+
     public string PairLabel => text.Get("devices.live.pair");
     public string CancelPairLabel => text.Get("devices.live.cancelPair");
     public string ConnectLabel => text.Get("devices.live.connect");
@@ -200,6 +215,11 @@ public sealed partial class DevicesViewModel
     {
         get
         {
+            if (PairingQrImage is not null)
+            {
+                return true;
+            }
+
             lock (adbTaskLock)
             {
                 return activeDirectOperations.All(operation => operation.IsCompleted)
@@ -356,7 +376,7 @@ public sealed partial class DevicesViewModel
         }
     }
 
-    /// <summary>Starts one explicit discovery snapshot when wireless setup is opened.</summary>
+    /// <summary>Reopen the draft without replacing an active QR invitation or its deadline.</summary>
     public void OpenWirelessSetup()
     {
         if (!IsLiveEnabled || isWirelessSetupOpen)
@@ -365,13 +385,17 @@ public sealed partial class DevicesViewModel
         }
 
         isWirelessSetupOpen = true;
-        isManualPairing = false;
-        PairingCode = string.Empty;
         OnPropertyChanged(nameof(IsWirelessSetupOpen));
         OnPropertyChanged(nameof(IsWirelessSetupClosed));
-        OnPropertyChanged(nameof(IsManualPairing));
-        OnPropertyChanged(nameof(IsDiscoveredPairing));
+        OnPropertyChanged(nameof(SelectedConnectionEndpoint));
+        OnPropertyChanged(nameof(CanConnect));
         NotifyPairEligibility();
+
+        if (IsQrPairing)
+        {
+            return;
+        }
+
         _ = RefreshAsync();
         wirelessSetupRefreshGeneration = discoveryGeneration;
     }
@@ -385,7 +409,7 @@ public sealed partial class DevicesViewModel
         }
 
         isWirelessSetupOpen = false;
-        PairingCode = string.Empty;
+
         // Closing owns only the snapshot started by opening this section.
         if (IsDiscovering && discoveryGeneration == wirelessSetupRefreshGeneration)
         {
@@ -1144,7 +1168,11 @@ public sealed partial class DevicesViewModel
             {
                 selectedPairingService = null;
                 pairingSelectionInvalidated = true;
-                PairingCode = string.Empty;
+
+                if (!isManualPairing)
+                {
+                    PairingCode = string.Empty;
+                }
             }
 
             if (previous is null && !pairingSelectionInvalidated && !isManualPairing

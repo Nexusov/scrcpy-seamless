@@ -1,7 +1,14 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 using ScrcpySeamless.Core;
 using ScrcpySeamless.Core.Adb;
 using ScrcpySeamless.Core.Configuration;
 using ScrcpySeamless.Desktop.Presentation;
+using ScrcpySeamless.Desktop.Views;
 using ScrcpySeamless.Infrastructure.Adb;
 using ScrcpySeamless.Infrastructure.Configuration;
 using Xunit;
@@ -721,6 +728,106 @@ public sealed class LiveDevicesTests
         release.SetResult(AdbResult<IReadOnlyList<AdbDevice>>.Success([]));
         await first.WaitAsync(TestContext.Current.CancellationToken);
         Assert.True(await shutdown.WaitAsync(TestContext.Current.CancellationToken));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(420)]
+    [InlineData(980)]
+    public void PairingCodeStartsVisibleAndCanBeHiddenWithoutLosingDigits(int width)
+    {
+        var devices = CreateDevices(new FakeGateway());
+        PrepareManualPairing(devices, "phone.local:37123");
+        devices.PairingCode = "012345";
+        var view = new DevicesView { DataContext = devices };
+        var window = new Window { Width = width, Height = 680, Content = view };
+
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var input = Assert.Single(view.GetVisualDescendants().OfType<TextBox>(),
+                control => AutomationProperties.GetAutomationId(control) == "devices.pairingCode");
+            Assert.True(input.RevealPassword);
+            var toggle = Assert.Single(view.GetVisualDescendants().OfType<Button>(),
+                control => AutomationProperties.GetAutomationId(control) == "devices.togglePairingCode");
+            Assert.True(toggle.IsEffectivelyVisible);
+            Assert.Equal("Hide pairing code", AutomationProperties.GetName(toggle));
+            Assert.True(toggle.Focus());
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Assert.False(input.RevealPassword);
+            Assert.Equal("Show pairing code", AutomationProperties.GetName(toggle));
+            devices.CloseWirelessSetup();
+            devices.OpenWirelessSetup();
+            Assert.False(input.RevealPassword);
+            Assert.Equal("012345", input.Text);
+            Assert.True(devices.CanPair);
+            Assert.True(toggle.Focus());
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Assert.True(input.RevealPassword);
+            Assert.Equal("012345", input.Text);
+        }
+        finally
+        {
+            window.Close();
+            devices.DisposeLive();
+        }
+    }
+
+    [Fact]
+    public void ReopeningSetupKeepsManualDraftWhenAnUnrelatedServiceDisappears()
+    {
+        FakeGateway gateway = new()
+        {
+            Services = AdbResult<IReadOnlyList<AdbMdnsService>>.Success(
+                [PairingService("pair-a", "192.0.2.8:37123")]),
+        };
+        var devices = CreateDevices(gateway);
+        PrepareManualPairing(devices, "phone.local:37123");
+        devices.ShowManualConnection();
+        devices.ManualConnectionEndpoint = "phone.local:39123";
+        devices.CloseWirelessSetup();
+        Assert.False(devices.CanPair);
+        Assert.False(devices.CanConnect);
+        Assert.Null(devices.SelectedConnectionEndpoint);
+
+        gateway.Services = AdbResult<IReadOnlyList<AdbMdnsService>>.Success([]);
+        devices.OpenWirelessSetup();
+        Assert.True(devices.IsManualPairing);
+        Assert.True(devices.IsManualConnection);
+        Assert.Equal("phone.local:37123", devices.ManualPairingEndpoint);
+        Assert.Equal("phone.local:39123", devices.ManualConnectionEndpoint);
+        Assert.Equal("123456", devices.PairingCode);
+        Assert.True(devices.CanPair);
+        Assert.True(devices.CanConnect);
+        devices.DisposeLive();
+        Assert.Empty(devices.PairingCode);
+    }
+
+    [Fact]
+    public void ReopeningSetupRetainsCodeOnlyForTheSameAdvertisedService()
+    {
+        FakeGateway gateway = new()
+        {
+            Services = AdbResult<IReadOnlyList<AdbMdnsService>>.Success(
+                [PairingService("pair-a", "192.0.2.8:37123")]),
+        };
+        var devices = CreateDevices(gateway);
+        devices.OpenWirelessSetup();
+        devices.PairingCode = "012345";
+        devices.CloseWirelessSetup();
+        devices.OpenWirelessSetup();
+        Assert.Equal("012345", devices.PairingCode);
+        Assert.True(devices.CanPair);
+
+        devices.CloseWirelessSetup();
+        gateway.Services = AdbResult<IReadOnlyList<AdbMdnsService>>.Success(
+            [PairingService("pair-b", "192.0.2.9:37124")]);
+        devices.OpenWirelessSetup();
+        Assert.Empty(devices.PairingCode);
+        Assert.False(devices.CanPair);
+        devices.DisposeLive();
     }
 
     /// <summary>Closing setup cannot cancel a separate transport refresh or hide an active pair.</summary>
