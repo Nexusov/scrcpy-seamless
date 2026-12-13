@@ -10,7 +10,7 @@ public sealed class PreGeneratorParityTests
     private const string Phase3Merge = "3207892ddd37cdd6b20bafc7c770a8470b6cb81f";
     private const string UpdatedCodecHelp = "Select a video codec (h264, h265, av1, vp8 or vp9).\nDefault is h264.";
     private static readonly string[] LaterOptions =
-        ["shortcut-bindings", "hwdec", "ignore-video-encoder-constraints", "no-terminal-title", "clipboard-sync-on-copy"];
+        ["shortcut-bindings", "hwdec", "ignore-video-encoder-constraints", "no-terminal-title", "clipboard-sync-on-copy", "vd-name"];
     private static readonly string[] VideoCodecs = ["h264", "h265", "av1", "vp8", "vp9"];
 
     /// <summary>Every native spelling, argument shape, help string and table position matches Phase 3.</summary>
@@ -37,6 +37,7 @@ public sealed class PreGeneratorParityTests
         Assert.Equal("required", Assert.Single(specification.Options, option => option.Id == "hwdec").ArgumentShape);
         Assert.Equal("none", Assert.Single(specification.Options, option => option.Id == "ignore-video-encoder-constraints").ArgumentShape);
         Assert.Equal("none", Assert.Single(specification.Options, option => option.Id == "no-terminal-title").ArgumentShape);
+        Assert.Equal("required", Assert.Single(specification.Options, option => option.Id == "vd-name").ArgumentShape);
         var clipboardOption = Assert.Single(specification.Options, option => option.Id == "clipboard-sync-on-copy");
         Assert.Equal("none", clipboardOption.ArgumentShape);
         Assert.True(clipboardOption.LegacyExcluded);

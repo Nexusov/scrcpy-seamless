@@ -387,31 +387,6 @@ sc_session_start_server(struct sc_session *session,
     return true;
 }
 
-static void
-init_sdl_gamepads(void) {
-    // Trigger a SDL_EVENT_GAMEPAD_ADDED event for all gamepads already
-    // connected
-    int count;
-    SDL_JoystickID *joysticks = SDL_GetJoysticks(&count);
-    if (!joysticks) {
-        LOGE("Could not list joysticks: %s", SDL_GetError());
-        return;
-    }
-
-    for (int i = 0; i < count; ++i) {
-        SDL_JoystickID joystick = joysticks[i];
-        if (SDL_IsGamepad(joystick)) {
-            SDL_Event event;
-            event.gdevice.type = SDL_EVENT_GAMEPAD_ADDED;
-            event.gdevice.which = joystick;
-            SDL_PushEvent(&event);
-        }
-    }
-    // SDL owns the device list format; the caller owns this returned array.
-    SDL_free(joysticks);
-}
-
-
 /** Compose the actual connected graph; each module retains partial-open unwind. */
 bool
 sc_session_start(struct sc_session *session) {
@@ -462,8 +437,8 @@ sc_session_start(struct sc_session *session) {
     needs_video_decoder |= !!options->v4l2_device;
 #endif
     if (needs_video_decoder) {
-        session->video_demuxer.hwdec = options->hwdec;
         sc_decoder_init(&session->video_decoder, "video");
+        session->video_decoder.hwdec = options->hwdec;
         sc_packet_source_add_sink(&session->video_demuxer.packet_source,
                                   &session->video_decoder.packet_sink);
     }
@@ -667,6 +642,9 @@ sc_session_start(struct sc_session *session) {
             .kp = kp,
             .mp = mp,
             .gp = gp,
+            .text_input = options->control
+                       && options->keyboard_input_mode == SC_KEYBOARD_INPUT_MODE_SDK
+                       && options->key_inject_mode != SC_KEY_INJECT_MODE_RAW,
             .mouse_bindings = options->mouse_bindings,
             .legacy_paste = options->legacy_paste,
             .clipboard_autosync = options->clipboard_autosync,
@@ -815,11 +793,6 @@ sc_session_start(struct sc_session *session) {
         }
 
         session->timeout_started = true;
-    }
-
-    if (options->control
-            && options->gamepad_input_mode != SC_GAMEPAD_INPUT_MODE_DISABLED) {
-        init_sdl_gamepads();
     }
 
     if (options->control && options->start_app) {

@@ -631,7 +631,9 @@ sc_input_manager_execute_shortcut(struct sc_input_manager *im,
 
     switch (action) {
         case SC_SHORTCUT_ACTION_QUIT_MIRROR:
-            sc_push_event(SDL_EVENT_QUIT);
+            if (down && !repeat) {
+                sc_push_event(SDL_EVENT_QUIT);
+            }
             return false;
         case SC_SHORTCUT_ACTION_PAUSE:
         case SC_SHORTCUT_ACTION_UNPAUSE:
@@ -782,16 +784,13 @@ sc_input_manager_process_shortcut(struct sc_input_manager *im,
 
         if (released.paired_down && released.generation == im->binding.generation) {
             sc_input_manager_execute_shortcut(im, released.action, false, false, true);
-        } else if (released.action == SC_SHORTCUT_ACTION_QUIT_MIRROR) {
-            sc_input_manager_execute_shortcut(im, released.action, false, false, false);
         }
 
         return true;
     }
 
     if (down && event->repeat && press) {
-        if ((press->repeat_admitted && press->generation == im->binding.generation)
-                || press->action == SC_SHORTCUT_ACTION_QUIT_MIRROR) {
+        if (press->repeat_admitted && press->generation == im->binding.generation) {
             sc_input_manager_execute_shortcut(im, press->action, true, true, false);
         }
 
@@ -835,8 +834,7 @@ sc_input_manager_process_shortcut(struct sc_input_manager *im,
         };
     }
 
-    if (event->repeat && action != SC_SHORTCUT_ACTION_QUIT_MIRROR
-            && (!press || !press->repeat_admitted || press->generation != im->binding.generation)) {
+    if (event->repeat) {
         return true;
     }
 
@@ -965,8 +963,8 @@ sc_input_manager_process_key(struct sc_input_manager *im,
 }
 
 static struct sc_position
-sc_input_manager_get_position(struct sc_input_manager *im, int32_t x,
-                                                           int32_t y) {
+sc_input_manager_get_position(struct sc_input_manager *im, float x,
+                                                           float y) {
     if (im->binding.mp->relative_mode) {
         // No absolute position
         return (struct sc_position) {
@@ -1043,8 +1041,8 @@ sc_input_manager_process_touch(struct sc_input_manager *im,
     struct sc_size window_size = sc_sdl_get_window_size(im->screen->window);
 
     // SDL touch event coordinates are normalized in the range [0; 1]
-    int32_t x = event->x * (int32_t) window_size.width;
-    int32_t y = event->y * (int32_t) window_size.height;
+    float x = event->x * window_size.width;
+    float y = event->y * window_size.height;
 
     struct sc_touch_event evt = {
         .position = {
@@ -1162,12 +1160,7 @@ sc_input_manager_process_mouse_button(struct sc_input_manager *im,
     bool mouse_relative_mode = im->binding.mp && im->binding.mp->relative_mode;
     if (video && !mouse_relative_mode && event->button == SDL_BUTTON_LEFT
             && event->clicks == 2) {
-        int32_t x = event->x;
-        int32_t y = event->y;
-        SDL_FRect *r = &im->screen->rect;
-        bool outside = x < r->x || x >= r->x + r->w
-                    || y < r->y || y >= r->y + r->h;
-        if (outside) {
+        if (!sc_screen_content_contains(im->screen, event->x, event->y)) {
             if (down) {
                 sc_screen_resize_to_fit(im->screen);
             }
@@ -1270,7 +1263,7 @@ sc_input_manager_process_mouse_wheel(struct sc_input_manager *im,
         return;
     }
 
-    // mouse_x and mouse_y are expressed in pixels relative to the window
+    // SDL mouse positions are in window coordinates, not physical pixels.
     float mouse_x;
     float mouse_y;
     uint32_t buttons = SDL_GetMouseState(&mouse_x, &mouse_y);

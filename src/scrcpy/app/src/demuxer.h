@@ -6,7 +6,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "options.h"
 #include "trait/packet_source.h"
 #include "util/net.h"
 #include "util/thread.h"
@@ -19,7 +18,6 @@ struct sc_demuxer {
     sc_socket socket;
     sc_thread thread;
     uint64_t packets_read; // demux worker only until join
-    enum sc_hwdec_mode hwdec; // immutable once the worker starts
     bool timestamp_packets; // initialized before the demux worker starts
 
     const struct sc_demuxer_callbacks *cbs;

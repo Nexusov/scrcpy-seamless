@@ -106,6 +106,7 @@ This table lists the current scrcpy Seamless 2.0 static CLI metadata. Runtime an
 | <a id="option-v4l2-sink"></a>`v4l2-sink` | Technical | unsupported | required |
 | <a id="option-v4l2-buffer"></a>`v4l2-buffer` | Technical | unsupported | required |
 | <a id="option-hwdec"></a>`hwdec` | Video | editable | required |
+| <a id="option-vd-name"></a>`vd-name` | Device | editable | required |
 | <a id="option-video-buffer"></a>`video-buffer` | Video | editable | required |
 | <a id="option-video-codec"></a>`video-codec` | Video | editable | required |
 | <a id="option-ignore-video-encoder-constraints"></a>`ignore-video-encoder-constraints` | Video | editable | none |

@@ -20,15 +20,15 @@ not substituted into that package merely because its build succeeds.
 
 Install a C11-capable GCC toolchain, binutils (`ar`, `windres`), pkg-config, Meson,
 Ninja, and the SDL3 and FFmpeg development headers and libraries. The pinned 2.0
-build used GCC from w64devkit 2.9.1, Meson 1.12.0, Ninja 1.13.2, SDL 3.4.18, and
-FFmpeg 9.0.2. Build tools are installed separately and are not tracked in Git.
+build used GCC from w64devkit 2.9.1, Meson 1.12.0, Ninja 1.13.2, SDL 3.4.22, and
+FFmpeg 9.1. Build tools are installed separately and are not tracked in Git.
 
 An MSYS2 MinGW64 environment can also provide the required tools through
 `mingw-w64-x86_64-gcc`, `mingw-w64-x86_64-pkg-config`,
 `mingw-w64-x86_64-meson`, `mingw-w64-x86_64-ninja`,
 `mingw-w64-x86_64-sdl3`, and `mingw-w64-x86_64-ffmpeg`.
 Use matching headers, import libraries, and runtime DLLs for the same architecture.
-See the [upstream build instructions](https://github.com/Genymobile/scrcpy/blob/v5.0.1/doc/build.md).
+See the [upstream build instructions](https://github.com/Genymobile/scrcpy/blob/v5.1/doc/build.md).
 
 ## Build the client
 

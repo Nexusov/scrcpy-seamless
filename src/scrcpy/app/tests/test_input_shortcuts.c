@@ -13,11 +13,13 @@ int input_binding_neighbor_main(int argument_count, char **arguments);
 #include <stdio.h>
 #include "android/input.h"
 #include "android/keycodes.h"
+#include "keyboard_sdk.h"
 
 static unsigned injected_down;
 static unsigned injected_up;
 static enum android_keycode injected_key;
 static unsigned quit_calls;
+static const char *expected_commit;
 static unsigned fps_calls;
 
 bool sc_controller_push_msg(struct sc_controller *, const struct sc_control_msg *);
@@ -45,6 +47,11 @@ sc_controller_push_msg(struct sc_controller *controller,
         injected_key = message->inject_keycode.keycode;
         injected_down += message->inject_keycode.action == AKEY_EVENT_ACTION_DOWN;
         injected_up += message->inject_keycode.action == AKEY_EVENT_ACTION_UP;
+    }
+
+    if (expected_commit && message->type == SC_CONTROL_MSG_TYPE_INJECT_TEXT) {
+        assert(!strcmp(message->inject_text.text, expected_commit));
+        expected_commit = NULL;
     }
 
     return neighbor_controller_push_msg(controller, message);
@@ -250,6 +257,40 @@ test_taps_repeats_and_conditions(void) {
     sc_input_manager_destroy(&fixture.manager);
 }
 
+static void
+test_quit_press_once(void) {
+    struct shortcut_fixture fixture;
+    fixture_init(&fixture, "{}", false, false);
+    unsigned before = quit_calls;
+    send_key(&fixture, SDLK_Q, SDL_SCANCODE_Q, SDL_KMOD_LALT, true, false);
+    assert(quit_calls == before + 1);
+    send_key(&fixture, SDLK_Q, SDL_SCANCODE_Q, SDL_KMOD_LALT, true, true);
+    send_key(&fixture, SDLK_Q, SDL_SCANCODE_Q, 0, false, false);
+    assert(quit_calls == before + 1);
+    sc_input_manager_destroy(&fixture.manager);
+}
+
+static void
+test_mixed_text_commits(void) {
+    struct sc_controller controller;
+    expected_controller = initial_controller = &controller;
+    struct sc_keyboard_sdk keyboard;
+    sc_keyboard_sdk_init(&keyboard, &controller, SC_KEY_INJECT_MODE_MIXED, true);
+    struct sc_key_processor *kp = &keyboard.key_processor;
+    unsigned before = control_calls;
+    kp->ops->process_text(kp, &(struct sc_text_event) {.text = "a"});
+    kp->ops->process_text(kp, &(struct sc_text_event) {.text = " "});
+    assert(control_calls == before);
+
+    const char *commits[] = {"ab", " word", "\xc3\xa9"};
+    for (size_t i = 0; i < ARRAY_LEN(commits); ++i) {
+        expected_commit = commits[i];
+        kp->ops->process_text(kp, &(struct sc_text_event) {.text = commits[i]});
+        assert(!expected_commit);
+    }
+    assert(control_calls == before + ARRAY_LEN(commits));
+}
+
 int
 main(int count, char **arguments) {
     test_captured_release();
@@ -257,11 +298,13 @@ main(int count, char **arguments) {
     if (count == 2 && !strcmp(arguments[1], "--release-only")) {
         return 0;
     }
+    test_quit_press_once();
+    test_mixed_text_commits();
     test_replacement_tombstone();
     test_gate_and_focus_release();
     test_text_and_aliases();
     test_every_action_remaps();
     test_taps_repeats_and_conditions();
-    puts("input shortcuts: 6 groups, all 34 remapped actions");
+    puts("input shortcuts: 8 groups, all 34 remapped actions");
     return 0;
 }

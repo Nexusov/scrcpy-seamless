@@ -1,6 +1,12 @@
 # Option metadata and generation
 
-Phase 4 makes [the option specification](../../spec/options/options.yaml) the canonical **option data**. The SpecGen typed contract and validator define its structural interpretation; the [machine-readable schema](../../spec/options/options.schema.json) is generated, not a second manually maintained source. The spec version is independent of the product version, native scrcpy version and `configuration.v2.json` schema. The initial inventory is the current Seamless native CLI based on [Genymobile/scrcpy v4.0 at `9c0c299ea2628d858012f66371eb2fc70988ba07`](https://github.com/Genymobile/scrcpy/tree/9c0c299ea2628d858012f66371eb2fc70988ba07), with Seamless-specific additions and legacy Windows availability kept explicit. Native help text derived from upstream remains under its original Apache-2.0 attribution; see [third-party notices](../../THIRD_PARTY.md) and [native changes](../CHANGES.md). Phase 9 owns later upstream option ports.
+Phase 4 makes [the option specification](../../spec/options/options.yaml) the canonical **option data**. The SpecGen typed contract and validator define its structural interpretation; the [machine-readable schema](../../spec/options/options.schema.json) is generated, not a second manually maintained source. The spec version is independent of the product version, native scrcpy version and `configuration.v2.json` schema. The initial inventory records the Seamless native CLI based on [Genymobile/scrcpy v4.0 at `9c0c299ea2628d858012f66371eb2fc70988ba07`](https://github.com/Genymobile/scrcpy/tree/9c0c299ea2628d858012f66371eb2fc70988ba07), with Seamless-specific additions and legacy Windows availability kept explicit. Native help text derived from upstream remains under its original Apache-2.0 attribution; see [third-party notices](../../THIRD_PARTY.md) and [native changes](../CHANGES.md). See [the port inventory](../upstream/PORTS.md) for subsequent updates.
+
+The 5.1 client takes window width and height in physical pixels. Desktop
+accepts `vd-name` for mirroring and `new-display`. It rejects empty names, whitespace and
+unsupported shell characters before launch. The default name is `scrcpy`.
+Camera torch and zoom require camera capture. These changes do not enlarge
+the frozen 1.x launcher catalogue.
 
 ## Ownership and consumers
 

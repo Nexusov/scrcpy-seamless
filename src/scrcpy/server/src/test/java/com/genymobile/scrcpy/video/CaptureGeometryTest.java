@@ -49,7 +49,7 @@ public class CaptureGeometryTest {
     public void virtualDisplayResizeMayChangeAspectRatio() throws ReflectiveOperationException {
         VideoConstraints constraints = new VideoConstraints(0, 1, new FakeVideoSizeCapabilities(1, 400, 1, 600, Long.MAX_VALUE));
         NewDisplayCapture capture = display(constraints);
-        DisplayInfo info = new DisplayInfo(7, new Size(800, 600), 0, 0, 0, 240, "synthetic");
+        DisplayInfo info = new DisplayInfo(7, new Size(800, 600), 0, 0, 0, 240, DisplayInfo.TYPE_VIRTUAL, "Test display", "synthetic");
         NewDisplayCapture.ResizeTarget target = capture.prepareResize(new Size(800, 600), info);
         Assert.assertEquals(new Size(400, 600), target.getLogical().getSize());
         Assert.assertEquals(new Size(400, 600), target.getPhysical());
@@ -58,7 +58,7 @@ public class CaptureGeometryTest {
     @Test
     public void virtualDisplayResizeUsesCurrentDisplayDpi() throws ReflectiveOperationException {
         NewDisplayCapture capture = display(new VideoConstraints(0, 1, null));
-        DisplayInfo info = new DisplayInfo(7, new Size(800, 600), 0, 0, 0, 240, "synthetic");
+        DisplayInfo info = new DisplayInfo(7, new Size(800, 600), 0, 0, 0, 240, DisplayInfo.TYPE_VIRTUAL, "Test display", "synthetic");
         Assert.assertEquals(240, capture.prepareResize(new Size(800, 600), info).getDpi());
     }
 
@@ -70,7 +70,7 @@ public class CaptureGeometryTest {
             setState(capture, "captureOrientation", orientation);
 
             for (int rotation = 0; rotation < 4; ++rotation) {
-                DisplayInfo info = new DisplayInfo(7, new Size(800, 600), rotation, 0, 0, 240, "synthetic");
+                DisplayInfo info = new DisplayInfo(7, new Size(800, 600), rotation, 0, 0, 240, DisplayInfo.TYPE_VIRTUAL, "Test display", "synthetic");
                 NewDisplayCapture.ResizeTarget target = capture.prepareResize(new Size(800, 600), info);
                 Size logical = orientation.isSwap() ? new Size(600, 800) : new Size(800, 600);
                 Size physical = (rotation % 2) == 0 ? logical : logical.rotate();

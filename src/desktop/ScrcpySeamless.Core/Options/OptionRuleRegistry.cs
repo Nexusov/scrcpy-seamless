@@ -91,7 +91,8 @@ internal static class OptionRuleRegistry
         bool cameraSelected = context.Text("video-source") == "camera";
         bool cameraParameters = context.Has("camera-id") || context.Has("camera-facing") ||
             context.Has("camera-size") || context.Has("camera-ar") ||
-            context.NonZero("camera-fps") || context.Has("camera-high-speed");
+            context.NonZero("camera-fps") || context.Has("camera-high-speed") ||
+            context.Has("camera-torch") || context.Has("camera-zoom");
 
         if (cameraParameters && !cameraSelected)
         {
@@ -141,6 +142,11 @@ internal static class OptionRuleRegistry
     private static OptionDiagnostic? ValidateVirtualDisplay(OptionContext context)
     {
         bool cameraSelected = context.Text("video-source") == "camera";
+
+        if (context.Has("vd-name") && cameraSelected)
+        {
+            return Violation("vd-name", VirtualDisplayRule);
+        }
 
         if (context.Has("new-display") && (cameraSelected || context.Has("no-video") || context.NonZero("display-id")))
         {

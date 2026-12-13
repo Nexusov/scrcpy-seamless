@@ -54,11 +54,12 @@ public class SurfaceEncoder implements AsyncProcessor {
     private Thread thread;
     private final AtomicBoolean stopped = new AtomicBoolean();
 
-    private final CaptureControl captureControl = new CaptureControl();
+    private final CaptureControl captureControl;
     private VideoConstraints videoConstraints;
 
     public SurfaceEncoder(SurfaceCapture capture, Streamer streamer, Options options) {
         this.capture = capture;
+        this.captureControl = capture.getCaptureControl();
         this.streamer = streamer;
         this.videoBitRate = options.getVideoBitRate();
         this.maxSize = options.getMaxSize();
@@ -98,9 +99,11 @@ public class SurfaceEncoder implements AsyncProcessor {
         }
         videoConstraints = createVideoConstraints(maxSize, minSizeAlignment, sizeCapabilities);
 
-        capture.init(captureControl, videoConstraints);
-
+        boolean captureInitialized = false;
         try {
+            capture.init(videoConstraints);
+            captureInitialized = true;
+
             boolean alive;
 
             streamer.writeVideoHeader();
@@ -157,8 +160,8 @@ public class SurfaceEncoder implements AsyncProcessor {
                         alive = !stopped.get() && !capture.isClosed();
                     }
                 } catch (IllegalStateException | IllegalArgumentException | IOException e) {
-                    if (IO.isBrokenPipe(e)) {
-                        // Do not retry on broken pipe, which is expected on close because the socket is closed by the client
+                    if (IO.isBrokenPipe(e) || IO.isEAgain(e)) {
+                        // A closed connection or a send timeout cannot be fixed by changing encoder parameters.
                         throw e;
                     }
                     Ln.e("Capture/encoding error: " + e.getClass().getName() + ": " + e.getMessage());
@@ -188,7 +191,9 @@ public class SurfaceEncoder implements AsyncProcessor {
             } while (alive);
         } finally {
             mediaCodec.release();
-            capture.release();
+            if (captureInitialized) {
+                capture.release();
+            }
         }
     }
 
@@ -364,8 +369,9 @@ public class SurfaceEncoder implements AsyncProcessor {
             } catch (ConfigurationException e) {
                 // Do not print stack trace, a user-friendly error-message has already been logged
             } catch (IOException e) {
-                // Broken pipe is expected on close, because the socket is closed by the client
-                if (!IO.isBrokenPipe(e)) {
+                if (IO.isEAgain(e)) {
+                    Ln.e("Video socket send timeout");
+                } else if (!IO.isBrokenPipe(e)) {
                     Ln.e("Video encoding error", e);
                 }
             } finally {

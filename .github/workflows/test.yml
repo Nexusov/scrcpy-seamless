@@ -43,21 +43,21 @@ jobs:
       - name: Build and test the native client
         shell: powershell
         run: |
-          $configuration = './work/native-5.0.1/build.local.json'
-          $runtime = './work/native-5.0.1/scrcpy-release/scrcpy-win64-v5.0.1'
+          $configuration = './work/native-5.1/build.local.json'
+          $runtime = './work/native-5.1/scrcpy-release/scrcpy-win64-v5.1'
           ./scripts/build.ps1 -ConfigPath $configuration -RuntimeDirectory $runtime -NativeTests
           ./scripts/build.ps1 -ConfigPath $configuration -RuntimeDirectory $runtime -PortableRelease
       - name: Verify Desktop/native IPC contract in both languages
         shell: powershell
         run: |
           $sdk = ./scripts/bootstrap-dotnet.ps1
-          ./scripts/test-ipc-contract.ps1 -CompilerPath ./work/native-5.0.1/w64devkit/bin/gcc.exe -DotnetPath $sdk -ConnectionPlanHarnessPath ./work/native-tests/app/test_connection_plan.exe
+          ./scripts/test-ipc-contract.ps1 -CompilerPath ./work/native-5.1/w64devkit/bin/gcc.exe -DotnetPath $sdk -ConnectionPlanHarnessPath ./work/native-tests/app/test_connection_plan.exe
       - name: Verify native and Android device wire contracts in both languages
         shell: powershell
         run: |
           ./scripts/test-device-protocol.ps1 `
-            -ConfigPath ./work/native-5.0.1/build.local.json `
-            -RuntimeDirectory ./work/native-5.0.1/scrcpy-release/scrcpy-win64-v5.0.1 `
+            -ConfigPath ./work/native-5.1/build.local.json `
+            -RuntimeDirectory ./work/native-5.1/scrcpy-release/scrcpy-win64-v5.1 `
             -NativeBuildDirectory ./work/native-tests `
             -UseProvisionedToolchain
       - name: Build the Windows portable package from source

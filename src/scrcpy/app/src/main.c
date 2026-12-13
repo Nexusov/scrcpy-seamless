@@ -62,6 +62,8 @@ main_scrcpy(int argc, char *argv[]) {
     printf("scrcpy " SCRCPY_VERSION
            " <https://github.com/Genymobile/scrcpy>\n");
 
+    sc_log_configure();
+
     struct scrcpy_cli_args args = {
         .opts = scrcpy_options_default,
         .help = false,
@@ -79,8 +81,6 @@ main_scrcpy(int argc, char *argv[]) {
         ret = SCRCPY_EXIT_FAILURE;
         goto end;
     }
-
-    sc_set_log_level(args.opts.log_level);
 
     if (args.help) {
         scrcpy_print_usage(argv[0]);
@@ -129,8 +129,6 @@ main_scrcpy(int argc, char *argv[]) {
         ret = SCRCPY_EXIT_FAILURE;
         goto machine_cleanup;
     }
-
-    sc_log_configure();
 
     if (!SDL_Init(SDL_INIT_EVENTS)) {
         LOGE("Could not initialize SDL events: %s", SDL_GetError());

@@ -7,6 +7,7 @@
 #include <libavcodec/avcodec.h>
 
 #include "coords.h"
+#include "options.h"
 #include "trait/frame_source.h"
 #include "trait/packet_sink.h"
 
@@ -16,7 +17,10 @@ struct sc_decoder {
 
     const char *name; // must be statically allocated (e.g. a string literal)
 
-    AVCodecContext *ctx;
+    AVCodecContext *ctx; // owned for video, borrowed for audio
+    const AVCodecContext *video_params; // borrowed until sink close
+    enum sc_hwdec_mode hwdec;
+    bool frame_decoded; // this stream session only
     AVFrame *frame;
 #ifdef HAVE_D3D11VA
     AVFrame *downloaded;

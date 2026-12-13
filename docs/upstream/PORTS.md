@@ -349,7 +349,7 @@ graphics/hardware acceptance.
 
 ## Windows x64 adoption of scrcpy 5.0.1
 
-The native application and the source-built Android server now identify the
+At that checkpoint, the native application and source-built Android server identified the
 paired invocation as **5.0.1**, based on Genymobile/scrcpy at
 [`a60891aea193d92e7e5c3942700eca63f9d19a5f`](https://github.com/Genymobile/scrcpy/tree/a60891aea193d92e7e5c3942700eca63f9d19a5f).
 Seamless Desktop keeps its product version and existing Desktop/native IPC
@@ -398,3 +398,50 @@ The project retains the Windows x64 packaging scope. ARM64 packaging, Linux
 VA-API, macOS VideoToolbox, AV1 hardware decoding, zero-copy D3D11 presentation
 and the upstream asynchronous decoder pipeline remain separate. These changes
 do not transfer hardware acceptance from earlier frozen packages.
+
+## scrcpy 5.1 for Windows x64
+
+The paired client/server source follows [v5.1](https://github.com/Genymobile/scrcpy/tree/3d624f8bab1295f3e8afc104296024128f62189a).
+The [changes since 5.0.1](https://github.com/Genymobile/scrcpy/compare/v5.0.1...v5.1)
+are adapted under the upstream Apache-2.0 terms. See [third-party notices](../../THIRD_PARTY.md)
+for dependency attribution. The Desktop version, IPC version and 1.x launcher
+catalogue keep their existing identities.
+
+- [Virtual display naming](https://github.com/Genymobile/scrcpy/commit/30436a51)
+  reaches both mirror and new-display creation through the option spec, CLI,
+  server parameters and Android capture classes. The Android server also
+  includes display capabilities in lists, respects mirroring-only displays,
+  handles [Android 17 activity launches](https://github.com/Genymobile/scrcpy/commit/dfac7773)
+  and requests rotation against the target display. The Android 17 guard uses
+  the API level at runtime with the repository's locked SDK 36 build.
+- The server handles camera disconnects during open, capture initialization
+  failure, pending cleanup and playback-policy release. It applies the Android
+  13 voice-communication restriction, bounds video/audio socket sends and
+  propagates audio failures after streaming starts. The CLI rejects camera
+  torch or zoom during display capture and propagates list-mode failures.
+- [Keyframe configuration](https://github.com/Genymobile/scrcpy/commit/4880d1c5)
+  is retained for H.264 and H.265. On each [video stream change](https://github.com/Genymobile/scrcpy/commit/874c107b)
+  the decoder opens a new context for the announced dimensions before releasing
+  the previous one. The demuxer keeps a stable parameter context for video
+  sinks and owns the opened audio context. Automatic D3D11VA selection can fall
+  back to software on an initial packet rejection. Forced hardware mode does
+  not. The persistent renderer still receives CPU frames.
+- [Physical window sizing](https://github.com/Genymobile/scrcpy/commit/8b585e5f),
+  pixel-perfect resize, pointer mapping, mixed-mode text input, gamepad startup,
+  shortcut release and OTG console interruption use Seamless's existing
+  presentation and session scopes. Both ADB parsers recognize the two
+  `no permissions` variants. Native utilities handle UTF-8 truncation, exact
+  list matches, hex formatting and numeric boundaries.
+- The [Windows bootstrap](../development/native-build.md) pins SDL 3.4.22,
+  FFmpeg 9.1, the 5.1 runtime and Platform Tools 37.0.4. The Android SDK's
+  build-time tools are pinned separately. Existing ACK, file-pusher, recorder,
+  timeout and delay-buffer lifetimes retain the fork's shutdown ordering.
+  The stricter packet limit and bounded delay admission remain in effect.
+
+Regression coverage includes native CLI, ADB, text and input tests, screen
+presentation, demuxer outcomes, hardware-selection doubles, sink graph and
+recording, Android options and capture tests, Desktop validation and language
+pack compatibility, and the bidirectional device and Desktop contracts.
+These checks do not certify a physical Android device, GPU driver, mixed-DPI
+monitor setup, AOA accessory or Linux V4L2 backend. The scope exclusions
+recorded for the preceding Windows x64 port still apply.

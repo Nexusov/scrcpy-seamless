@@ -38,4 +38,9 @@ sc_push_event_impl(uint32_t type, void *ptr, const char *name);
 bool
 sc_dequeue_event(uint32_t type, SDL_Event *event);
 
+#ifdef _WIN32
+void
+sc_set_windows_ctrl_c_handler(void);
+#endif
+
 #endif

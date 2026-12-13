@@ -25,6 +25,8 @@ static unsigned resize_calls;
 static unsigned opens;
 static unsigned closes;
 static bool gamepad_connected;
+static SDL_JoystickID *gamepad_list;
+static unsigned gamepad_list_releases;
 static SDL_Gamepad *const gamepad_handle = (SDL_Gamepad *) (uintptr_t) 1;
 static struct sc_controller *expected_controller;
 static struct sc_file_pusher *expected_pusher;
@@ -222,9 +224,16 @@ sc_screen_set_orientation(struct sc_screen *screen, enum sc_orientation orientat
 
 /** Use identity coordinates without a real window. */
 struct sc_point
-sc_screen_convert_window_to_frame_coords(struct sc_screen *screen, int32_t x, int32_t y) {
+sc_screen_convert_window_to_frame_coords(struct sc_screen *screen, float x,
+                                         float y) {
     (void) screen;
     return (struct sc_point) {x, y};
+}
+
+bool
+sc_screen_content_contains(struct sc_screen *screen, float x, float y) {
+    SDL_FRect *rect = &screen->rect;
+    return SDL_PointInRectFloat(&(SDL_FPoint) {x, y}, rect);
 }
 
 /** Supply deterministic test geometry. */
@@ -288,6 +297,11 @@ SDL_GetMouseState(float *x, float *y) {
 /** Replace SDL memory release. */
 void
 SDL_free(void *pointer) {
+    if (gamepad_list && pointer == gamepad_list) {
+        ++gamepad_list_releases;
+        gamepad_list = NULL;
+    }
+
     free(pointer);
 }
 
@@ -339,8 +353,11 @@ SDL_JoystickID *SDL_GetGamepads(int *count) {
     SDL_JoystickID *identifiers = calloc((size_t) *count + 1, sizeof(*identifiers));
     assert(identifiers);
     identifiers[0] = gamepad_connected ? SC_INPUT_TEST_GAMEPAD_ID : 0;
+    assert(!gamepad_list);
+    gamepad_list = identifiers;
     return identifiers;
 }
+
 /** Supply deterministic SDL diagnostics. */
 const char *
 SDL_GetError(void) {
@@ -632,11 +649,13 @@ int main(int argument_count, char **arguments) {
     assert_remote_blocked(&manager);
     assert(sc_input_manager_mark_presented(&manager, SC_INPUT_TEST_GENERATION));
     assert(opens == 1 && gamepad_calls == 1);
+    assert(gamepad_list_releases == 1 && !gamepad_list);
     assert(!sc_input_manager_mark_presented(&manager, SC_INPUT_TEST_GENERATION));
     SDL_Event duplicate_added = {.gdevice = {.type = SDL_EVENT_GAMEPAD_ADDED,
         .which = SC_INPUT_TEST_GAMEPAD_ID}};
     sc_input_manager_handle_event(&manager, &duplicate_added);
     assert(opens == 1 && gamepad_calls == 1);
+    assert(gamepad_list_releases == 1 && !gamepad_list);
     send_remote_events(&manager);
     assert(key_calls == 1 && text_calls == 1 && mouse_calls == 4);
     assert(gamepad_calls == 3 && control_calls == 1 && file_calls == 1 && resize_calls == 1);
@@ -679,6 +698,7 @@ int main(int argument_count, char **arguments) {
     assert_remote_blocked(&manager);
     assert(sc_input_manager_mark_presented(&manager, SC_INPUT_TEST_REPLACEMENT_GENERATION));
     assert(opens == 2);
+    assert(gamepad_list_releases == 2 && !gamepad_list);
     assert(accepted_controller == &controller && accepted_pusher == &pusher);
     SDL_Event replacement_file = {.drop = {.type = SDL_EVENT_DROP_FILE,
         .data = "replacement.apk"}};
@@ -703,6 +723,7 @@ int main(int argument_count, char **arguments) {
     assert(!sc_input_manager_request_resize(&manager, 100, 100));
     sc_input_manager_destroy(&manager);
     assert(opens == closes);
+    assert(gamepad_list_releases == 3 && !gamepad_list);
     // Mouse-only input must support wheel without dereferencing a null keyboard.
     binding.kp = NULL;
     binding.gp = NULL;

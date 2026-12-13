@@ -8,14 +8,14 @@ are retained. See the [current upstream baseline](docs/upstream/BASELINE.md) and
 
 | Component | Version | License / notices |
 | --- | --- | --- |
-| Native client and source-built Android server | scrcpy 5.0.1 with Seamless changes | Apache-2.0, `LICENSE` |
-| SDL | 3.4.18 | zlib license, `licenses/SDL-LICENSE.txt` |
-| FFmpeg libraries | 9.0.2 | LGPL-2.1-or-later, `licenses/FFmpeg-LGPL-2.1.txt` and `licenses/FFmpeg-LICENSE.md` |
-| dav1d, embedded in FFmpeg | 1.5.4 | BSD-2-Clause, `licenses/dav1d-COPYING.txt` |
+| Native client and source-built Android server | scrcpy 5.1 with Seamless changes | Apache-2.0, `LICENSE` |
+| SDL | 3.4.22 | zlib license, `licenses/SDL-LICENSE.txt` |
+| FFmpeg libraries | 9.1 | LGPL-2.1-or-later, `licenses/FFmpeg-LGPL-2.1.txt` and `licenses/FFmpeg-LICENSE.md` |
+| dav1d, embedded in FFmpeg | 1.5.5 | BSD-2-Clause, `licenses/dav1d-COPYING.txt` |
 | zlib, embedded in FFmpeg | 1.3.1 | zlib license, `licenses/zlib-LICENSE.txt` |
-| Android Debug Bridge and Windows ADB libraries | 37.0.1 | Google Platform Tools 37.0.1 archive notice, `licenses/Android-Platform-Tools-NOTICE.txt` |
+| Android Debug Bridge and Windows ADB libraries | 37.0.4 | Google Platform Tools 37.0.4 archive notice, `licenses/Android-Platform-Tools-NOTICE.txt` |
 
-The [official scrcpy 5.0.1 Windows x64 archive](https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1)
+The [official scrcpy 5.1 Windows x64 archive](https://github.com/Genymobile/scrcpy/releases/tag/v5.1)
 provides the reviewed SDL, FFmpeg and image files. The ADB binaries match
 both that archive and Google's pinned Platform Tools archive. The [native build
 guide](docs/development/native-build.md) identifies the current source and archive
@@ -23,7 +23,7 @@ provenance. The source-built native client and server carry their own build
 provenance.
 
 The reviewed FFmpeg DLL reports LGPL 2.1 or later and shared-library linkage.
-The [5.0.1 dependency build scripts](https://github.com/Genymobile/scrcpy/tree/v5.0.1/app/deps)
+The [5.1 dependency build scripts](https://github.com/Genymobile/scrcpy/tree/v5.1/app/deps)
 identify the corresponding FFmpeg, dav1d, zlib and SDL sources and upstream
 configuration. Public 2.0 packages require the matching corresponding sources.
 

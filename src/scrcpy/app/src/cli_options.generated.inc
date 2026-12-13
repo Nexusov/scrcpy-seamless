@@ -101,6 +101,7 @@ enum {
     OPT_HWDEC = 1096,
     OPT_NO_TERMINAL_TITLE = 1097,
     OPT_CLIPBOARD_SYNC_ON_COPY = 1098,
+    OPT_VD_NAME = 1099,
 };
 
 static const struct sc_option options[] = {
@@ -658,6 +659,12 @@ static const struct sc_option options[] = {
         .longopt = "hwdec",
         .argdesc = "mode",
         .text = "Select video decoding on the computer (auto, disabled or d3d11va).\nAuto tries D3D11VA on Windows and allows software fallback.\nDisabled uses software decoding. D3D11VA requires a compatible Windows GPU and H.264, H.265 or VP9 video.",
+    },
+    {
+        .longopt_id = OPT_VD_NAME,
+        .longopt = "vd-name",
+        .argdesc = "name",
+        .text = "Set the name of the virtual display created by scrcpy.\nDefault is \"scrcpy\".",
     },
     {
         .longopt_id = OPT_VIDEO_BUFFER,

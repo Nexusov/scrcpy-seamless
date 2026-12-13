@@ -5,6 +5,9 @@
 
 #include "options.h"
 
+AVCodecContext *
+sc_hwdec_clone_unopened_video(const AVCodecContext *original);
+
 // Auto may replace a failed hardware context with a fresh software context.
 // The caller owns the final context, including when opening returns an error.
 int

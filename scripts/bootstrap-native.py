@@ -24,10 +24,10 @@ FFMPEG_VERSION = TOOLCHAIN["packages"]["ffmpegSource"]["version"]
 SDL_VERSION = TOOLCHAIN["packages"]["sdl"]["version"]
 RUNTIME_VERSION = TOOLCHAIN["packages"]["scrcpyRuntime"]["version"]
 FFMPEG_LIBRARIES = {
-    "libavformat": ("63.1.102", "avformat-63"),
-    "libavcodec": ("63.1.102", "avcodec-63"),
-    "libavutil": ("61.1.102", "avutil-61"),
-    "libswresample": ("7.1.102", "swresample-7"),
+    "libavformat": ("63.16.100", "avformat-63"),
+    "libavcodec": ("63.24.100", "avcodec-63"),
+    "libavutil": ("61.19.100", "avutil-61"),
+    "libswresample": ("7.6.100", "swresample-7"),
 }
 
 

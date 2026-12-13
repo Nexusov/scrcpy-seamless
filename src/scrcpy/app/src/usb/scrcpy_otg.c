@@ -144,6 +144,9 @@ scrcpy_otg(struct scrcpy_options *options, struct sc_dispatcher *dispatcher) {
     } else {
         LOGW("Could not call adb executable, adb server not killed");
     }
+
+    // Until the blocking adb call returns, Ctrl+C must still terminate it.
+    sc_set_windows_ctrl_c_handler();
 #endif
 
     static const struct sc_usb_callbacks cbs = {
@@ -255,6 +258,7 @@ scrcpy_otg(struct scrcpy_options *options, struct sc_dispatcher *dispatcher) {
         .mp = mp,
         .gp = gp,
         .mouse_bindings = options->mouse_bindings,
+        .text_input = false,
         .legacy_paste = false,
         .clipboard_autosync = false,
         .shortcut_mods = options->shortcut_mods,

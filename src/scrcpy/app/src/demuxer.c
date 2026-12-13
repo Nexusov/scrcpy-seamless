@@ -7,7 +7,6 @@
 #include <libavcodec/avcodec.h>
 #include <libavutil/channel_layout.h>
 
-#include "hwdec.h"
 #include "packet_merger.h"
 #include "util/binary.h"
 #include "util/log.h"
@@ -311,12 +310,10 @@ run_demuxer(void *data) {
     }
 #endif
 
-    int open_result = demuxer->hwdec != SC_HWDEC_DISABLED
-                      && codec->type == AVMEDIA_TYPE_VIDEO
-                    ? sc_hwdec_open_video(&codec_ctx, codec, demuxer->hwdec)
-                    : avcodec_open2(codec_ctx, codec, NULL);
-
-    if (open_result < 0) {
+    // Video sinks borrow stable metadata. The decoder owns its replaceable
+    // codec context, so a resize cannot invalidate other sinks' borrows.
+    if (codec->type == AVMEDIA_TYPE_AUDIO
+            && avcodec_open2(codec_ctx, codec, NULL) < 0) {
         LOGE("Demuxer '%s': could not open codec", demuxer->name);
         goto finally_free_context;
     }
@@ -329,8 +326,7 @@ run_demuxer(void *data) {
         goto finally_free_context;
     }
 
-    // Config packets must be merged with the next non-config packet only for
-    // H.26x
+    // Only H.26x needs in-band parameter sets on every key frame.
     bool must_merge_config_packet = raw_codec_id == SC_CODEC_ID_H264
                                  || raw_codec_id == SC_CODEC_ID_H265;
 
@@ -383,7 +379,6 @@ run_demuxer(void *data) {
             ++demuxer->packets_read;
 
             if (must_merge_config_packet) {
-                // Prepend any config packet to the next media packet
                 ok = sc_packet_merger_merge(&merger, packet);
                 if (!ok) {
                     av_packet_unref(packet);
@@ -430,7 +425,6 @@ sc_demuxer_init(struct sc_demuxer *demuxer, const char *name, sc_socket socket,
     demuxer->name = name; // statically allocated
     demuxer->socket = socket;
     demuxer->packets_read = 0;
-    demuxer->hwdec = SC_HWDEC_DISABLED;
     demuxer->timestamp_packets = false;
     sc_packet_source_init(&demuxer->packet_source);
 

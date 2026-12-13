@@ -16,7 +16,7 @@ enum test_case {
     LATE_DIMENSIONS_ZERO, AUDIO_SESSION, VALID_PACKET, SINK_PUSH_REJECTED,
     METADATA_REJECTED, PACKET_ALLOCATION_FAILED, CODEC_OPEN_FAILED,
     PAYLOAD_OVER_LIMIT,
-    PAYLOAD_AT_LIMIT, PAYLOAD_UINT32_MAX,
+    PAYLOAD_AT_LIMIT, PAYLOAD_UINT32_MAX, REPEATED_KEY_FRAMES,
 };
 
 static enum test_case scenario;
@@ -100,7 +100,20 @@ push_packet(struct sc_packet_sink *sink, const AVPacket *packet) {
     (void) sink;
     assert(opens == 1 && !closes && !disables);
     ++packets;
-    assert(packet->size == 3 && packet->data[0] == 1 && packet->data[2] == 3);
+    if (scenario == REPEATED_KEY_FRAMES) {
+        static const char *const expected[] = {"A", "A1", "2", "A3", "B", "B4"};
+        assert(packets <= ARRAY_LEN(expected));
+        assert(metadata_updates == (packets >= 5));
+        assert((packet->pts == AV_NOPTS_VALUE) == (packets == 1 || packets == 5));
+        const char *bytes = expected[packets - 1];
+        assert((size_t) packet->size == strlen(bytes));
+        assert(!memcmp(packet->data, bytes, packet->size));
+        if (packets < ARRAY_LEN(expected)) {
+            return true;
+        }
+    } else {
+        assert(packet->size == 3 && packet->data[0] == 1 && packet->data[2] == 3);
+    }
     int referenced = av_packet_ref(retained_packet, packet);
     assert(!referenced);
     return scenario != SINK_PUSH_REJECTED;
@@ -150,6 +163,15 @@ append_packet(uint32_t length, bool complete) {
 }
 
 static void
+append_byte_packet(uint64_t flags, uint8_t value) {
+    uint8_t *header = stream + stream_length;
+    sc_write64be(header, flags);
+    sc_write32be(header + 8, 1);
+    header[12] = value;
+    stream_length += 13;
+}
+
+static void
 test_outcome(enum test_case selected, enum sc_demuxer_status expected) {
     scenario = selected;
     stream_position = 0;
@@ -157,7 +179,9 @@ test_outcome(enum test_case selected, enum sc_demuxer_status expected) {
     opens = closes = disables = packets = metadata_updates = completions = 0;
     packet_allocations = 0;
     memset(stream, 0, sizeof(stream));
-    sc_write32be(stream, selected == AUDIO_SESSION ? UINT32_C(0x00726177) : UINT32_C(0x68323634));
+    // Audio opens in the demuxer. Video opens in the decoder sink.
+    bool audio = selected == AUDIO_SESSION || selected == CODEC_OPEN_FAILED;
+    sc_write32be(stream, audio ? UINT32_C(0x00726177) : UINT32_C(0x68323634));
 
     if (selected == CODEC_SHORT) {
         stream_length = 2;
@@ -188,6 +212,14 @@ test_outcome(enum test_case selected, enum sc_demuxer_status expected) {
             append_session(0, 24);
         } else if (selected == METADATA_REJECTED) {
             append_session(64, 48);
+        } else if (selected == REPEATED_KEY_FRAMES) {
+            append_byte_packet(SC_PACKET_FLAG_CONFIG, 'A');
+            append_byte_packet(SC_PACKET_FLAG_KEY_FRAME | 1, '1');
+            append_byte_packet(2, '2');
+            append_byte_packet(SC_PACKET_FLAG_KEY_FRAME | 3, '3');
+            append_session(64, 48);
+            append_byte_packet(SC_PACKET_FLAG_CONFIG, 'B');
+            append_byte_packet(SC_PACKET_FLAG_KEY_FRAME | 4, '4');
         } else {
             append_packet(3, true);
         }
@@ -226,8 +258,15 @@ test_outcome(enum test_case selected, enum sc_demuxer_status expected) {
     if (selected == PAYLOAD_AT_LIMIT) {
         assert(packet_allocations == 1);
     }
-    assert(demuxer.packets_read == (selected == VALID_PACKET
-                                 || selected == SINK_PUSH_REJECTED));
+    if (selected == REPEATED_KEY_FRAMES) {
+        assert(demuxer.packets_read == 6 && packets == 6 && metadata_updates == 1);
+        assert(retained_packet->pts == 4 && (retained_packet->flags & AV_PKT_FLAG_KEY));
+        assert(av_buffer_get_ref_count(retained_packet->buf) == 1);
+        assert(!memcmp(retained_packet->data, "B4", 2));
+    } else {
+        assert(demuxer.packets_read == (selected == VALID_PACKET
+                                     || selected == SINK_PUSH_REJECTED));
+    }
     assert(disables <= 1 && closes <= 1 && !(disables && closes));
     assert((opens && selected != SINK_OPEN_REJECTED) ? closes == 1 : disables == 1);
 
@@ -270,12 +309,13 @@ main(int argc, char **argv) {
         SC_DEMUXER_STATUS_SINK_ERROR, SC_DEMUXER_STATUS_ERROR, SC_DEMUXER_STATUS_ERROR,
         SC_DEMUXER_STATUS_PROTOCOL_ERROR,
         SC_DEMUXER_STATUS_EOS, SC_DEMUXER_STATUS_PROTOCOL_ERROR,
+        SC_DEMUXER_STATUS_EOS,
     };
 
     for (unsigned index = 0; index < ARRAY_LEN(expected); ++index) {
         test_outcome((enum test_case) index, expected[index]);
     }
 
-    puts("demuxer outcomes: 21 real worker/source/FFmpeg-reference cases");
+    puts("demuxer outcomes: 22 real worker/source/FFmpeg-reference cases");
     return 0;
 }

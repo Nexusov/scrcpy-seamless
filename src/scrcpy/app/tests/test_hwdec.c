@@ -30,6 +30,7 @@ static unsigned open_calls;
 static unsigned released_devices;
 static const AVPacket *pending_packet;
 static bool reject_download;
+static bool reject_hardware_packet;
 
 static void
 release_device(void *unused, uint8_t *data) {
@@ -70,7 +71,8 @@ int
 __wrap_avcodec_open2(AVCodecContext *current, const AVCodec *codec,
                      AVDictionary **options) {
     assert(current->codec == codec && !options);
-    assert(current->width == 320 && current->height == 240);
+    assert((current->width == 320 && current->height == 240)
+        || (current->width == 240 && current->height == 320));
     assert(current->pix_fmt == AV_PIX_FMT_YUV420P);
     assert(current->pkt_timebase.num == 1 && current->pkt_timebase.den == 1000000);
     assert(current->flags & AV_CODEC_FLAG_LOW_DELAY);
@@ -80,7 +82,11 @@ __wrap_avcodec_open2(AVCodecContext *current, const AVCodec *codec,
 
 int
 __wrap_avcodec_send_packet(AVCodecContext *ctx, const AVPacket *packet) {
-    assert(ctx->hw_device_ctx && packet->opaque_ref && !pending_packet);
+    assert(packet->opaque_ref && !pending_packet);
+    if (reject_hardware_packet && ctx->hw_device_ctx) {
+        return AVERROR(EIO);
+    }
+
     pending_packet = packet;
     return 0;
 }
@@ -93,7 +99,11 @@ __wrap_avcodec_receive_frame(AVCodecContext *ctx, AVFrame *frame) {
 
     frame->width = ctx->width;
     frame->height = ctx->height;
-    frame->format = AV_PIX_FMT_D3D11;
+    frame->format = ctx->hw_device_ctx ? AV_PIX_FMT_D3D11 : AV_PIX_FMT_YUV420P;
+    if (!ctx->hw_device_ctx) {
+        int result = av_frame_get_buffer(frame, 0);
+        assert(!result);
+    }
     frame->pts = pending_packet->pts;
     frame->color_range = AVCOL_RANGE_JPEG;
     frame->opaque_ref = av_buffer_ref(pending_packet->opaque_ref);
@@ -121,7 +131,7 @@ __wrap_av_hwframe_transfer_data(AVFrame *dst, const AVFrame *src, int flags) {
 }
 
 static AVCodecContext *
-open_video(enum AVCodecID id, enum sc_hwdec_mode mode, bool expected_success) {
+video_parameters(enum AVCodecID id) {
     const AVCodec *codec = avcodec_find_decoder(id);
     assert(codec);
     AVCodecContext *ctx = avcodec_alloc_context3(codec);
@@ -131,8 +141,16 @@ open_video(enum AVCodecID id, enum sc_hwdec_mode mode, bool expected_success) {
     ctx->pix_fmt = AV_PIX_FMT_YUV420P;
     ctx->pkt_timebase = (AVRational) {1, 1000000};
     ctx->flags = AV_CODEC_FLAG_LOW_DELAY;
+#ifdef AV_CODEC_FLAG_COPY_OPAQUE
+    ctx->flags |= AV_CODEC_FLAG_COPY_OPAQUE;
+#endif
+    return ctx;
+}
 
-    int result = sc_hwdec_open_video(&ctx, codec, mode);
+static AVCodecContext *
+open_video(enum AVCodecID id, enum sc_hwdec_mode mode, bool expected_success) {
+    AVCodecContext *ctx = video_parameters(id);
+    int result = sc_hwdec_open_video(&ctx, ctx->codec, mode);
     assert((result >= 0) == expected_success);
     return ctx;
 }
@@ -264,7 +282,7 @@ static bool
 open_observer(struct sc_frame_sink *sink, const AVCodecContext *ctx,
               const struct sc_stream_session *session) {
     (void) sink;
-    assert(ctx->hw_device_ctx && session->video.width == 320);
+    assert(!ctx->hw_device_ctx && session->video.width == 320);
     return true;
 }
 
@@ -282,22 +300,119 @@ close_observer(struct sc_frame_sink *sink) {
     ++observer->closes;
 }
 
+static const struct sc_frame_sink_ops sink_ops = {
+    .open = open_observer,
+    .push = push_observer,
+    .close = close_observer,
+};
+
+static void
+test_fallback_per_video_session(void) {
+    codec_supported = device_available = true;
+    unsigned released_before = released_devices;
+    AVCodecContext *ctx = video_parameters(AV_CODEC_ID_H264);
+    struct sc_decoder decoder;
+    sc_decoder_init(&decoder, "video");
+    decoder.hwdec = SC_HWDEC_AUTO;
+    struct frame_observer observer = {.sink = {.ops = &sink_ops}};
+    sc_frame_source_add_sink(&decoder.frame_source, &observer.sink);
+    struct sc_packet_sink *sink = &decoder.packet_sink;
+    const struct sc_stream_session first = {.video = {.width = 320, .height = 240}};
+    const struct sc_stream_session rotated = {.video = {.width = 240, .height = 320}};
+    assert(sink->ops->open(sink, ctx, &first));
+    assert(decoder.ctx->hw_device_ctx && decoder.ctx != ctx);
+    AVPacket *packet = av_packet_alloc();
+    assert(packet);
+    packet->pts = 44;
+    packet->opaque_ref = av_buffer_alloc(1);
+    assert(packet->opaque_ref);
+    assert(sink->ops->push(sink, packet));
+    av_frame_free(&observer.current);
+
+    reject_hardware_packet = true;
+    assert(sink->ops->push_session(sink, &rotated));
+    assert(decoder.ctx->hw_device_ctx);
+    assert(sink->ops->push(sink, packet));
+    assert(!decoder.ctx->hw_device_ctx);
+#ifdef AV_CODEC_FLAG_COPY_OPAQUE
+    assert(decoder.ctx->flags & AV_CODEC_FLAG_COPY_OPAQUE);
+#endif
+    assert(ctx->width == 320 && ctx->height == 240);
+    assert(observer.current->width == 240 && observer.current->height == 320);
+    assert(observer.current->opaque_ref->data == packet->opaque_ref->data);
+    av_frame_free(&observer.current);
+
+    reject_hardware_packet = false;
+    assert(sink->ops->push_session(sink, &first));
+    assert(decoder.ctx->hw_device_ctx);
+    assert(sink->ops->push(sink, packet));
+    assert(observer.current->width == 320 && observer.current->height == 240);
+    assert(decoder.frames_decoded == 3);
+    av_frame_free(&observer.current);
+    reject_hardware_packet = true;
+    assert(!sink->ops->push(sink, packet)); // no replay after decoding a frame
+    reject_hardware_packet = false;
+    av_packet_free(&packet);
+    sink->ops->close(sink);
+    avcodec_free_context(&ctx);
+    assert(observer.closes == 1 && released_devices == released_before + 3);
+}
+
+static void
+test_forced_video_failures(void) {
+    codec_supported = device_available = true;
+    unsigned released_before = released_devices;
+    AVCodecContext *ctx = video_parameters(AV_CODEC_ID_H264);
+    struct sc_decoder decoder;
+    sc_decoder_init(&decoder, "video");
+    decoder.hwdec = SC_HWDEC_D3D11VA;
+    struct frame_observer observer = {.sink = {.ops = &sink_ops}};
+    sc_frame_source_add_sink(&decoder.frame_source, &observer.sink);
+    struct sc_packet_sink *sink = &decoder.packet_sink;
+    const struct sc_stream_session first = {.video = {.width = 320, .height = 240}};
+    const struct sc_stream_session rotated = {.video = {.width = 240, .height = 320}};
+    reject_hardware_open = true;
+    assert(!sink->ops->open(sink, ctx, &first));
+    assert(!decoder.frame && !decoder.ctx && !observer.closes);
+
+    reject_hardware_open = false;
+    assert(sink->ops->open(sink, ctx, &first));
+    reject_hardware_open = true;
+    assert(!sink->ops->push_session(sink, &rotated));
+    assert(decoder.session.video.width == 320);
+    sink->ops->close(sink);
+    assert(!decoder.ctx && !decoder.frame && observer.closes == 1);
+
+    reject_hardware_open = false;
+    assert(sink->ops->open(sink, ctx, &first));
+    reject_hardware_packet = true;
+    AVPacket *packet = av_packet_alloc();
+    assert(packet);
+    packet->pts = 123;
+    packet->opaque_ref = av_buffer_alloc(1);
+    assert(packet->opaque_ref);
+    assert(!sink->ops->push(sink, packet));
+    assert(!observer.current && decoder.ctx->hw_device_ctx);
+    reject_hardware_packet = false;
+    av_packet_free(&packet);
+    sink->ops->close(sink);
+    avcodec_free_context(&ctx);
+    assert(observer.closes == 2 && released_devices == released_before + 4);
+}
+
 static void
 test_decoder_publishes_only_owned_software_frames(void) {
     codec_supported = true;
-    AVCodecContext *ctx = open_video(AV_CODEC_ID_H264, SC_HWDEC_AUTO, true);
+    AVCodecContext *ctx = video_parameters(AV_CODEC_ID_H264);
     struct sc_decoder decoder;
     sc_decoder_init(&decoder, "video");
-    const struct sc_frame_sink_ops sink_ops = {
-        .open = open_observer,
-        .push = push_observer,
-        .close = close_observer,
-    };
+    decoder.hwdec = SC_HWDEC_AUTO;
     struct frame_observer observer = {.sink = {.ops = &sink_ops}};
     sc_frame_source_add_sink(&decoder.frame_source, &observer.sink);
     const struct sc_stream_session session = {.video = {.width = 320, .height = 240}};
     struct sc_packet_sink *sink = &decoder.packet_sink;
     assert(sink->ops->open(sink, ctx, &session));
+    assert(decoder.ctx->hw_device_ctx);
 
     AVPacket *packet = av_packet_alloc();
     assert(packet);
@@ -327,6 +442,8 @@ int
 main(void) {
     test_decoder_selection();
     test_conversion_owns_visible_frame_and_metadata();
+    test_fallback_per_video_session();
+    test_forced_video_failures();
     test_decoder_publishes_only_owned_software_frames();
     return 0;
 }

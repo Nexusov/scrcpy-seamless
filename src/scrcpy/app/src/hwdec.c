@@ -68,9 +68,11 @@ sc_hwdec_get_format_forced(AVCodecContext *ctx,
     return sc_hwdec_select_format(ctx, formats, true);
 }
 
-static AVCodecContext *
-sc_hwdec_clone_unopened_video(const AVCodecContext *original,
-                             const AVCodec *codec) {
+#endif
+
+AVCodecContext *
+sc_hwdec_clone_unopened_video(const AVCodecContext *original) {
+    const AVCodec *codec = original->codec;
     AVCodecContext *copy = avcodec_alloc_context3(codec);
 
     if (copy) {
@@ -87,6 +89,7 @@ sc_hwdec_clone_unopened_video(const AVCodecContext *original,
     return copy;
 }
 
+#ifdef HAVE_D3D11VA
 const AVFrame *
 sc_hwdec_to_planar(const AVFrame *downloaded, AVFrame *scratch) {
     if (sc_hwdec_is_planar(downloaded->format)) {
@@ -144,8 +147,7 @@ sc_hwdec_open_video(AVCodecContext **ctx, const AVCodec *codec,
 #ifdef HAVE_D3D11VA
     bool forced = mode == SC_HWDEC_D3D11VA;
 
-    // Upstream reopens the AV1 hardware decoder on each stream session.
-    // In Seamless the sinks borrow this context for the whole generation.
+    // Seamless currently supports only software AV1.
     if (codec->id == AV_CODEC_ID_AV1) {
         if (forced) {
             LOGE("D3D11VA is unavailable for AV1 with Seamless stream sessions");
@@ -162,7 +164,7 @@ sc_hwdec_open_video(AVCodecContext **ctx, const AVCodec *codec,
 
         if (result >= 0) {
             AVCodecContext *software = forced ? NULL
-                : sc_hwdec_clone_unopened_video(*ctx, codec);
+                : sc_hwdec_clone_unopened_video(*ctx);
 
             if (!forced && !software) {
                 av_buffer_unref(&device);

@@ -77,7 +77,7 @@ only the enumerated ADB libraries, SDL, FFmpeg and image assets. It verifies
 their individual hashes and the original archive pins in
 [scripts/native-toolchain.json](../../scripts/native-toolchain.json).
 The upstream client and server remain outside the 2.0 package.
-The scrcpy 5.0.1 runtime ships `SDL3.dll` and FFmpeg libraries with ABIs
+The scrcpy 5.1 runtime ships `SDL3.dll` and FFmpeg libraries with ABIs
 `avcodec-63`, `avformat-63`, `avutil-61` and `swresample-7`. The build verifies
 the native executable's DLL imports against that set before portable staging.
 The archive verifier also recognizes the exact historic v4 ABI and imports

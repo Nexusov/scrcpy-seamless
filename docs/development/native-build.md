@@ -14,12 +14,12 @@ the selected runtime DLLs against [`portable-runtime.json`](../../scripts/portab
 | --- | --- | --- |
 | Python | 3.13.15 from an independently installed Python runtime | Runs the bootstrap; PSF license. The script checks the exact version but does not install or hash the interpreter. Python 3.12.14, used in the earlier local validation, has no official Windows installer or `setup-python` Windows artifact. |
 | w64devkit | 2.9.1 official release; GCC 16.2.0, binutils 2.47.20260726, pkg-config 0.34.0 | Compiler, linker, assembler and resource tools; upstream GCC/binutils terms and runtime exception apply. |
-| Meson | 1.12.0 wheel from PyPI | Build-system frontend; Apache-2.0. Installed offline from the verified wheel into `work/native-5.0.1/python`. |
+| Meson | 1.12.0 wheel from PyPI | Build-system frontend; Apache-2.0. Installed offline from the verified wheel into `work/native-5.1/python`. |
 | Ninja | 1.13.2 official release | Build executor; Apache-2.0. |
-| SDL | 3.4.18 official MinGW development archive | Headers for the native client; zlib license. Runtime DLL is the reviewed scrcpy 5.0.1 binary. |
-| FFmpeg | 9.0.2 source from ffmpeg.org | Configure generates matching public headers. It does **not** rebuild the packaged LGPL-2.1-or-later DLLs; those remain reviewed imports from scrcpy 5.0.1. |
-| scrcpy runtime | Official Windows x64 v5.0.1 release archive | Reviewed SDL/FFmpeg DLLs and images. The 2.0 portable package uses a locally built client and Android server. |
-| Android Platform Tools | 37.0.1 from Google | Reviewed ADB trio for package compatibility; Android notices apply. |
+| SDL | 3.4.22 official MinGW development archive | Headers for the native client; zlib license. Runtime DLL is the reviewed scrcpy 5.1 binary. |
+| FFmpeg | 9.1 source from ffmpeg.org | Configure generates matching public headers. It does **not** rebuild the packaged LGPL-2.1-or-later DLLs; those remain reviewed imports from scrcpy 5.1. |
+| scrcpy runtime | Official Windows x64 v5.1 release archive | Reviewed SDL/FFmpeg DLLs and images. The 2.0 portable package uses a locally built client and Android server. |
+| Android Platform Tools | 37.0.4 from Google | Reviewed ADB trio for package compatibility; Android notices apply. |
 
 `-Dusb=false` disables direct libusb/AOA/OTG support, so libusb is not a
 dependency of this Windows build. Ordinary mirroring over USB uses ADB and is
@@ -45,13 +45,13 @@ if ($LASTEXITCODE -ne 0 -or "$pythonVersion".Trim() -ne 'Python 3.13.15') {
 & $pythonExecutable .\scripts\bootstrap-native.py
 if ($LASTEXITCODE -ne 0) { throw 'Native bootstrap failed.' }
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 `
-  -ConfigPath .\work\native-5.0.1\build.local.json `
-  -BuildDirectory .\work\native-5.0.1\client-build `
-  -RuntimeDirectory .\work\native-5.0.1\scrcpy-release\scrcpy-win64-v5.0.1
+  -ConfigPath .\work\native-5.1\build.local.json `
+  -BuildDirectory .\work\native-5.1\client-build `
+  -RuntimeDirectory .\work\native-5.1\scrcpy-release\scrcpy-win64-v5.1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 `
-  -ConfigPath .\work\native-5.0.1\build.local.json `
-  -BuildDirectory .\work\native-5.0.1\test-build `
-  -RuntimeDirectory .\work\native-5.0.1\scrcpy-release\scrcpy-win64-v5.0.1 `
+  -ConfigPath .\work\native-5.1\build.local.json `
+  -BuildDirectory .\work\native-5.1\test-build `
+  -RuntimeDirectory .\work\native-5.1\scrcpy-release\scrcpy-win64-v5.1 `
   -NativeTests
 ```
 
@@ -72,7 +72,7 @@ copies the pinned SDL, FFmpeg and ADB binaries into the new package. The
 unchanged legacy `package.ps1` contract uses the 1.x checkout with its reviewed
 v4.0 inputs. The 2.0 checkout refuses to build a mixed legacy archive.
 
-The 37.0.1 ADB import uses libadbmdns, whose configuration no longer honors
+The 37.0.4 ADB import uses libadbmdns, whose configuration no longer honors
 `ADB_MDNS_OPENSCREEN`. The existing compatibility setting remains scoped to the
 older ADB executable hash and is not set for this import. No build or offline
 validation starts, stops or restarts a shared ADB server.
@@ -95,7 +95,7 @@ toolchain and .NET SDK above, run from the repository root:
 ```powershell
 $sdk = .\scripts\bootstrap-dotnet.ps1
 .\scripts\test-ipc-contract.ps1 `
-  -CompilerPath .\work\native-5.0.1\w64devkit\bin\gcc.exe `
+  -CompilerPath .\work\native-5.1\w64devkit\bin\gcc.exe `
   -DotnetPath $sdk
 ```
 
@@ -119,9 +119,9 @@ runtime DLLs, without a device or shared ADB:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\test-ipc-runtime.ps1 `
-  -NativeFixturePath .\work\native-5.0.1\test-build\app\test_machine_child.exe `
+  -NativeFixturePath .\work\native-5.1\test-build\app\test_machine_child.exe `
   -ProductionNativePath .\dist\scrcpy.exe `
-  -RuntimeDirectory .\work\native-5.0.1\scrcpy-release\scrcpy-win64-v5.0.1 `
+  -RuntimeDirectory .\work\native-5.1\scrcpy-release\scrcpy-win64-v5.1 `
   -DotnetPath $sdk
 ```
 

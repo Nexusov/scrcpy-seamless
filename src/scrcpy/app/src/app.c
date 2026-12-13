@@ -86,23 +86,6 @@ sc_app_observe_stop(struct sc_app *s) {
 }
 
 #ifdef _WIN32
-static BOOL WINAPI windows_ctrl_handler(DWORD ctrl_type) {
-    if (ctrl_type == CTRL_C_EVENT || ctrl_type == CTRL_BREAK_EVENT) {
-        sc_push_event(SDL_EVENT_QUIT);
-        return TRUE;
-    }
-    return FALSE;
-}
-
-static void
-sdl_configure_ctrl_c_windows(void) {
-    // Clean up properly on Ctrl+C on Windows
-    bool ok = SetConsoleCtrlHandler(windows_ctrl_handler, TRUE);
-    if (!ok) {
-        LOGW("Could not set Ctrl+C handler");
-    }
-}
-
 /** Discard a torn observation if another copy happened during the read. */
 static char *
 sc_app_read_clipboard(uint32_t revision) {
@@ -655,6 +638,7 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
         return SCRCPY_EXIT_FAILURE;
     }
 #ifdef _WIN32
+    sc_set_windows_ctrl_c_handler();
     char machine_attempt_id[37] = {0};
 #endif
 
@@ -774,16 +758,13 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
             .camera_high_speed = options->camera_high_speed,
             .camera_torch = options->camera_torch,
             .camera_zoom = options->camera_zoom,
+            .vd_name = options->vd_name,
             .vd_destroy_content = options->vd_destroy_content,
             .vd_system_decorations = options->vd_system_decorations,
             .keep_active = options->keep_active,
             .flex_display = options->flex_display,
             .list = options->list,
         };
-
-#ifdef _WIN32
-        sdl_configure_ctrl_c_windows();
-#endif
 
         // Set hints before starting the server thread to avoid race conditions in
         // SDL

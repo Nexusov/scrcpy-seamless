@@ -44,6 +44,10 @@ static struct {
     bool fail_texture_init;
     bool texture_mipmaps;
     bool fail_text_input;
+    unsigned text_activations;
+    float density;
+    struct sc_size requested_size;
+    SDL_FRect destination;
     bool fail_texture_update;
     bool fail_render;
     bool fail_draw_color;
@@ -264,6 +268,7 @@ reset_effects(void) {
     assert(effects.icon_allocations == effects.icon_releases);
     memset(&effects, 0, sizeof(effects));
     effects.focused = true;
+    effects.density = 1.f;
     allocation_attempts = fail_frame_attempt = 0;
 }
 
@@ -357,11 +362,11 @@ sc_screen_test_window_id(SDL_Window *window) {
     return TEST_WINDOW_ID;
 }
 
-/** Retain unit scaling for deterministic renderer geometry. */
+/** Supply the modeled display density independently of window coordinates. */
 float
-sc_screen_test_pixel_density(SDL_Window *window) {
+sc_sdl_get_window_pixel_density(SDL_Window *window) {
     assert(window == owned_window);
-    return 1.f;
+    return effects.density;
 }
 
 /** Expose relevant-window focus as an explicitly controlled effect. */
@@ -387,6 +392,7 @@ sc_screen_test_render_texture(SDL_Renderer *renderer, SDL_Texture *texture,
     assert(renderer == owned_renderer && texture == owned_texture);
     assert(destination && destination->w > 0 && destination->h > 0);
     (void) source;
+    effects.destination = *destination;
 
     if (effects.reenter_watcher) {
         effects.reenter_watcher = false;
@@ -453,6 +459,7 @@ sc_screen_test_icon(SDL_Window *window, SDL_Surface *icon) {
 bool
 sc_screen_test_start_text(SDL_Window *window) {
     assert(window == owned_window);
+    ++effects.text_activations;
     return !effects.fail_text_input;
 }
 
@@ -485,6 +492,15 @@ struct sc_size
 sc_sdl_get_window_size(SDL_Window *window) {
     assert(window == owned_window);
     return effects.size;
+}
+
+struct sc_size
+sc_sdl_get_window_size_in_pixels(SDL_Window *window) {
+    assert(window == owned_window);
+    return (struct sc_size) {
+        effects.size.width * effects.density,
+        effects.size.height * effects.density,
+    };
 }
 
 /** Record window size actions performed by production policy. */
@@ -683,6 +699,7 @@ void
 sc_controller_resize_display(struct sc_controller *controller, uint16_t width,
                              uint16_t height) {
     assert(controller && width && height);
+    effects.requested_size = (struct sc_size) {width, height};
     ++effects.resize_requests;
 }
 
@@ -1315,9 +1332,21 @@ destroy_failed_context(struct screen_context *context) {
     assert(frame_allocations == frame_releases);
 }
 
+static void
+unexpected_text(struct sc_key_processor *processor,
+                const struct sc_text_event *event) {
+    (void) processor;
+    (void) event;
+    assert(!"Unexpected text during window initialization");
+}
+
 /** Fail every acquired-resource stage, including each real frame allocation. */
 static void
 test_partial_initialization(void) {
+    static const struct sc_key_processor_ops operations = {
+        .process_text = unexpected_text,
+    };
+    struct sc_key_processor keyboard = {.ops = &operations};
     reset_effects();
     struct screen_context context;
     init_context(&context, true, false);
@@ -1332,7 +1361,10 @@ test_partial_initialization(void) {
         effects.fail_renderer = failure == 1;
         effects.fail_texture_init = failure == 2;
         effects.fail_text_input = failure == 3;
+        context.params.kp = &keyboard;
+        context.params.text_input = true;
         assert(!sc_screen_init(&context.screen, &context.params));
+        assert(effects.text_activations == (failure == 3));
         destroy_failed_context(&context);
     }
 
@@ -1380,7 +1412,7 @@ test_continuous_resize_watcher(void) {
     present_frame(&context, frame);
     SDL_Event event = {
         .window = {
-            .type = SDL_EVENT_WINDOW_RESIZED,
+            .type = SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED,
             .windowID = TEST_OTHER_WINDOW_ID,
             .data1 = TEST_FRAME_WIDTH * 2,
             .data2 = TEST_FRAME_HEIGHT * 2,
@@ -1606,10 +1638,69 @@ test_mipmap_option(void) {
     puts("screen: video and explicit mipmaps option both gate texture init");
 }
 
+static void
+test_physical_window_size(void) {
+    reset_effects();
+    effects.density = 2.f;
+    struct screen_context context;
+    init_context(&context, true, false);
+    open_bridge(&context.bridge, TEST_FRAME_WIDTH, TEST_FRAME_HEIGHT, false);
+    AVFrame *frame = create_frame(TEST_FRAME_WIDTH, TEST_FRAME_HEIGHT, 1);
+    present_frame(&context, frame);
+    assert(effects.size.width == TEST_FRAME_WIDTH / 2);
+    assert(effects.size.height == TEST_FRAME_HEIGHT / 2);
+    assert(effects.destination.w == TEST_FRAME_WIDTH);
+    assert(effects.destination.h == TEST_FRAME_HEIGHT);
+    assert(!effects.text_activations);
+
+    struct sc_point point =
+        sc_screen_convert_window_to_frame_coords(&context.screen, 5.5f, 4.f);
+    assert(point.x == 11 && point.y == 8);
+
+    context.screen.flex_display = true;
+    effects.size = (struct sc_size) {48, 48};
+    SDL_Event event = {
+        .window = {
+            .type = SDL_EVENT_WINDOW_RESIZED, .windowID = TEST_WINDOW_ID,
+            .data1 = 48, .data2 = 48,
+        },
+    };
+    sc_screen_handle_event(&context.screen, &event);
+    assert(!effects.resize_requests);
+    event.window.type = SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED;
+    event.window.data1 = event.window.data2 = 96;
+    sc_screen_handle_event(&context.screen, &event);
+    assert(effects.resize_requests == 1);
+    assert(effects.requested_size.width == 96);
+    assert(effects.requested_size.height == 96);
+    assert(effects.destination.y == 24 && effects.destination.h == 48);
+    assert(!sc_screen_content_contains(&context.screen, 0, 11.5f));
+    assert(sc_screen_content_contains(&context.screen, 0, 12));
+    assert(!sc_screen_content_contains(&context.screen, 0, 36));
+
+    event.window.data1 = 0;
+    sc_screen_handle_event(&context.screen, &event);
+    event.window.data1 = UINT16_MAX + 1;
+    sc_screen_handle_event(&context.screen, &event);
+    assert(effects.resize_requests == 1);
+
+    effects.position = (struct sc_point) {10, 20};
+    sc_screen_resize_to_fit(&context.screen);
+    assert(effects.position.x == 10 && effects.position.y == 32);
+    assert(effects.size.width == 48 && effects.size.height == 24);
+    sc_screen_resize_to_pixel_perfect(&context.screen);
+    assert(effects.size.width == TEST_FRAME_WIDTH / 2);
+    assert(effects.size.height == TEST_FRAME_HEIGHT / 2);
+    av_frame_free(&frame);
+    destroy_context(&context);
+    puts("screen: physical rendering, input coordinates and flex resize at 2x");
+}
+
 /** Run deterministic production-linked presentation cases with real FFmpeg refs. */
 int
 main(void) {
     assert(SDL_Init(SDL_INIT_EVENTS));
+    test_physical_window_size();
     test_mipmap_option();
     test_failed_ready_frame_resize();
     test_render_prerequisites();

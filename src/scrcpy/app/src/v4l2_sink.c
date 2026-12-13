@@ -135,6 +135,9 @@ run_v4l2_sink(void *data) {
         av_frame_unref(vs->frame);
         if (!ok) {
             LOGE("Could not send frame to v4l2 sink");
+            sc_mutex_lock(&vs->mutex);
+            vs->stopped = true;
+            sc_mutex_unlock(&vs->mutex);
             break;
         }
     }
@@ -179,13 +182,13 @@ sc_v4l2_sink_open(struct sc_v4l2_sink *vs, const AVCodecContext *ctx,
     const AVCodec *encoder = avcodec_find_encoder(AV_CODEC_ID_RAWVIDEO);
     if (!encoder) {
         LOGE("Raw video encoder not found");
-        return false;
+        goto error_cond_destroy;
     }
 
     vs->format_ctx = avformat_alloc_context();
     if (!vs->format_ctx) {
         LOG_OOM();
-        return false;
+        goto error_cond_destroy;
     }
 
     // contrary to the deprecated API (av_oformat_next()), av_muxer_iterate()
@@ -311,6 +314,11 @@ sc_v4l2_sink_close(struct sc_v4l2_sink *vs) {
 static bool
 sc_v4l2_sink_push(struct sc_v4l2_sink *vs, const AVFrame *frame) {
     sc_mutex_lock(&vs->mutex);
+    if (vs->stopped) {
+        sc_mutex_unlock(&vs->mutex);
+        return false;
+    }
+
     bool previous_skipped = sc_frame_buffer_has_frame(&vs->fb);
     bool ok = sc_frame_buffer_push(&vs->fb, frame);
     if (!ok) {

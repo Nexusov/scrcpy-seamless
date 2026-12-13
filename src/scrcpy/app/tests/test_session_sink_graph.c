@@ -123,9 +123,13 @@ test_graph(int failing_frame, bool failing_packet) {
     sc_packet_source_init(&source);
     sc_packet_source_add_sink(&source, &decoder.packet_sink);
     sc_packet_source_add_sink(&source, &packet.sink);
-    AVCodecContext *context = avcodec_alloc_context3(NULL);
+    const AVCodec *codec = avcodec_find_decoder(AV_CODEC_ID_H264);
+    assert(codec);
+    AVCodecContext *context = avcodec_alloc_context3(codec);
     assert(context);
-    context->codec_type = AVMEDIA_TYPE_VIDEO;
+    context->width = TEST_FRAME_WIDTH;
+    context->height = TEST_FRAME_HEIGHT;
+    context->pix_fmt = AV_PIX_FMT_YUV420P;
     struct sc_stream_session metadata = {
         .video = {.width = TEST_FRAME_WIDTH, .height = TEST_FRAME_HEIGHT},
     };
@@ -146,6 +150,7 @@ test_graph(int failing_frame, bool failing_packet) {
         assert(!endpoints[index].frame);
     }
     assert(!decoder.frame);
+    assert(!decoder.ctx);
     assert(packet.opens == (failing_frame < 0));
     assert(packet.closes == opened);
     assert(packet.disables == !opened);

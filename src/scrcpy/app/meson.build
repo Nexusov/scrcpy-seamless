@@ -298,7 +298,6 @@ if get_option('buildtype') == 'debug'
             'sc_aoa_start', 'sc_aoa_join', 'sc_aoa_destroy',
             'sc_keyboard_aoa_init', 'sc_keyboard_aoa_destroy',
             'sc_mouse_aoa_init', 'sc_mouse_aoa_destroy',
-            'SDL_GetJoysticks', 'SDL_IsGamepad', 'SDL_free',
             'calloc', 'free', 'sc_mutex_init',
         ]
         session_link_args = []
@@ -422,6 +421,7 @@ if get_option('buildtype') == 'debug'
         ]],
         ['test_input_shortcuts', [
             'tests/test_input_shortcuts.c', 'src/input_manager.c', 'src/shortcut_bindings.c',
+            'src/keyboard_sdk.c', 'src/util/intmap.c',
             'vendor/yyjson/yyjson.c', 'src/options.c',
         ]],
         ['test_input_binding', [

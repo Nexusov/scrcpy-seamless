@@ -1,11 +1,11 @@
-# Canonical static options for the Seamless CLI with scrcpy 5.0.1 ports.
+# Canonical static options for the Seamless CLI with scrcpy 5.1 ports.
 # nativeNumericId preserves pre-generator C dispatch values within one binary;
 # stable persistence and future IPC identity is the string id, never that number.
 specVersion: 1
 upstream:
   repository: "https://github.com/Genymobile/scrcpy"
-  tag: "v5.0.1"
-  commit: "a60891aea193d92e7e5c3942700eca63f9d19a5f"
+  tag: "v5.1"
+  commit: "3d624f8bab1295f3e8afc104296024128f62189a"
 options:
   - id: "always-on-top"
     longName: "always-on-top"
@@ -280,6 +280,8 @@ options:
     category: "Camera"
     valueKind: "boolean"
     label: "Camera torch"
+    ruleIds:
+      - "camera-source-rules"
   - id: "camera-zoom"
     longName: "camera-zoom"
     nativeId: "OPT_CAMERA_ZOOM"
@@ -291,6 +293,8 @@ options:
     category: "Camera"
     valueKind: "decimal"
     label: "Camera zoom"
+    ruleIds:
+      - "camera-source-rules"
     pattern: "^\\d+(\\.\\d+)?$"
   - id: "capture-orientation"
     longName: "capture-orientation"
@@ -1275,6 +1279,22 @@ options:
       - "disabled"
       - "d3d11va"
     defaultValue: "auto"
+  - id: "vd-name"
+    longName: "vd-name"
+    nativeId: "OPT_VD_NAME"
+    nativeNumericId: 1099
+    legacyExcluded: true
+    argumentShape: "required"
+    argumentHint: "name"
+    nativeHelp: "Set the name of the virtual display created by scrcpy.\nDefault is \"scrcpy\"."
+    classification: "editable"
+    category: "Device"
+    valueKind: "string"
+    label: "Virtual display name"
+    pattern: "^[^\\s;'\u0022*$?&\u0060#\\\\|<>\\[\\]{}()!~]+$"
+    ruleIds:
+      - "virtual-display-rules"
+    defaultValue: "scrcpy"
   - id: "video-buffer"
     longName: "video-buffer"
     nativeId: "OPT_VIDEO_BUFFER"

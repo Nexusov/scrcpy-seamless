@@ -6,13 +6,38 @@
 
 #ifdef HAVE_D3D11VA
 #include <libavutil/hwcontext.h>
-#include "hwdec.h"
 #endif
 
+#include "hwdec.h"
 #include "util/log.h"
 
 /** Downcast packet_sink to decoder */
 #define DOWNCAST(SINK) container_of(SINK, struct sc_decoder, packet_sink)
+
+static bool
+sc_decoder_open_video(struct sc_decoder *decoder,
+                      const struct sc_stream_session *session,
+                      enum sc_hwdec_mode mode) {
+    AVCodecContext *next = sc_hwdec_clone_unopened_video(decoder->video_params);
+    if (!next) {
+        LOG_OOM();
+        return false;
+    }
+
+    next->width = session->video.width;
+    next->height = session->video.height;
+    int result = sc_hwdec_open_video(&next, next->codec, mode);
+    if (result < 0) {
+        LOGE("Decoder '%s': could not open codec: %d", decoder->name, result);
+        avcodec_free_context(&next);
+        return false;
+    }
+
+    avcodec_free_context(&decoder->ctx);
+    decoder->ctx = next;
+    decoder->frame_decoded = false;
+    return true;
+}
 
 static bool
 sc_decoder_open(struct sc_decoder *decoder, AVCodecContext *ctx,
@@ -23,19 +48,25 @@ sc_decoder_open(struct sc_decoder *decoder, AVCodecContext *ctx,
         return false;
     }
 
-    if (!sc_frame_source_sinks_open(&decoder->frame_source, ctx, session)) {
+    assert(session || ctx->codec_type != AVMEDIA_TYPE_VIDEO);
+    decoder->video_params = session ? ctx : NULL;
+    decoder->ctx = session ? NULL : ctx;
+    if (session && !sc_decoder_open_video(decoder, session, decoder->hwdec)) {
         av_frame_free(&decoder->frame);
         return false;
     }
 
-    decoder->ctx = ctx;
+    if (!sc_frame_source_sinks_open(&decoder->frame_source, ctx, session)) {
+        if (session) {
+            avcodec_free_context(&decoder->ctx);
+        }
+        av_frame_free(&decoder->frame);
+        return false;
+    }
 #ifdef HAVE_D3D11VA
     decoder->downloaded = NULL;
     decoder->planar = NULL;
 #endif
-
-    // A video stream must have a session
-    assert(session || ctx->codec_type != AVMEDIA_TYPE_VIDEO);
 
     if (session) {
         decoder->session = *session;
@@ -50,6 +81,9 @@ static void
 sc_decoder_close(struct sc_decoder *decoder) {
     sc_frame_source_sinks_close(&decoder->frame_source);
     av_frame_free(&decoder->frame);
+    if (decoder->video_params) {
+        avcodec_free_context(&decoder->ctx);
+    }
 #ifdef HAVE_D3D11VA
     av_frame_free(&decoder->downloaded);
     av_frame_free(&decoder->planar);
@@ -107,6 +141,18 @@ sc_decoder_push(struct sc_decoder *decoder, const AVPacket *packet) {
     }
 
     int ret = avcodec_send_packet(decoder->ctx, packet);
+#ifdef HAVE_D3D11VA
+    if (ret < 0 && ret != AVERROR(EAGAIN) && decoder->hwdec == SC_HWDEC_AUTO
+            && decoder->ctx->hw_device_ctx && !decoder->frame_decoded) {
+        LOGW("Decoder '%s': hardware decode failed (%s), trying software",
+             decoder->name, av_err2str(ret));
+        if (!sc_decoder_open_video(decoder, &decoder->session, SC_HWDEC_DISABLED)) {
+            return false;
+        }
+
+        ret = avcodec_send_packet(decoder->ctx, packet);
+    }
+#endif
     if (ret < 0 && ret != AVERROR(EAGAIN)) {
         LOGE("Decoder '%s': could not send video packet: %d",
              decoder->name, ret);
@@ -125,6 +171,7 @@ sc_decoder_push(struct sc_decoder *decoder, const AVPacket *packet) {
             return false;
         }
 
+        decoder->frame_decoded = true;
         ++decoder->frames_decoded;
 
         if (decoder->ctx->codec_type == AVMEDIA_TYPE_VIDEO) {
@@ -180,6 +227,10 @@ sc_decoder_push(struct sc_decoder *decoder, const AVPacket *packet) {
 static bool
 sc_decoder_push_session(struct sc_decoder *decoder,
                         const struct sc_stream_session *session) {
+    if (!sc_decoder_open_video(decoder, session, decoder->hwdec)) {
+        return false;
+    }
+
     decoder->session = *session;
     return sc_frame_source_sinks_push_session(&decoder->frame_source, session);
 }
@@ -215,6 +266,7 @@ sc_decoder_packet_sink_push_session(struct sc_packet_sink *sink,
 void
 sc_decoder_init(struct sc_decoder *decoder, const char *name) {
     decoder->name = name; // statically allocated
+    decoder->hwdec = SC_HWDEC_DISABLED;
     decoder->frames_decoded = 0;
     sc_frame_source_init(&decoder->frame_source);
 

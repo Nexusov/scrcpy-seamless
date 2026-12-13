@@ -45,14 +45,14 @@ static void test_flag_help(void) {
 // Check the option declarations compiled into the native parser.
 static void test_generated_option_table(void) {
     enum {
-        EXPECTED_OPTIONS = 119,
-        EXPECTED_LONG_OPTIONS = 116,
+        EXPECTED_OPTIONS = 120,
+        EXPECTED_LONG_OPTIONS = 117,
         EXPECTED_SHORT_OPTIONS = 20,
         EXPECTED_OPTIONAL_ARGUMENTS = 3,
     };
 
     assert(sc_cli_option_count() == EXPECTED_OPTIONS);
-    assert(sc_cli_option_count() == ARRAY_LEN(phase3_cli_inventory) + 10);
+    assert(sc_cli_option_count() == ARRAY_LEN(phase3_cli_inventory) + 11);
 
     static const char *const internal_options[] = {
         "seamless-machine", "seamless-session-id",
@@ -78,9 +78,11 @@ static void test_generated_option_table(void) {
             assert(!option.has_arg && !option.optional_arg && !option.shortopt && option.documented);
             ++clipboard_option_count;
         } else if (option.longopt && (!strcmp(option.longopt, "hwdec")
+                   || !strcmp(option.longopt, "vd-name")
                    || !strcmp(option.longopt, "ignore-video-encoder-constraints")
                    || !strcmp(option.longopt, "no-terminal-title"))) {
-            assert(option.has_arg == !strcmp(option.longopt, "hwdec"));
+            assert(option.has_arg == (!strcmp(option.longopt, "hwdec")
+                                      || !strcmp(option.longopt, "vd-name")));
             assert(!option.optional_arg && !option.shortopt && option.documented);
             ++upstream_option_count;
         } else if (baseline_index < ARRAY_LEN(phase3_cli_inventory)) {
@@ -119,7 +121,7 @@ static void test_generated_option_table(void) {
     }
 
     assert(shortcut_count == 1);
-    assert(upstream_option_count == 3);
+    assert(upstream_option_count == 4);
     assert(clipboard_option_count == 1);
     assert(baseline_index == ARRAY_LEN(phase3_cli_inventory));
     assert(internal_index == ARRAY_LEN(internal_options));
@@ -226,6 +228,7 @@ static void test_generated_option_help(void) {
     assert(global_note && global_note < shortcut_end);
     memmove(shortcut_start, shortcut_end, strlen(shortcut_end) + 1);
 
+    exclude_added_option_help(help, "    --vd-name=name");
     exclude_added_option_help(help, "    --hwdec=mode");
     exclude_added_option_help(help, "    --ignore-video-encoder-constraints");
     exclude_added_option_help(help, "    --no-terminal-title");
@@ -789,10 +792,30 @@ test_clipboard_on_copy_option(void) {
 #endif
 }
 
+static void test_display_and_camera_options(void) {
+    struct scrcpy_cli_args args = {.opts = scrcpy_options_default};
+    char *command[] = {"scrcpy", "--new-display", "--vd-name=Workspace"};
+    assert(scrcpy_parse_args(&args, ARRAY_LEN(command), command));
+    assert(!strcmp(args.opts.vd_name, "Workspace"));
+
+    char *camera[] = {"scrcpy", "--video-source=camera", "--vd-name=Work"};
+    args = (struct scrcpy_cli_args) {.opts = scrcpy_options_default};
+    assert(!scrcpy_parse_args(&args, ARRAY_LEN(camera), camera));
+
+    char *invalid[] = {"--vd-name=", "--camera-torch", "--camera-zoom=1.5",
+                       "--shortcut-mod=,lalt", "--shortcut-mod=lalt,,ralt"};
+    for (size_t i = 0; i < ARRAY_LEN(invalid); ++i) {
+        char *bad[] = {"scrcpy", invalid[i]};
+        args = (struct scrcpy_cli_args) {.opts = scrcpy_options_default};
+        assert(!scrcpy_parse_args(&args, ARRAY_LEN(bad), bad));
+    }
+}
+
 int main(int argc, char *argv[]) {
     (void) argc;
     (void) argv;
 
+    test_display_and_camera_options();
     test_flag_version();
     test_flag_help();
     test_terminal_title_option();

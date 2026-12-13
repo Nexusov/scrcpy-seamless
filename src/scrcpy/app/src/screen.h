@@ -122,6 +122,7 @@ struct sc_screen_params {
     struct sc_gamepad_processor *gp;
 
     struct sc_mouse_bindings mouse_bindings;
+    bool text_input;
     bool legacy_paste;
     bool clipboard_autosync;
     bool clipboard_sync_on_copy;
@@ -224,9 +225,14 @@ void
 sc_screen_handle_disconnection(struct sc_screen *screen);
 
 // convert point from window coordinates to frame coordinates
-// x and y are expressed in pixels
+// x and y are expressed in SDL window coordinates
 struct sc_point
 sc_screen_convert_window_to_frame_coords(struct sc_screen *screen,
-                                        int32_t x, int32_t y);
+                                         float x, float y);
+
+// return true if the point, expressed in SDL window coordinates, is inside the
+// content rectangle
+bool
+sc_screen_content_contains(struct sc_screen *screen, float x, float y);
 
 #endif

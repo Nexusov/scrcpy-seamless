@@ -27,7 +27,7 @@ native/Core definitions. Preserve native execution gates and reject conflicting
 effective maps; do not hand-edit either generated action catalog. Native option
 overrides use the existing mirroring configuration draft and schema.
 
-The current native option source follows the 5.0.1 adaptation. Keep the
+The current native option source follows the 5.1 adaptation. Keep the
 released 1.x launcher catalogue on the 4.0 option surface using the legacy
 exclusion and enum/description projections. Verify the historical fixture
 without regenerating its expected values from current output.

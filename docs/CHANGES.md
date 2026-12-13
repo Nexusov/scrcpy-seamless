@@ -1,5 +1,12 @@
 # Changes from scrcpy 4.0
 
+## Windows x64 development source
+
+The client/server pair now targets [scrcpy 5.1](upstream/PORTS.md#scrcpy-51-for-windows-x64).
+It adds named virtual displays, Android 17 launch handling, physical-pixel
+sizing and stream-specific decoder selection. This does not update the
+published portable 1.x release or previously built 2.0 packages.
+
 ## Autonomous bounded connection recovery
 
 One application-owned connection manager now executes finite candidate/retry

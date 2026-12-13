@@ -3,7 +3,7 @@
 **scrcpy Seamless** is a portable Windows x64 GUI fork of scrcpy with guided phone
 setup, graphical settings, and automatic USB-to-Wi-Fi fallback in USB + Wi-Fi mode.
 The instructions below describe the published 1.x package based on scrcpy 4.0.
-The 2.0 development source uses scrcpy 5.0.1. See the [upstream baseline](docs/upstream/BASELINE.md)
+The 2.0 development source uses scrcpy 5.1. See the [upstream baseline](docs/upstream/BASELINE.md)
 and [2.0 portable build instructions](docs/development/portable-packaging.md).
 
 Mirror and control your Android phone over USB, Wi-Fi, or both without terminal commands or manual
@@ -25,6 +25,11 @@ For wireless setup, choose **Set up Wi-Fi**. Pair a new phone once, then use
 **Connect over Wi-Fi**. The pairing code screen and the main Wireless debugging
 screen show different ports. **Troubleshoot connection** opens Connection Doctor
 to explain the current selection without changing it.
+
+**Settings → Appearance → Interface language** starts in English. Choose a language
+and select **Download and use**. An installed translation works offline. To remove
+it, switch to another language first, then select the old one and choose
+**Remove language**. Keep the portable `data/` folder when updating.
 
 On Windows, **Settings → Mirroring → Control → Sync on copy**
 defaults to on. New text copied in any app can reach every active controllable

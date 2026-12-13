@@ -9,6 +9,18 @@ namespace ScrcpySeamless.Infrastructure.Tests.Adb;
 /** Checks untrusted discovery output and process argument isolation. */
 public sealed class AdbTests
 {
+    [Theory]
+    [InlineData("no permissions (missing udev rules?)")]
+    [InlineData("no permissions; see help")]
+    public void HostPermissionFailuresAreRecognizedAsUnavailable(string state)
+    {
+        var parsed = AdbResponseParser.ParseDevices($"synthetic\t{state} usb:1-3 transport_id:5\nbroken no permission\n");
+        var device = Assert.Single(parsed.Items);
+        Assert.Equal(AdbDeviceState.Other, device.State);
+        Assert.Equal("synthetic", device.Serial);
+        Assert.Equal(1, parsed.MalformedLineCount);
+    }
+
     [Fact]
     public void DevicesIncludeDistinctAuthorizationStatesAndNetworkTransports()
     {

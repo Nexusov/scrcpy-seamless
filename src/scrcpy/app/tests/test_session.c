@@ -52,12 +52,6 @@ bool
 __wrap_sc_machine_emit_lifecycle(const char *event, const char *subsystem,
                                   const char *attempt, const char *reason,
                                   const char *error);
-SDL_JoystickID *
-__wrap_SDL_GetJoysticks(int *count);
-bool
-__wrap_SDL_IsGamepad(SDL_JoystickID instance);
-void
-__wrap_SDL_free(void *pointer);
 bool
 __wrap_sc_controller_init(struct sc_controller *controller, sc_socket socket,
                            const struct sc_controller_callbacks *callbacks,
@@ -206,9 +200,6 @@ static enum failure_stage current_failure;
 static struct counts resources[RESOURCE_COUNT];
 static bool machine_stop;
 static unsigned graph_start_attempts;
-static SDL_JoystickID *joystick_allocation;
-static const SDL_JoystickID synthetic_joysticks[] = {17, 42, 1001};
-static unsigned joystick_releases;
 static struct sc_controller *current_controller;
 static struct sc_demuxer *current_video_demuxer;
 static struct sc_demuxer *current_audio_demuxer;
@@ -234,7 +225,6 @@ enum {
     TEST_GENERATION_COUNT = TEST_GENERATION_REPLACEMENTS + 1,
 };
 
-void __real_SDL_free(void *pointer);
 void *__real_calloc(size_t count, size_t size);
 void __real_free(void *pointer);
 bool __real_sc_mutex_init(sc_mutex *mutex);
@@ -457,36 +447,6 @@ __wrap_sc_machine_emit_lifecycle(const char *event, const char *subsystem,
     assert(event && subsystem && reason && error);
     (void) attempt;
     return true;
-}
-
-/** Supply an independently allocated enumeration without querying real devices. */
-SDL_JoystickID *
-__wrap_SDL_GetJoysticks(int *count) {
-    assert(current_failure == JOYSTICK_OWNERSHIP);
-    joystick_allocation = SDL_malloc(sizeof(synthetic_joysticks));
-    assert(joystick_allocation);
-    memcpy(joystick_allocation, synthetic_joysticks, sizeof(synthetic_joysticks));
-    *count = ARRAY_LEN(synthetic_joysticks);
-    return joystick_allocation;
-}
-
-/** Keep synthetic enumeration independent from any physical gamepad backend. */
-bool
-__wrap_SDL_IsGamepad(SDL_JoystickID instance) {
-    assert(instance == synthetic_joysticks[0]
-        || instance == synthetic_joysticks[1]
-        || instance == synthetic_joysticks[2]);
-    return instance != synthetic_joysticks[1];
-}
-
-/** Observe exact enumeration release while retaining the actual allocator. */
-void
-__wrap_SDL_free(void *pointer) {
-    if (pointer && pointer == joystick_allocation) {
-        assert(!joystick_releases);
-        ++joystick_releases;
-    }
-    __real_SDL_free(pointer);
 }
 
 /** Use real controller/receiver initialization except the injected acquisition. */
@@ -953,8 +913,6 @@ test_failure_stage(enum failure_stage failure) {
     machine_stop = false;
     graph_start_attempts = 0;
     current_controller = NULL;
-    joystick_allocation = NULL;
-    joystick_releases = 0;
     struct scrcpy_options options = options_for_failure(failure);
     struct sc_dispatcher dispatcher;
     assert(sc_dispatcher_init(&dispatcher, SC_EVENT_DISPATCHER_WAKEUP,
@@ -983,15 +941,8 @@ test_failure_stage(enum failure_stage failure) {
     assert(graph_started == expected_start);
 
     if (failure == JOYSTICK_OWNERSHIP) {
-        assert(joystick_allocation);
-        assert(joystick_releases == 1);
-        SDL_Event events[3];
-        int count = SDL_PeepEvents(events, ARRAY_LEN(events), SDL_GETEVENT,
-                                  SDL_EVENT_GAMEPAD_ADDED,
-                                  SDL_EVENT_GAMEPAD_ADDED);
-        assert(count == 2);
-        assert(events[0].gdevice.which == synthetic_joysticks[0]);
-        assert(events[1].gdevice.which == synthetic_joysticks[2]);
+        // SDL and the bound input router already discover attached gamepads.
+        assert(!SDL_HasEvent(SDL_EVENT_GAMEPAD_ADDED));
     }
 
     if (failure == STOP_AFTER_READY || failure == STOP_BEFORE_SERVER) {

@@ -9,6 +9,36 @@ namespace ScrcpySeamless.Core.Tests;
 public sealed class OptionSelectionValidatorTests
 {
     [Fact]
+    public void VirtualDisplayNameIsForwardedForBothDisplayCaptureModes()
+    {
+        var selection = OptionSelectionValidator.EvaluateForDesktop(
+            CreatePreferences(("new-display", ""), ("vd-name", "Bureau-2")));
+        Assert.True(selection.IsValid);
+        Assert.Contains("--new-display", selection.Arguments);
+        Assert.Contains("--vd-name=Bureau-2", selection.Arguments);
+        var mirror = OptionSelectionValidator.EvaluateForDesktop(CreatePreferences(("vd-name", "Mirror")));
+        Assert.True(mirror.IsValid);
+        Assert.Contains("--vd-name=Mirror", mirror.Arguments);
+        Assert.False(OptionSelectionValidator.Evaluate(
+            CreatePreferences(("video-source", "camera"), ("vd-name", "Mirror"))).IsValid);
+
+        foreach (var name in new[] { "", "Two words", "a;b", "a\tb", "a|b" })
+        {
+            Assert.False(OptionSelectionValidator.Evaluate(
+                CreatePreferences(("new-display", ""), ("vd-name", name))).IsValid);
+        }
+    }
+
+    [Theory]
+    [InlineData("camera-torch", true)]
+    [InlineData("camera-zoom", "1.5")]
+    public void TorchAndZoomRequireCameraCapture(string id, object value)
+    {
+        Assert.False(OptionSelectionValidator.Evaluate(CreatePreferences((id, value))).IsValid);
+        Assert.True(OptionSelectionValidator.Evaluate(CreatePreferences(("video-source", "camera"), (id, value))).IsValid);
+    }
+
+    [Fact]
     public void DesktopClipboardDefaultHonorsExplicitOptOutWithoutWritingAnOverride()
     {
         const string id = "clipboard-sync-on-copy";

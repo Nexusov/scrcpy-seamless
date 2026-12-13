@@ -14,7 +14,7 @@ final class AudioPlaybackRule {
     }
 
     @TargetApi(AndroidVersions.API_26_ANDROID_8_0)
-    static Object build(Object builder, int role, int matchRule, IntFunction<Object> attributes) throws ReflectiveOperationException {
+    static Object build(Object builder, int role, int matchRule, int sdk, IntFunction<Object> attributes) throws ReflectiveOperationException {
         Class<?> builderClass = builder.getClass();
         builderClass.getMethod("setTargetMixRole", int.class).invoke(builder, role);
         Method addMixRule = builderClass.getMethod("addMixRule", int.class, Object.class);
@@ -30,14 +30,17 @@ final class AudioPlaybackRule {
             AudioAttributes.USAGE_NOTIFICATION_EVENT,
             AudioAttributes.USAGE_NOTIFICATION_RINGTONE,
             AudioAttributes.USAGE_UNKNOWN,
-            AudioAttributes.USAGE_VOICE_COMMUNICATION,
             AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING,
         };
 
         for (int usage : usages) {
             addMixRule.invoke(builder, matchRule, attributes.apply(usage));
         }
-        builderClass.getMethod("voiceCommunicationCaptureAllowed", boolean.class).invoke(builder, true);
+        // Shell can capture voice communication only from Android 14.
+        if (sdk >= AndroidVersions.API_34_ANDROID_14) {
+            builderClass.getMethod("voiceCommunicationCaptureAllowed", boolean.class).invoke(builder, true);
+            addMixRule.invoke(builder, matchRule, attributes.apply(AudioAttributes.USAGE_VOICE_COMMUNICATION));
+        }
         return builderClass.getMethod("build").invoke(builder);
     }
 }
