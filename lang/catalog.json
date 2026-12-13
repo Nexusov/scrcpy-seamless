@@ -2,99 +2,113 @@
   {
     "Locale": "cs",
     "Name": "Čeština",
-    "Bytes": 94865,
-    "Sha256": "2351826040f948a47b5bf271989dbd751c627dfa7154b6277af16d691e5178b3",
-    "PreviousSha256": "e851a20edc7f2194eed42d728eb7662482837d0f705279c8b39f1b857f148a9a"
+    "Bytes": 97270,
+    "Sha256": "b5b70331cc645d906e62dbb12a4273107e360aa8a8a0b100a82d57b7ac6a2ed8",
+    "PreviousSha256": "e851a20edc7f2194eed42d728eb7662482837d0f705279c8b39f1b857f148a9a",
+    "Rc5Sha256": "2351826040f948a47b5bf271989dbd751c627dfa7154b6277af16d691e5178b3"
   },
   {
     "Locale": "da",
     "Name": "Dansk",
-    "Bytes": 95243,
-    "Sha256": "19d7a99f55be26f866e156b3d26fc7a9519799feb4cb20184231fbf9c3f5f1c6",
-    "PreviousSha256": "7ebd422d62aabb4d457808d1b546230c5af01ae3a5d6e6fa76823a3a54c3de63"
+    "Bytes": 97520,
+    "Sha256": "5dd09150725b29ff5b2366ac65621c97856f8c17eddee560d8c7361717283287",
+    "PreviousSha256": "7ebd422d62aabb4d457808d1b546230c5af01ae3a5d6e6fa76823a3a54c3de63",
+    "Rc5Sha256": "19d7a99f55be26f866e156b3d26fc7a9519799feb4cb20184231fbf9c3f5f1c6"
   },
   {
     "Locale": "de",
     "Name": "Deutsch",
-    "Bytes": 100758,
-    "Sha256": "b9bd4ead1a17d37a5ac92bcf77998cb0e72effe648b17e6c3db657c28599b7a6",
-    "PreviousSha256": "1e070e3eb727432ebf3d52d95ba96a1cf570db9d3b5dd8b17fa0d40eb9f10c6a"
+    "Bytes": 103103,
+    "Sha256": "7de95dcb75d3f9b1d4dc221ab561f98a2ab16bac2fdadbd378dca7346a4f9fb0",
+    "PreviousSha256": "1e070e3eb727432ebf3d52d95ba96a1cf570db9d3b5dd8b17fa0d40eb9f10c6a",
+    "Rc5Sha256": "b9bd4ead1a17d37a5ac92bcf77998cb0e72effe648b17e6c3db657c28599b7a6"
   },
   {
     "Locale": "es",
     "Name": "Español",
-    "Bytes": 95475,
-    "Sha256": "bc57156295ce1cb32448526692489b9203f53f5a1122da9dbc8ce8edca49b215",
-    "PreviousSha256": "a8feeedb1250ae555d6ef5c477cf055601c19c0d00b8113e598cbb715450a1d6"
+    "Bytes": 97862,
+    "Sha256": "4167d2ae24fac3ef4239830169fabad4bfbc364cc5b66c88422f71558222e2d1",
+    "PreviousSha256": "a8feeedb1250ae555d6ef5c477cf055601c19c0d00b8113e598cbb715450a1d6",
+    "Rc5Sha256": "bc57156295ce1cb32448526692489b9203f53f5a1122da9dbc8ce8edca49b215"
   },
   {
     "Locale": "fr",
     "Name": "Français",
-    "Bytes": 98511,
-    "Sha256": "0d043508eb85b82f54357cafad6404b8718d4be486f42d32e9e48c73bbacf113",
-    "PreviousSha256": "93418625df4f8935ff216eea8c0e7af27ff07dc14df7f90d8872ac5c54bd2b26"
+    "Bytes": 100929,
+    "Sha256": "ddd75a43473a5f418ccee04b48225b56670c853062635576f3225ce1b36e75f0",
+    "PreviousSha256": "93418625df4f8935ff216eea8c0e7af27ff07dc14df7f90d8872ac5c54bd2b26",
+    "Rc5Sha256": "0d043508eb85b82f54357cafad6404b8718d4be486f42d32e9e48c73bbacf113"
   },
   {
     "Locale": "ja",
     "Name": "日本語",
-    "Bytes": 113631,
-    "Sha256": "87156e4ca3547fcf3f81caafecf45f947d39f8642c9282c275ca1ffc11edbd70",
-    "PreviousSha256": "5e74224b3b502e1279acd7bb20f592221559490ab80e186aeac190733477e5fc"
+    "Bytes": 116436,
+    "Sha256": "95133483e03447e050c5ecceedea748430edf01b06c0bc74919c41896e45aef3",
+    "PreviousSha256": "5e74224b3b502e1279acd7bb20f592221559490ab80e186aeac190733477e5fc",
+    "Rc5Sha256": "87156e4ca3547fcf3f81caafecf45f947d39f8642c9282c275ca1ffc11edbd70"
   },
   {
     "Locale": "ko",
     "Name": "한국어",
-    "Bytes": 103318,
-    "Sha256": "64865daaeb3bb8835ac213ba047808d384b43a26810f33837293021d3bea07a5",
-    "PreviousSha256": "ad7ca43c471d92bfb16f69f02d9b043634d4f13ac93f64db1abc07b07ea7b962"
+    "Bytes": 105779,
+    "Sha256": "30568236232a7a49b221d456934230071f63a0e54ba619967d23f379c040d39d",
+    "PreviousSha256": "ad7ca43c471d92bfb16f69f02d9b043634d4f13ac93f64db1abc07b07ea7b962",
+    "Rc5Sha256": "64865daaeb3bb8835ac213ba047808d384b43a26810f33837293021d3bea07a5"
   },
   {
     "Locale": "pl",
     "Name": "Polski",
-    "Bytes": 94979,
-    "Sha256": "012ad49c13ae9f66d10f34ce52f518cd596aaad85eeebcfa9ab618fe5480bc05",
-    "PreviousSha256": "f93c817c2dc8a6003beb6aa1dc26c6ec09dfb36f151ababc8b270f9f368af3f0"
+    "Bytes": 97360,
+    "Sha256": "77a01694b40aa40f6a2830854649073ba3556281be3bea120fe4f46893ca8d42",
+    "PreviousSha256": "f93c817c2dc8a6003beb6aa1dc26c6ec09dfb36f151ababc8b270f9f368af3f0",
+    "Rc5Sha256": "012ad49c13ae9f66d10f34ce52f518cd596aaad85eeebcfa9ab618fe5480bc05"
   },
   {
     "Locale": "pt-BR",
     "Name": "Português (Brasil)",
-    "Bytes": 93224,
-    "Sha256": "91b8ac59eedc1abad04217ae5bb4fee8e9ea7d10ffefcd477a6f05b7bc5c568b",
-    "PreviousSha256": "869e556d294933c8d9960cce019096d97a12cc630033467715a5d23cd5cb3115"
+    "Bytes": 95573,
+    "Sha256": "efe751416babbdfc50e07d85e42bd6cc1c2044af32758c10b7fd8d68bfa90b90",
+    "PreviousSha256": "869e556d294933c8d9960cce019096d97a12cc630033467715a5d23cd5cb3115",
+    "Rc5Sha256": "91b8ac59eedc1abad04217ae5bb4fee8e9ea7d10ffefcd477a6f05b7bc5c568b"
   },
   {
     "Locale": "ru",
     "Name": "Русский",
-    "Bytes": 133749,
-    "Sha256": "d987c2841319d51652337bd1515f12fe9673ab26abb5d378c1d7f1afda910d1f",
-    "PreviousSha256": "c90590b039f32dbf9d76312e932de3e98181c650570e4d9297d4e70ced4b4c54"
+    "Bytes": 136867,
+    "Sha256": "1fc409e1dc33a6f1774a33f359f54e8fcec6ca2e5dcdae1273e18dd9fdf1fdaf",
+    "PreviousSha256": "c90590b039f32dbf9d76312e932de3e98181c650570e4d9297d4e70ced4b4c54",
+    "Rc5Sha256": "d987c2841319d51652337bd1515f12fe9673ab26abb5d378c1d7f1afda910d1f"
   },
   {
     "Locale": "sv",
     "Name": "Svenska",
-    "Bytes": 97280,
-    "Sha256": "8c2269d01d8f5e0f7c833433b99d50e6bc9ea489c6b6018fad37302e848aed64",
-    "PreviousSha256": "b134a6dcc5b570047583e5b614c95c0a14a35d69de10a04a09099079a54d707e"
+    "Bytes": 99585,
+    "Sha256": "8ab4c9746c0ae21d930cb1eb389b12d95a583c04ffcd1184967154d8ecf39192",
+    "PreviousSha256": "b134a6dcc5b570047583e5b614c95c0a14a35d69de10a04a09099079a54d707e",
+    "Rc5Sha256": "8c2269d01d8f5e0f7c833433b99d50e6bc9ea489c6b6018fad37302e848aed64"
   },
   {
     "Locale": "tr",
     "Name": "Türkçe",
-    "Bytes": 93763,
-    "Sha256": "d3e4046bd50335c56f24e677dfb877bacbc0ba1747b3dbbd7f74f7190fdfb6b3",
-    "PreviousSha256": "dbfc86ad73a90368cea99939f0a463fa99384a8161aed251942b7871bd33f578"
+    "Bytes": 96151,
+    "Sha256": "9e491c9ba988198c53743d15f521300a81d2c3b9540e193ab6667f0bee55a008",
+    "PreviousSha256": "dbfc86ad73a90368cea99939f0a463fa99384a8161aed251942b7871bd33f578",
+    "Rc5Sha256": "d3e4046bd50335c56f24e677dfb877bacbc0ba1747b3dbbd7f74f7190fdfb6b3"
   },
   {
     "Locale": "uk",
     "Name": "Українська",
-    "Bytes": 134142,
-    "Sha256": "c544aa779e38b6fed9e78c243dd3fe73005c4db446654d2f8b8e0902d9f8bc0b",
-    "PreviousSha256": "356b50820c1325dbde7b209d3a7feed0f44f3124e69fd5cd1e3b56cf7cb9adde"
+    "Bytes": 137310,
+    "Sha256": "04cbb73dd034032c4f86342374a27eac193d572204e9769af02b7a3ebfa6a215",
+    "PreviousSha256": "356b50820c1325dbde7b209d3a7feed0f44f3124e69fd5cd1e3b56cf7cb9adde",
+    "Rc5Sha256": "c544aa779e38b6fed9e78c243dd3fe73005c4db446654d2f8b8e0902d9f8bc0b"
   },
   {
     "Locale": "zh-Hans",
     "Name": "简体中文",
-    "Bytes": 86959,
-    "Sha256": "221886d8a3df92442c2c0cd3356ceba4cd0b35687cb567609db2ce4fade726d8",
-    "PreviousSha256": "e27d09a4d428bbd8b246e3acf9ec638591ce38273a3e673d0cd1fe50a42d4034"
+    "Bytes": 89288,
+    "Sha256": "7ded77f19ee1d24b07b2b1ad3cdac91cb802d24a50de9ee44878d2750c915a09",
+    "PreviousSha256": "e27d09a4d428bbd8b246e3acf9ec638591ce38273a3e673d0cd1fe50a42d4034",
+    "Rc5Sha256": "221886d8a3df92442c2c0cd3356ceba4cd0b35687cb567609db2ce4fade726d8"
   }
 ]

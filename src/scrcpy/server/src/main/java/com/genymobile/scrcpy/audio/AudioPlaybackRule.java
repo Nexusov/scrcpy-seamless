@@ -14,10 +14,18 @@ final class AudioPlaybackRule {
     }
 
     @TargetApi(AndroidVersions.API_26_ANDROID_8_0)
-    static Object build(Object builder, int role, int matchRule, int sdk, IntFunction<Object> attributes) throws ReflectiveOperationException {
+    static Object build(Object builder, Class<?> ruleClass, int sdk, IntFunction<Object> attributes, Integer uid)
+            throws ReflectiveOperationException {
+        int role = ruleClass.getField("MIX_ROLE_PLAYERS").getInt(null);
+        int matchRule = ruleClass.getField("RULE_MATCH_ATTRIBUTE_USAGE").getInt(null);
         Class<?> builderClass = builder.getClass();
         builderClass.getMethod("setTargetMixRole", int.class).invoke(builder, role);
         Method addMixRule = builderClass.getMethod("addMixRule", int.class, Object.class);
+        if (uid != null) {
+            // Different rule types are conjunctive. Never build an unfiltered rule on failure.
+            addMixRule.invoke(builder, ruleClass.getField("RULE_MATCH_UID").getInt(null), uid);
+        }
+
         int[] usages = {
             AudioAttributes.USAGE_ALARM,
             AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY,

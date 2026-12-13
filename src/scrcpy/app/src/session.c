@@ -25,6 +25,7 @@
 #include "events.h"
 #include "file_pusher.h"
 #include "generation_targets.h"
+#include "hwdec.h"
 #ifdef _WIN32
 # include "ipc/machine.h"
 # include "ipc/machine_exit.h"
@@ -56,6 +57,9 @@
 #endif
 
 #include "session_notifications.h"
+#ifdef _WIN32
+# include "sys/win/quick_record.h"
+#endif
 
 struct sc_session {
     const struct scrcpy_options *options;
@@ -74,6 +78,9 @@ struct sc_session {
     struct sc_decoder video_decoder;
     struct sc_decoder audio_decoder;
     struct sc_recorder recorder;
+#ifdef _WIN32
+    struct sc_quick_record *quick_record;
+#endif
     struct sc_delay_buffer video_buffer;
 #ifdef HAVE_V4L2
     struct sc_v4l2_sink v4l2_sink;
@@ -479,6 +486,14 @@ sc_session_start(struct sc_session *session) {
         }
     }
 
+#ifdef _WIN32
+    if (options->window && options->video_playback) {
+        session->quick_record = sc_quick_record_create(
+            &session->video_demuxer.packet_source,
+            options->audio ? &session->audio_demuxer.packet_source : NULL);
+    }
+#endif
+
     struct sc_controller *controller = NULL;
     struct sc_key_processor *kp = NULL;
     struct sc_mouse_processor *mp = NULL;
@@ -686,6 +701,13 @@ sc_session_start(struct sc_session *session) {
 #endif
 
         if (options->video_playback) {
+#ifdef HAVE_D3D11VA
+            if (options->hwdec != SC_HWDEC_DISABLED) {
+                session->video_decoder.renderer_device =
+                    sc_hwdec_renderer_device(session->screen->renderer);
+                session->video_decoder.buffered = !!options->video_buffer;
+            }
+#endif
             struct sc_frame_source *src = &session->video_decoder.frame_source;
             if (options->video_buffer) {
                 bool wait_for_capacity = true;
@@ -845,6 +867,9 @@ sc_session_request_stop(struct sc_session *session) {
         return;
     }
     session->stop_signalled = true;
+#ifdef _WIN32
+    sc_quick_record_stop(session->quick_record);
+#endif
 
     if (session->video_buffer_initialized) {
         sc_delay_buffer_stop(&session->video_buffer);
@@ -905,6 +930,9 @@ sc_session_join(struct sc_session *session) {
     if (session->audio_demuxer_started) {
         sc_demuxer_join(&session->audio_demuxer);
     }
+#ifdef _WIN32
+    sc_quick_record_join(session->quick_record);
+#endif
 #ifdef HAVE_USB
     if (session->aoa_started) {
         sc_aoa_join(&session->aoa);
@@ -973,6 +1001,13 @@ sc_session_get_metrics(const struct sc_session *session) {
     return metrics;
 }
 
+#ifdef _WIN32
+struct sc_quick_record *
+sc_session_quick_record(struct sc_session *session) {
+    return session->quick_record;
+}
+#endif
+
 bool
 sc_session_recording_output_opened(const struct sc_session *session) {
     assert(session->joined);
@@ -1003,6 +1038,9 @@ sc_session_release_resources(struct sc_session *session) {
     if (session->video_buffer_initialized) {
         sc_delay_buffer_destroy(&session->video_buffer);
     }
+#ifdef HAVE_D3D11VA
+    av_buffer_unref(&session->video_decoder.renderer_device);
+#endif
 #ifdef HAVE_V4L2
     if (session->v4l2_buffer_initialized) {
         sc_delay_buffer_destroy(&session->v4l2_buffer);
@@ -1048,6 +1086,9 @@ sc_session_release_resources(struct sc_session *session) {
     if (session->recorder_initialized) {
         sc_recorder_destroy(&session->recorder);
     }
+#ifdef _WIN32
+    sc_quick_record_destroy(session->quick_record);
+#endif
 
     if (session->file_pusher_initialized) {
         sc_file_pusher_destroy(&session->file_pusher);

@@ -32,6 +32,7 @@ public class Options {
     private AudioCodec audioCodec = AudioCodec.OPUS;
     private VideoSource videoSource = VideoSource.DISPLAY;
     private AudioSource audioSource = AudioSource.OUTPUT;
+    private String audioPackage;
     private boolean audioDup;
     private int videoBitRate = 8000000;
     private int audioBitRate = 128000;
@@ -127,6 +128,10 @@ public class Options {
 
     public AudioSource getAudioSource() {
         return audioSource;
+    }
+
+    public String getAudioPackage() {
+        return audioPackage;
     }
 
     public boolean getAudioDup() {
@@ -390,6 +395,20 @@ public class Options {
                     options.videoSource = videoSource;
                     break;
                 case "audio_source":
+                    if (options.audioPackage != null) {
+                        throw new IllegalArgumentException("Application playback source cannot be replaced");
+                    }
+                    // Keep the filter inseparable from the source. Older servers reject this value.
+                    String prefix = "playback:";
+                    if (value.startsWith(prefix)) {
+                        String packageName = value.substring(prefix.length());
+                        if (packageName.length() > 255 || !packageName.matches("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)*")) {
+                            throw new IllegalArgumentException("Invalid audio package");
+                        }
+                        options.audioPackage = packageName;
+                        options.audioSource = AudioSource.PLAYBACK;
+                        break;
+                    }
                     AudioSource audioSource = AudioSource.findByName(value);
                     if (audioSource == null) {
                         throw new IllegalArgumentException("Audio source " + value + " not supported");
@@ -589,6 +608,10 @@ public class Options {
                     Ln.w("Unknown server option: " + key);
                     break;
             }
+        }
+
+        if (options.audioPackage != null && !options.audio) {
+            throw new IllegalArgumentException("Application playback requires audio");
         }
 
         if (options.newDisplay != null) {

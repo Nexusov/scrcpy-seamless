@@ -237,6 +237,13 @@ __wrap_sc_server_init(struct sc_server *server,
                        const struct sc_server_params *params,
                        const struct sc_server_callbacks *callbacks,
                        void *userdata) {
+    if (app_case == APP_RECORDING_HEALTHY_STOP) {
+        assert(params->audio && params->audio_source == SC_AUDIO_SOURCE_PLAYBACK);
+        assert(params->audio_package && !strcmp(params->audio_package, "com.example.player_2"));
+    } else {
+        assert(!params->audio_package);
+    }
+
     if (app_case == APP_GENERATION_SOAK) {
         assert(app_dispatcher->last_generation == servers + 1);
 
@@ -467,6 +474,45 @@ __wrap_sc_connection_manager_connected(struct sc_connection_manager *manager,
 }
 
 static void
+test_audio_package_preflight(struct scrcpy_options *options,
+                             struct sc_dispatcher *dispatcher) {
+    // All changes are local to the test process. Reject before starting a
+    // resolver or a generation; the valid case then takes the normal Stop path.
+    const wchar_t *key = L"SC_AUDIO_PACKAGE";
+    BOOL ok = SetEnvironmentVariableW(key, L"com.example.player_2");
+    assert(ok);
+    options->audio_source = SC_AUDIO_SOURCE_OUTPUT;
+    options->require_audio = true;
+    enum scrcpy_exit_code result = sc_app_run(options, dispatcher);
+    assert(result == SCRCPY_EXIT_FAILURE);
+    options->audio_source = SC_AUDIO_SOURCE_PLAYBACK;
+    options->require_audio = false;
+    result = sc_app_run(options, dispatcher);
+    assert(result == SCRCPY_EXIT_FAILURE);
+    options->require_audio = true;
+
+    wchar_t oversized[257];
+    for (unsigned i = 0; i < 256; ++i) {
+        oversized[i] = 'a';
+    }
+    oversized[256] = 0;
+    const wchar_t *invalid[] = {
+        L"", L".player", L"com..player", L"com.2", L"com.example.",
+        L"com.player;echo", L"com.\uFF50layer", oversized,
+    };
+    for (size_t i = 0; i < ARRAY_LEN(invalid); ++i) {
+        ok = SetEnvironmentVariableW(key, invalid[i]);
+        assert(ok);
+        result = sc_app_run(options, dispatcher);
+        assert(result == SCRCPY_EXIT_FAILURE);
+    }
+
+    assert(!servers && !atomic_load(&queries) && !dispatcher->last_generation);
+    ok = SetEnvironmentVariableW(key, L"com.example.player_2");
+    assert(ok);
+}
+
+static void
 test_application_case(enum app_case selected_case) {
     fprintf(stderr, "App case=%u begin\n", selected_case);
     memset(resources, 0, sizeof(resources));
@@ -570,8 +616,19 @@ test_application_case(enum app_case selected_case) {
     assert(initialized);
     app_dispatcher = &dispatcher;
     running_app = true;
+
+    if (app_case == APP_RECORDING_HEALTHY_STOP) {
+        test_audio_package_preflight(&options, &dispatcher);
+    }
+
     enum scrcpy_exit_code result = sc_app_run(&options, &dispatcher);
     running_app = false;
+
+    if (app_case == APP_RECORDING_HEALTHY_STOP) {
+        BOOL removed = SetEnvironmentVariableW(L"SC_AUDIO_PACKAGE", NULL);
+        assert(removed);
+    }
+
     bool fatal = app_case == APP_FATAL_DECODER || app_case == APP_FATAL_SERVER
         || app_case == APP_RECORDING_AFTER_TRANSIENT
         || app_case == APP_STARTUP_TIMEOUT

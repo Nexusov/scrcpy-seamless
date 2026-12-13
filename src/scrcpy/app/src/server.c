@@ -295,7 +295,12 @@ execute_server(struct sc_server *server,
     }
     // If audio is enabled, an "auto" audio source must have been resolved
     assert(params->audio_source != SC_AUDIO_SOURCE_AUTO || !params->audio);
-    if (params->audio_source != SC_AUDIO_SOURCE_OUTPUT && params->audio) {
+    if (params->audio_package) {
+        // An older server must reject this source rather than ignore a filter.
+        assert(params->audio && params->audio_source == SC_AUDIO_SOURCE_PLAYBACK);
+        VALIDATE_STRING(params->audio_package);
+        ADD_PARAM("audio_source=playback:%s", params->audio_package);
+    } else if (params->audio_source != SC_AUDIO_SOURCE_OUTPUT && params->audio) {
         ADD_PARAM("audio_source=%s",
                   sc_server_get_audio_source_name(params->audio_source));
     }

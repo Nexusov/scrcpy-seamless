@@ -62,6 +62,10 @@ struct sc_recorder {
     // set on sc_recorder_stop(), packet_sink close or recording failure
     bool stopped;
     bool admission_failed;
+    // Live panel captures can end long after a static screen's last packet.
+    bool live;
+    sc_tick live_started;
+    sc_tick live_stopped;
     // Includes admission candidates, popped header packets and video lookahead.
     size_t retained_packets;
     size_t retained_bytes;
@@ -96,6 +100,12 @@ sc_recorder_init(struct sc_recorder *recorder, const char *filename,
 
 bool
 sc_recorder_start(struct sc_recorder *recorder);
+
+/* Start with codec parameters (including headers) captured from live sources.
+ * The caller submits the first keyframe; no configuration packets are queued. */
+bool
+sc_recorder_start_live(struct sc_recorder *recorder, const AVCodecParameters *video,
+                       const AVCodecParameters *audio);
 
 /* Configure before start. Ordinary CLI recording keeps its existing behavior. */
 void

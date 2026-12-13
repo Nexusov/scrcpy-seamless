@@ -4,7 +4,10 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using ScrcpySeamless.Core;
 using ScrcpySeamless.Core.Adb;
+using ScrcpySeamless.Core.Application.NativeHost;
+using ScrcpySeamless.Infrastructure.NativeHost;
 using ScrcpySeamless.Core.Configuration;
 using ScrcpySeamless.Core.Options;
 using ScrcpySeamless.Desktop.Presentation;
@@ -15,6 +18,48 @@ namespace ScrcpySeamless.Desktop.Tests;
 
 public sealed class LaunchToolsTests
 {
+    [Fact]
+    public void FilteringRequiresTheMatchingBundledNativeRevision()
+    {
+        string sha = new('a', 40);
+        Assert.True(DeviceSessionViewModel.SupportsAppAudio("2.0.0+" + sha, sha));
+        Assert.False(DeviceSessionViewModel.SupportsAppAudio("2.0.0+" + sha, new string('b', 40)));
+        Assert.False(DeviceSessionViewModel.SupportsAppAudio("2.0.0", sha));
+        Assert.False(DeviceSessionViewModel.SupportsAppAudio(null, sha));
+    }
+
+    [Fact]
+    public void AudioRestrictionAndTranslatedPanelReachOnlyTheSelectedLaunch()
+    {
+        const string package = "org.example.player";
+        DeviceProfile profile = new() { Id = ProfileId.New(), UsbIdentity = new UsbSerial("TEST_USB") };
+        ConfigurationV2 original = new() { Profiles = [profile] };
+        original.Mirroring.Options["no-audio"] = JsonSerializer.SerializeToElement(true);
+        var choice = new LaunchChoice(package, false, 0, AppAudio: true);
+        var snapshot = choice.Apply(original);
+        AdbDevice device = new("TEST_USB", AdbDeviceState.Device, null, AdbTransportKind.Usb, 42);
+        NativeStartRequest? Prepare(ConfigurationV2 config, string? filter) =>
+            NativeLaunchPreflight.Prepare(config, "revision", profile.Id, device, SessionId.New(), filter).Request;
+
+        Assert.Null(Prepare(snapshot, "org.example.other"));
+        Assert.Null(Prepare(original, package));
+        string path = typeof(LaunchToolsTests).Assembly.Location;
+        PresentationText language = new(new Dictionary<string, string> { ["panel.back"] = "Назад" });
+        MachineNativeHost host = new(path, path, path, panelLabels: () => language.PanelLabels());
+        var filtered = host.CreateStartInfo(Assert.IsType<NativeStartRequest>(Prepare(snapshot, choice.AudioPackage)));
+        Assert.Equal(package, filtered.Environment["SC_AUDIO_PACKAGE"]);
+        Assert.Equal("Назад", filtered.Environment["SC_PANEL_back"]);
+        Assert.Contains("--audio-source=playback", filtered.ArgumentList);
+        Assert.Contains("--require-audio", filtered.ArgumentList);
+        Assert.DoesNotContain("--no-audio", filtered.ArgumentList);
+
+        language = new();
+        var ordinary = host.CreateStartInfo(Assert.IsType<NativeStartRequest>(Prepare(original, null)));
+        Assert.False(ordinary.Environment.ContainsKey("SC_AUDIO_PACKAGE"));
+        Assert.Equal("Back", ordinary.Environment["SC_PANEL_back"]);
+        Assert.Contains("--no-audio", ordinary.ArgumentList);
+    }
+
     [Theory]
     [InlineData(0, "--start-app=org.example.player")]
     [InlineData(1, "--max-fps=60")]

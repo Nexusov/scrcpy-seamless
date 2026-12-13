@@ -15,6 +15,15 @@ sc_hwdec_open_video(AVCodecContext **ctx, const AVCodec *codec,
                     enum sc_hwdec_mode mode);
 
 #ifdef HAVE_D3D11VA
+struct SDL_Renderer;
+
+// Main thread only. The caller owns the returned device reference.
+AVBufferRef *
+sc_hwdec_renderer_device(struct SDL_Renderer *renderer);
+
+const AVFrame *
+sc_hwdec_download(const AVFrame *frame, AVFrame *downloaded, AVFrame *planar);
+
 // Promotes the downloaded frame to the existing publishable planar contract.
 // scratch is empty on entry. The returned frame is borrowed from the caller.
 const AVFrame *

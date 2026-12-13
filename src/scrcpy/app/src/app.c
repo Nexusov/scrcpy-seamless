@@ -375,7 +375,8 @@ sc_app_wait(struct sc_app *s, bool has_screen, bool reconnect,
 #ifdef _WIN32
         if (has_screen && s->state == SC_APP_STREAMING) {
             sc_app_poll_clipboard(s);
-            sc_mirror_tools_poll(&s->tools, &s->screen);
+            sc_mirror_tools_poll(&s->tools, &s->screen,
+                                 sc_session_quick_record(s->current));
         }
 #endif
 
@@ -581,6 +582,45 @@ scrcpy_generate_scid(void) {
     return sc_rand_u32(&rand) & 0x7FFFFFFF;
 }
 
+#ifdef _WIN32
+// Match the Desktop app catalog. A value that cannot be read in full must
+// never degrade into ordinary playback capture.
+#define SC_AUDIO_PACKAGE_CAPACITY 256
+
+static bool
+sc_app_read_audio_package(char *package, const struct scrcpy_options *options) {
+    wchar_t value[SC_AUDIO_PACKAGE_CAPACITY];
+    SetLastError(ERROR_SUCCESS);
+    DWORD length = GetEnvironmentVariableW(L"SC_AUDIO_PACKAGE", value,
+                                           SC_AUDIO_PACKAGE_CAPACITY);
+
+    if (!length) {
+        return GetLastError() == ERROR_ENVVAR_NOT_FOUND;
+    }
+
+    if (length >= SC_AUDIO_PACKAGE_CAPACITY || !options->audio
+            || options->audio_source != SC_AUDIO_SOURCE_PLAYBACK
+            || !options->require_audio) {
+        return false;
+    }
+
+    bool first = true;
+    for (DWORD i = 0; i < length; ++i) {
+        wchar_t c = value[i];
+        bool letter = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+        bool digit = c >= '0' && c <= '9';
+
+        if (!letter && (first || (!digit && c != '_' && c != '.'))) {
+            return false;
+        }
+        package[i] = (char) c;
+        first = c == '.';
+    }
+    package[length] = '\0';
+    return !first;
+}
+#endif
+
 enum scrcpy_exit_code
 sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatcher) {
     static struct sc_app scrcpy;
@@ -589,8 +629,18 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
     memset(&scrcpy, 42, sizeof(scrcpy));
 #endif
     struct sc_app *s = &scrcpy;
+    const char *audio_package = NULL;
 #ifdef _WIN32
     s->tools = NULL;
+    char package[SC_AUDIO_PACKAGE_CAPACITY] = {0};
+
+    if (sc_machine_is_active()) {
+        if (!sc_app_read_audio_package(package, options)) {
+            LOGE("Invalid application playback selection");
+            return SCRCPY_EXIT_FAILURE;
+        }
+        audio_package = package[0] ? package : NULL;
+    }
 #endif
 
     const struct sc_connection_launch_plan *plan = options->connection_plan;
@@ -719,6 +769,7 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
             .audio_codec = options->audio_codec,
             .video_source = options->video_source,
             .audio_source = options->audio_source,
+            .audio_package = audio_package,
             .camera_facing = options->camera_facing,
             .crop = options->crop,
             .port_range = options->port_range,

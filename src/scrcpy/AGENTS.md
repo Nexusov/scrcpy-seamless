@@ -211,3 +211,9 @@ On Windows, keep mirror tools local to their exact screen. Discard pending
 actions on generation change, gate phone input through the input manager
 and join export work before releasing its owner. The optional desktop
 app-catalog response must not change the ordinary list-apps format.
+
+For Windows machine sessions, capture `SC_AUDIO_PACKAGE` once per invocation.
+Require playback and mandatory audio. Send the app as part of the server
+source value (`audio_source=playback:<package>`) so an older server rejects
+it. Resolve an exclusive local application UID on Android for each capture.
+Never retry an unavailable UID filter as unfiltered playback.

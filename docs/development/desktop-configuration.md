@@ -45,7 +45,7 @@ files. The application reads only its current data root and never requests
 translations at startup. Preview uses English without a persistent adapter.
 
 A user action in **Settings → Appearance** downloads a missing pack from
-`Nexusov/scrcpy-seamless`, branch `2.0/portable-ui-rc5`, under `lang/`. The
+`Nexusov/scrcpy-seamless`, branch `2.0/portable-ui-rc6`, under `lang/`. The
 download has a 30-second budget and a 256 KiB cap. Redirects are disabled.
 Locale, schema, complete key set, nonblank messages and formatting fields
 must match before a separate temporary file replaces the destination.
@@ -53,10 +53,12 @@ The catalog and packs must be published together for the corresponding
 build. A changed upstream file cannot replace an older pinned pack.
 The pinned v1 translations predate scrcpy 5.1. Desktop supplies the three
 `vd-name` strings for each supported locale from a small embedded resource
-only when the entire triplet is absent. For an installed pack matching
-the previous pinned digest, the embedded RC5 translation supplement fills
-the complete missing group. Partial groups fail. Downloads use only the
-current byte count and hash.
+only when the entire triplet is absent. Installed RC4 and RC5 packs are
+recognized by their pinned digests. Embedded supplements fill only complete
+missing groups, including the RC6 toolbar, grid and app audio messages.
+Partial groups fail. Downloads use only the current byte count and hash.
+A new mirror receives a snapshot of the current toolbar labels at launch.
+An open mirror retains its language until the next launch.
 
 The portable cache and selection live under `data/translations/`. The
 selection is independent of Apply/Cancel for appearance or mirroring drafts.

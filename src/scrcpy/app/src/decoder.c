@@ -26,6 +26,16 @@ sc_decoder_open_video(struct sc_decoder *decoder,
 
     next->width = session->video.width;
     next->height = session->video.height;
+#ifdef HAVE_D3D11VA
+    if (mode != SC_HWDEC_DISABLED && decoder->renderer_device) {
+        next->hw_device_ctx = av_buffer_ref(decoder->renderer_device);
+        if (next->hw_device_ctx) {
+            // Reserve enough slices for the mailbox, current frame and pause.
+            // Longer delays spill to the existing CPU path before starving DXVA.
+            next->extra_hw_frames = decoder->buffered ? 20 : 4;
+        }
+    }
+#endif
     int result = sc_hwdec_open_video(&next, next->codec, mode);
     if (result < 0) {
         LOGE("Decoder '%s': could not open codec: %d", decoder->name, result);
@@ -87,6 +97,8 @@ sc_decoder_close(struct sc_decoder *decoder) {
 #ifdef HAVE_D3D11VA
     av_frame_free(&decoder->downloaded);
     av_frame_free(&decoder->planar);
+    av_buffer_unref(&decoder->surface_budget);
+    av_buffer_unref(&decoder->display_pool);
 #endif
 }
 
@@ -105,30 +117,65 @@ sc_decoder_download_frame(struct sc_decoder *decoder) {
         }
     }
 
-    int result = av_hwframe_transfer_data(decoder->downloaded, decoder->frame, 0);
-
-    if (result < 0) {
-        LOGE("Could not download D3D11VA video frame: %s", av_err2str(result));
-        return NULL;
-    }
-
-    if (av_frame_copy_props(decoder->downloaded, decoder->frame) < 0) {
-        LOGE("Could not copy D3D11VA video frame metadata");
-        return NULL;
-    }
-
-    const AVFrame *planar = sc_hwdec_to_planar(decoder->downloaded, decoder->planar);
-
-    if (!planar) {
-        LOGE("Could not convert the D3D11VA video frame to planar YUV420");
-        return NULL;
-    }
-
+    const AVFrame *planar = sc_hwdec_download(decoder->frame, decoder->downloaded,
+                                               decoder->planar);
     if (decoder->frames_decoded == 1) {
         LOGI("Video decoding: D3D11VA with CPU frame transfer");
     }
 
     return planar;
+}
+
+// D3D11 frames carry their array slice in data[1] and own it via buf[0].
+// An extra buffer reference follows every clone, leaving opaque_ref for PTS.
+// No callback closes over the decoder, which may retire before the last image.
+static bool
+sc_decoder_retain_surface(struct sc_decoder *decoder) {
+    AVFrame *frame = decoder->frame;
+    AVCodecContext *ctx = decoder->ctx;
+    if (!decoder->renderer_device || !ctx->hw_device_ctx ||
+            ctx->hw_device_ctx->data != decoder->renderer_device->data ||
+            !frame->hw_frames_ctx || !frame->data[0] || !frame->buf[0]) {
+        return false;
+    }
+
+    const AVHWFramesContext *pool = (void *) frame->hw_frames_ctx->data;
+    if (pool->sw_format != AV_PIX_FMT_NV12) {
+        return false;
+    }
+
+    if (!decoder->surface_budget) {
+        decoder->surface_budget = av_buffer_alloc(1);
+        if (!decoder->surface_budget) {
+            return false;
+        }
+    }
+    int outstanding = av_buffer_get_ref_count(decoder->surface_budget) - 1;
+    if (outstanding >= ctx->extra_hw_frames) {
+        return false;
+    }
+
+    // A queued frame can pin the entire decoder array. Avoid retaining many
+    // old arrays across resolution changes in a long playback buffer.
+    if (decoder->display_pool && decoder->display_pool->data != (void *) pool) {
+        if (outstanding) {
+            return false;
+        }
+        av_buffer_unref(&decoder->display_pool);
+    }
+    if (!decoder->display_pool) {
+        decoder->display_pool = av_buffer_ref(frame->hw_frames_ctx);
+        if (!decoder->display_pool) {
+            return false;
+        }
+    }
+    for (unsigned i = 1; i < AV_NUM_DATA_POINTERS; ++i) {
+        if (!frame->buf[i]) {
+            frame->buf[i] = av_buffer_ref(decoder->surface_budget);
+            return !!frame->buf[i];
+        }
+    }
+    return false;
 }
 #endif
 
@@ -202,7 +249,8 @@ sc_decoder_push(struct sc_decoder *decoder, const AVPacket *packet) {
         const AVFrame *publishable = decoder->frame;
 #ifdef HAVE_D3D11VA
         if (decoder->ctx->codec_type == AVMEDIA_TYPE_VIDEO
-                && decoder->frame->format == AV_PIX_FMT_D3D11) {
+                && decoder->frame->format == AV_PIX_FMT_D3D11
+                && !sc_decoder_retain_surface(decoder)) {
             publishable = sc_decoder_download_frame(decoder);
         }
 #endif
@@ -267,6 +315,12 @@ void
 sc_decoder_init(struct sc_decoder *decoder, const char *name) {
     decoder->name = name; // statically allocated
     decoder->hwdec = SC_HWDEC_DISABLED;
+#ifdef HAVE_D3D11VA
+    decoder->renderer_device = NULL;
+    decoder->surface_budget = NULL;
+    decoder->display_pool = NULL;
+    decoder->buffered = false;
+#endif
     decoder->frames_decoded = 0;
     sc_frame_source_init(&decoder->frame_source);
 

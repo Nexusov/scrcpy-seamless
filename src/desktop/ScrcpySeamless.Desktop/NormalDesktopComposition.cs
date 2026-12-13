@@ -305,7 +305,7 @@ public static class NormalDesktopFactory
             // Only a validated machine-capable bundle can supply the normal device-enabled host.
             INativeHost? nativeHost = runtime.Bundle is { } bundle
                 ? new MachineNativeHost(bundle.NativeExecutablePath, bundle.ServerPath,
-                    bundle.AdbExecutablePath, enableOpenScreenMdnsCompatibility)
+                    bundle.AdbExecutablePath, enableOpenScreenMdnsCompatibility, text.PanelLabels)
                 : null;
             sessions = new SessionsWorkspaceViewModel(() => new DeviceSessionViewModel(devices, profiles,
                 configuration, store, runtime, nativeHost, action => Dispatcher.UIThread.Post(action),

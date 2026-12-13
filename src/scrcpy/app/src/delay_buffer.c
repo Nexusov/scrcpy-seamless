@@ -4,6 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <libavcodec/avcodec.h>
+#ifdef HAVE_D3D11VA
+# include <libavutil/hwcontext.h>
+#endif
 
 #include "util/log.h"
 
@@ -52,6 +55,24 @@ sc_delay_buffer_frame_charge(const AVFrame *frame, size_t *charge) {
     if (!frame->buf[0] || frame->nb_extended_buf < 0 || frame->nb_side_data < 0) {
         return false;
     }
+
+#ifdef HAVE_D3D11VA
+    if (frame->format == AV_PIX_FMT_D3D11) {
+        // buf[0] is just a descriptor. Charge the padded NV12 surface too.
+        const AVHWFramesContext *pool = frame->hw_frames_ctx
+                                       ? (void *) frame->hw_frames_ctx->data : NULL;
+        if (!pool || pool->sw_format != AV_PIX_FMT_NV12 ||
+                pool->width <= 0 || pool->height <= 0 ||
+                pool->width > UINT16_MAX || pool->height > UINT16_MAX) {
+            return false;
+        }
+        size_t pixels = (size_t) pool->width * pool->height;
+        if (!sc_delay_buffer_charge_add(charge, pixels) ||
+                !sc_delay_buffer_charge_add(charge, pixels / 2)) {
+            return false;
+        }
+    }
+#endif
 
     for (unsigned index = 0; index < AV_NUM_DATA_POINTERS; ++index) {
 

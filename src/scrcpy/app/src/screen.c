@@ -297,6 +297,8 @@ sc_screen_draw(struct sc_screen *screen, bool update_content_rect,
         return false;
     }
 
+    const SDL_FRect *source = screen->tex.texture_type == SC_TEXTURE_TYPE_D3D11
+                           ? &screen->tex.visible : NULL;
     SDL_FRect geometry = screen->rect;
     enum sc_orientation orientation = screen->orientation;
 
@@ -305,7 +307,7 @@ sc_screen_draw(struct sc_screen *screen, bool update_content_rect,
         // always align to a physical pixel
         geometry.x = (int32_t) geometry.x;
         geometry.y = (int32_t) geometry.y;
-        ok = SDL_RenderTexture(renderer, texture, NULL, &geometry);
+        ok = SDL_RenderTexture(renderer, texture, source, &geometry);
     } else {
         unsigned cw_rotation = sc_orientation_get_rotation(orientation);
         double angle = 90 * cw_rotation;
@@ -328,7 +330,7 @@ sc_screen_draw(struct sc_screen *screen, bool update_content_rect,
         // always align to a physical pixel
         dstrect->x = (int32_t) dstrect->x;
         dstrect->y = (int32_t) dstrect->y;
-        ok = SDL_RenderTextureRotated(renderer, texture, NULL, dstrect, angle,
+        ok = SDL_RenderTextureRotated(renderer, texture, source, dstrect, angle,
                                       NULL, flip);
     }
 
@@ -574,6 +576,11 @@ sc_screen_init(struct sc_screen *screen,
     // Window creation uses SDL coordinates. Convert once density is available.
     sc_screen_set_window_size(screen, (struct sc_size) {width, height});
 
+#ifdef HAVE_D3D11VA
+    if (params->video) {
+        SDL_SetHint(SDL_HINT_RENDER_DIRECT3D_THREADSAFE, "1");
+    }
+#endif
     screen->renderer = SDL_CreateRenderer(screen->window, NULL);
     if (!screen->renderer) {
         LOGE("Could not create renderer: %s", SDL_GetError());

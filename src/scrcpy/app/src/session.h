@@ -17,6 +17,10 @@
 struct sc_screen;
 struct sc_session;
 
+#ifdef _WIN32
+struct sc_quick_record *sc_session_quick_record(struct sc_session *session);
+#endif
+
 enum sc_session_metric {
     SC_SESSION_METRIC_AUDIO_PACKETS = 1u << 0,
     SC_SESSION_METRIC_AUDIO_DECODE = 1u << 1,

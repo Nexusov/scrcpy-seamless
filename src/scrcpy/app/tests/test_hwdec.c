@@ -31,6 +31,8 @@ static unsigned released_devices;
 static const AVPacket *pending_packet;
 static bool reject_download;
 static bool reject_hardware_packet;
+static AVBufferRef *shared_pool;
+static unsigned downloads;
 
 static void
 release_device(void *unused, uint8_t *data) {
@@ -104,6 +106,16 @@ __wrap_avcodec_receive_frame(AVCodecContext *ctx, AVFrame *frame) {
         int result = av_frame_get_buffer(frame, 0);
         assert(!result);
     }
+    if (shared_pool && ctx->hw_device_ctx) {
+        frame->hw_frames_ctx = av_buffer_ref(shared_pool);
+        frame->buf[0] = av_buffer_alloc(1);
+        // The shipped decoder can return another reference after the slice.
+        frame->buf[1] = av_buffer_alloc(1);
+        assert(frame->hw_frames_ctx && frame->buf[0] && frame->buf[1]);
+        frame->buf[1]->data[0] = 51;
+        frame->data[0] = frame->buf[0]->data;
+        frame->data[1] = (uint8_t *) (uintptr_t) 3;
+    }
     frame->pts = pending_packet->pts;
     frame->color_range = AVCOL_RANGE_JPEG;
     frame->opaque_ref = av_buffer_ref(pending_packet->opaque_ref);
@@ -116,6 +128,7 @@ int
 __wrap_av_hwframe_transfer_data(AVFrame *dst, const AVFrame *src, int flags) {
     assert(src->format == AV_PIX_FMT_D3D11 && !flags);
 
+    ++downloads;
     if (reject_download) {
         return AVERROR(EIO);
     }
@@ -482,6 +495,90 @@ test_decoder_publishes_only_owned_software_frames(void) {
     av_frame_free(&observer.current);
 }
 
+static bool
+accept_surface(struct sc_frame_sink *sink, const AVFrame *frame) {
+    struct frame_observer *observer = container_of(sink, struct frame_observer, sink);
+    assert(!observer->current);
+    observer->current = av_frame_clone(frame);
+    return !!observer->current;
+}
+
+// Retain decoded references after publication, simulate delay pressure and
+// change frame pools while the application's previous image is still visible.
+static void
+test_shared_decoder_surfaces(void) {
+    static const struct sc_frame_sink_ops display = {
+        .open = open_observer,
+        .push = accept_surface,
+        .close = close_observer,
+    };
+    codec_supported = true;
+    device_available = false;
+    reject_download = false;
+    AVCodecContext *ctx = video_parameters(AV_CODEC_ID_H264);
+    struct sc_decoder decoder;
+    sc_decoder_init(&decoder, "video");
+    decoder.hwdec = SC_HWDEC_AUTO;
+    decoder.renderer_device = av_buffer_alloc(1);
+    shared_pool = av_buffer_allocz(sizeof(AVHWFramesContext));
+    assert(shared_pool && decoder.renderer_device);
+    ((AVHWFramesContext *) shared_pool->data)->sw_format = AV_PIX_FMT_NV12;
+    struct frame_observer observer = {.sink = {.ops = &display}};
+    sc_frame_source_add_sink(&decoder.frame_source, &observer.sink);
+    struct sc_packet_sink *sink = &decoder.packet_sink;
+    const struct sc_stream_session first = {.video = {.width = 320, .height = 240}};
+    assert(sink->ops->open(sink, ctx, &first));
+    assert(decoder.ctx->hw_device_ctx->data == decoder.renderer_device->data);
+    assert(decoder.ctx->extra_hw_frames > 0 && decoder.ctx->extra_hw_frames <= 32);
+    AVPacket *packet = av_packet_alloc();
+    assert(packet);
+    packet->pts = 123;
+    packet->opaque_ref = av_buffer_alloc(1);
+    assert(packet->opaque_ref);
+    unsigned before = downloads;
+    AVFrame *retained[32];
+    int count = decoder.ctx->extra_hw_frames;
+    for (int i = 0; i < count; ++i) {
+        assert(sink->ops->push(sink, packet));
+        retained[i] = observer.current;
+        observer.current = NULL;
+        assert(retained[i]->format == AV_PIX_FMT_D3D11);
+        assert(retained[i]->opaque_ref->data == packet->opaque_ref->data);
+        assert((uintptr_t) retained[i]->data[1] == 3);
+        assert(retained[i]->buf[1]->data[0] == 51);
+    }
+    assert(downloads == before);
+    assert(sink->ops->push(sink, packet));
+    assert(observer.current->format == AV_PIX_FMT_YUV420P);
+    assert(downloads == before + 1);
+    av_frame_free(&observer.current);
+    for (int i = 1; i < count; ++i) {
+        av_frame_free(&retained[i]);
+    }
+
+    av_buffer_unref(&shared_pool);
+    shared_pool = av_buffer_allocz(sizeof(AVHWFramesContext));
+    assert(shared_pool);
+    ((AVHWFramesContext *) shared_pool->data)->sw_format = AV_PIX_FMT_NV12;
+    assert(sink->ops->push_session(sink, &first));
+    assert(sink->ops->push(sink, packet));
+    assert(observer.current->format == AV_PIX_FMT_YUV420P);
+    av_frame_free(&observer.current);
+    av_frame_free(&retained[0]);
+    assert(sink->ops->push(sink, packet));
+    assert(observer.current->format == AV_PIX_FMT_D3D11);
+    assert(downloads == before + 2);
+    av_packet_free(&packet);
+    sink->ops->close(sink);
+    avcodec_free_context(&ctx);
+    av_buffer_unref(&decoder.renderer_device);
+    assert(observer.closes == 1 && av_buffer_get_ref_count(shared_pool) == 2);
+    assert(observer.current->pts == 123 && observer.current->buf[0]);
+    av_frame_free(&observer.current);
+    assert(av_buffer_get_ref_count(shared_pool) == 1);
+    av_buffer_unref(&shared_pool);
+}
+
 int
 main(void) {
     test_decoder_selection();
@@ -496,5 +593,6 @@ main(void) {
     test_fallback_per_video_session();
     test_forced_video_failures();
     test_decoder_publishes_only_owned_software_frames();
+    test_shared_decoder_surfaces();
     return 0;
 }

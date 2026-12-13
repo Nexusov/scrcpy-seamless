@@ -1,3 +1,4 @@
+using System.Reflection;
 using ScrcpySeamless.Core;
 using ScrcpySeamless.Core.Adb;
 using ScrcpySeamless.Core.Application.NativeHost;
@@ -16,6 +17,9 @@ public sealed partial class DeviceSessionViewModel
     {
         public string Message(PresentationText text) => Detail ?? text.Get(GuidanceKey);
     }
+
+    internal static bool SupportsAppAudio(string? version, string runtimeSha) =>
+        runtimeSha.Length == 40 && version?.EndsWith("+" + runtimeSha, StringComparison.OrdinalIgnoreCase) == true;
 
     private LaunchReadiness<LaunchTarget> CaptureLaunchTarget()
     {
@@ -64,8 +68,26 @@ public sealed partial class DeviceSessionViewModel
                 "The selected Wi-Fi address differs from the saved profile. Check the address in Profiles.");
         }
 
+        if (target.Choice is { AppAudio: true } choice)
+        {
+            if (choice.Package is null || choice.Preset == 2)
+            {
+                return new("tools.audioConflict");
+            }
+
+            // Older native clients ignore the filter and would capture all playback.
+            string? version = typeof(DeviceSessionViewModel).Assembly
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+
+            if (runtime.Bundle is not { } bundle || !SupportsAppAudio(version, bundle.Manifest.SourceSha))
+            {
+                return new("devices.runtime.incompatibleMachine");
+            }
+        }
+
         snapshot = target.Choice?.Apply(snapshot) ?? snapshot;
-        var preparation = NativeLaunchPreflight.Prepare(snapshot, target.Revision, profileId, target.Device, SessionId.New());
+        var preparation = NativeLaunchPreflight.Prepare(snapshot, target.Revision, profileId, target.Device, SessionId.New(),
+            target.Choice?.AudioPackage);
 
         if (!preparation.IsReady)
         {

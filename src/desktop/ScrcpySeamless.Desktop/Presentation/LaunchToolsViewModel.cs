@@ -9,8 +9,10 @@ using ScrcpySeamless.Infrastructure.Adb;
 
 namespace ScrcpySeamless.Desktop.Presentation;
 
-internal sealed record LaunchChoice(string? Package, bool Separate, int Preset)
+internal sealed record LaunchChoice(string? Package, bool Separate, int Preset, bool AppAudio = false)
 {
+    internal string? AudioPackage => AppAudio ? Package : null;
+
     internal ConfigurationV2 Apply(ConfigurationV2 source)
     {
         Dictionary<string, JsonElement> options = new(source.Mirroring.Options);
@@ -29,6 +31,14 @@ internal sealed record LaunchChoice(string? Package, bool Separate, int Preset)
                 options.Remove("flex-display");
                 options.Remove("vd-name");
             }
+        }
+
+        if (AudioPackage is not null)
+        {
+            options.Remove("no-audio");
+            options.Remove("no-audio-playback");
+            Set("audio-source", "playback");
+            options["require-audio"] = JsonSerializer.SerializeToElement(true);
         }
 
         if (Preset == 1)
@@ -132,6 +142,7 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
     private AppChoice? chosen;
     private int preset;
     private bool separate;
+    private bool appAudio;
     private string query = "";
     private string? notice;
     private CancellationTokenSource? active;
@@ -162,6 +173,7 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
             Chosen = null;
             Preset = 0;
             Separate = false;
+            AppAudio = false;
             Query = "";
         });
         Star = new ActionCommand(ToggleFavorite);
@@ -169,13 +181,17 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
 
     public bool CanLoad => !closed && active is null && !owner.IsObservationStale &&
         owner.SelectedObservedDevice is { State: AdbDeviceState.Device, TransportId: > 0 };
-    public bool HasSelection => Chosen is not null || Preset > 0;
-    internal LaunchChoice? Selection => HasSelection ? new(Chosen?.Package, Separate, Preset) : null;
-    public string Header => HasSelection ? $"{text.Get("tools.title")} · {Chosen?.Name ?? Presets[Preset]}" : text.Get("tools.title");
+    public bool HasSelection => Chosen is not null || Preset > 0 || AppAudio;
+    internal LaunchChoice? Selection => HasSelection ? new(Chosen?.Package, Separate, Preset, AppAudio) : null;
+    public string Header => HasSelection
+        ? $"{text.Get("tools.title")} · {Chosen?.Name ?? Presets[Preset]}{(AppAudio ? " · " + AudioLabel : "")}"
+        : text.Get("tools.title");
     public string Hint => text.Get("tools.hint");
     public string LoadLabel => text.Get("tools.load");
     public string SearchLabel => text.Get("settings.search");
     public string SeparateLabel => text.Get("tools.separate");
+    public string AudioLabel => text.Get("tools.audioOnly");
+    public string AudioHint => text.Get("tools.audioHint");
     public string FavoriteLabel => text.Get("tools.favorite");
     public string ResetLabel => text.Get("tools.clear");
     public string SendLabel => text.Get("tools.send");
@@ -229,6 +245,18 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
         }
     }
 
+    public bool AppAudio
+    {
+        get => appAudio;
+        set
+        {
+            if (SetProperty(ref appAudio, value))
+            {
+                Changed();
+            }
+        }
+    }
+
     public bool Separate
     {
         get => separate;
@@ -248,6 +276,7 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
         {
             active?.Cancel();
             device = owner.SelectedObservedDevice;
+            // Keep the audio restriction until explicit reset, even across a refresh.
             Chosen = null;
             Separate = false;
             Query = "";

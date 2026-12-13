@@ -7,21 +7,100 @@
 #include <stdlib.h>
 
 #include "mirror_clip.h"
+#include "quick_record.h"
 #include "screen.h"
 #include "util/log.h"
 #include "util/str.h"
 
 enum action {
     BACK, HOME, RECENTS, ROTATE, QUIETER, LOUDER, DISPLAY_OFF, DISPLAY_ON,
-    FREEZE, PIN, MINI, STATS, SNAPSHOT, COPY_IMAGE, GIF, DOCK,
+    FREEZE, PIN, MINI, STATS, SNAPSHOT, COPY_IMAGE, GIF, MP4, DOCK,
     EDIT, HIDE, BUTTON_COUNT,
 };
 
-static const wchar_t *const labels[BUTTON_COUNT] = {
-    L"Back", L"Home", L"Recents", L"Rotate phone", L"Volume -", L"Volume +",
-    L"Screen off", L"Screen on", L"Freeze view", L"Pin on top",
-    L"Mini view", L"Show FPS", L"Save PNG", L"Copy image", L"GIF 15s max",
-    L"Dock", L"Customize", L"Hide  MOD+F8",
+enum message {
+    MSG_TITLE = BUTTON_COUNT,
+    MSG_MOVE,
+    MSG_START_FAILED,
+    MSG_SAVING,
+    MSG_SAVE_FAILED,
+    MSG_GIF_SAVED,
+    MSG_PNG_SAVED,
+    MSG_GIF_FAILED,
+    MSG_MUTED,
+    MSG_WAIT,
+    MSG_CANCEL_MP4,
+    MSG_STOP_MP4,
+    MSG_SAVING_MP4,
+    MSG_STOP_GIF,
+    MSG_RESUME,
+    MSG_DONE,
+    MSG_RESTORE,
+    MSG_HIDE_STATS,
+    MSG_UNPIN,
+    MSG_CAPTURE_FAILED,
+    MSG_COPIED,
+    MSG_COPY_FAILED,
+    MSG_MP4_FAILED,
+    MSG_CHOOSE,
+    MSG_LAYOUT,
+    MSG_MP4_SAVED,
+    MSG_CANCELLED,
+    MSG_SKIPPED,
+    MESSAGE_COUNT,
+};
+
+static const struct {
+    const wchar_t *name;
+    const wchar_t *fallback;
+} messages[MESSAGE_COUNT] = {
+    [BACK] = {L"SC_PANEL_back", L"Back"},
+    [HOME] = {L"SC_PANEL_home", L"Home"},
+    [RECENTS] = {L"SC_PANEL_recent", L"Recents"},
+    [ROTATE] = {L"SC_PANEL_rotate", L"Rotate phone"},
+    [QUIETER] = {L"SC_PANEL_quieter", L"Volume −"},
+    [LOUDER] = {L"SC_PANEL_louder", L"Volume +"},
+    [DISPLAY_OFF] = {L"SC_PANEL_screenOff", L"Screen off"},
+    [DISPLAY_ON] = {L"SC_PANEL_screenOn", L"Screen on"},
+    [FREEZE] = {L"SC_PANEL_freeze", L"Freeze view"},
+    [PIN] = {L"SC_PANEL_pin", L"Pin on top"},
+    [MINI] = {L"SC_PANEL_mini", L"Mini view"},
+    [STATS] = {L"SC_PANEL_stats", L"Show FPS"},
+    [SNAPSHOT] = {L"SC_PANEL_png", L"Save PNG"},
+    [COPY_IMAGE] = {L"SC_PANEL_copy", L"Copy image"},
+    [GIF] = {L"SC_PANEL_gif", L"GIF ≤ 15 s"},
+    [MP4] = {L"SC_PANEL_mp4", L"Record MP4"},
+    [DOCK] = {L"SC_PANEL_dock", L"Dock"},
+    [EDIT] = {L"SC_PANEL_edit", L"Customize"},
+    [HIDE] = {L"SC_PANEL_hide", L"Hide · MOD+F8"},
+    [MSG_TITLE] = {L"SC_PANEL_title", L"Mirror tools"},
+    [MSG_MOVE] = {L"SC_PANEL_move", L"Drag header to move"},
+    [MSG_START_FAILED] = {L"SC_PANEL_startFailed", L"Could not start saving"},
+    [MSG_SAVING] = {L"SC_PANEL_saving", L"Saving…"},
+    [MSG_SAVE_FAILED] = {L"SC_PANEL_saveFailed", L"Save failed"},
+    [MSG_GIF_SAVED] = {L"SC_PANEL_gifSaved", L"GIF saved to Videos"},
+    [MSG_PNG_SAVED] = {L"SC_PANEL_pngSaved", L"PNG saved to Pictures"},
+    [MSG_GIF_FAILED] = {L"SC_PANEL_gifFailed", L"GIF capture failed"},
+    [MSG_MUTED] = {L"SC_PANEL_muted", L"no audio"},
+    [MSG_WAIT] = {L"SC_PANEL_wait", L"Waiting for keyframe"},
+    [MSG_CANCEL_MP4] = {L"SC_PANEL_cancelMp4", L"Cancel MP4"},
+    [MSG_STOP_MP4] = {L"SC_PANEL_stopMp4", L"Stop MP4"},
+    [MSG_SAVING_MP4] = {L"SC_PANEL_savingMp4", L"Saving MP4"},
+    [MSG_STOP_GIF] = {L"SC_PANEL_stopGif", L"Stop GIF"},
+    [MSG_RESUME] = {L"SC_PANEL_resume", L"Resume view"},
+    [MSG_DONE] = {L"SC_PANEL_done", L"Done"},
+    [MSG_RESTORE] = {L"SC_PANEL_restore", L"Restore size"},
+    [MSG_HIDE_STATS] = {L"SC_PANEL_hideStats", L"Hide FPS"},
+    [MSG_UNPIN] = {L"SC_PANEL_unpin", L"Unpin"},
+    [MSG_CAPTURE_FAILED] = {L"SC_PANEL_captureFailed", L"Capture failed"},
+    [MSG_COPIED] = {L"SC_PANEL_copied", L"Image copied"},
+    [MSG_COPY_FAILED] = {L"SC_PANEL_copyFailed", L"Copy failed"},
+    [MSG_MP4_FAILED] = {L"SC_PANEL_mp4Failed", L"MP4 failed"},
+    [MSG_CHOOSE] = {L"SC_PANEL_choose", L"Select tools to show or hide"},
+    [MSG_LAYOUT] = {L"SC_PANEL_layout", L"Layout set for this window"},
+    [MSG_MP4_SAVED] = {L"SC_PANEL_mp4Saved", L"MP4 saved to Videos"},
+    [MSG_CANCELLED] = {L"SC_PANEL_cancelled", L"MP4 cancelled"},
+    [MSG_SKIPPED] = {L"SC_PANEL_skipped", L"skipped"},
 };
 
 static const enum sc_shortcut_action remote[] = {
@@ -32,7 +111,7 @@ static const enum sc_shortcut_action remote[] = {
 };
 
 enum {
-    COL = 106, ROW = 34, GAP = 4, HEADER = 31, FOOTER = 30,
+    COL = 128, ROW = 34, GAP = 4, HEADER = 31, FOOTER = 30,
     STATS_MS = 1000, NOTICE_MS = 3500, LAYOUT_MS = 50, MINI_EDGE = 360,
 };
 
@@ -45,6 +124,7 @@ struct save_job {
 };
 
 struct sc_mirror_tools {
+    wchar_t labels[MESSAGE_COUNT][64];
     HWND owner;
     HWND panel;
     HWND buttons[BUTTON_COUNT];
@@ -67,12 +147,15 @@ struct sc_mirror_tools {
     uint64_t stats_start;
     uint64_t last_frames;
     uint64_t last_skipped;
-    wchar_t rates[64];
+    wchar_t rates[96];
     const wchar_t *notice;
     uint64_t notice_end;
     struct save_job save;
     struct sc_mirror_clip *clip;
     uint64_t next_sample;
+    enum sc_quick_state mp4;
+    uint64_t mp4_started;
+    bool mp4_audio;
 };
 
 static void
@@ -82,12 +165,11 @@ notice(struct sc_mirror_tools *tools, const wchar_t *message) {
     InvalidateRect(tools->panel, NULL, FALSE);
 }
 
-// A job owns its immutable snapshot. No renderer, controller or session borrow.
-static bool
-save_bytes(bool gif, const void *bytes, DWORD size) {
-    const char *dir = SDL_GetUserFolder(gif ? SDL_FOLDER_VIDEOS : SDL_FOLDER_PICTURES);
+static char *
+capture_path(SDL_Folder folder, const char *extension) {
+    const char *dir = SDL_GetUserFolder(folder);
     if (!dir) {
-        return false;
+        return NULL;
     }
 
     SYSTEMTIME time;
@@ -97,8 +179,16 @@ save_bytes(bool gif, const void *bytes, DWORD size) {
                            dir, time.wYear, time.wMonth, time.wDay,
                            time.wHour, time.wMinute, time.wSecond,
                            time.wMilliseconds, GetCurrentProcessId(),
-                           gif ? "gif" : "png");
-    if (len < 0) {
+                           extension);
+    return len < 0 ? NULL : file;
+}
+
+// A job owns its immutable snapshot. No renderer, controller or session borrow.
+static bool
+save_bytes(bool gif, const void *bytes, DWORD size) {
+    char *file = capture_path(gif ? SDL_FOLDER_VIDEOS : SDL_FOLDER_PICTURES,
+                              gif ? "gif" : "png");
+    if (!file) {
         return false;
     }
     wchar_t *path = sc_str_to_wchars(file);
@@ -167,11 +257,11 @@ save_capture(struct sc_mirror_tools *tools, SDL_Surface *image,
     atomic_init(&job->done, false);
     if (!sc_thread_create(&job->thread, save_worker, "mirror-save", job)) {
         release_job(job);
-        notice(tools, L"Could not start saving");
+        notice(tools, tools->labels[MSG_START_FAILED]);
         return;
     }
     job->started = true;
-    notice(tools, L"Saving...");
+    notice(tools, tools->labels[MSG_SAVING]);
 }
 
 static void
@@ -184,9 +274,9 @@ check_job(struct sc_mirror_tools *tools, bool wait) {
     int result;
     sc_thread_join(&job->thread, &result);
     if (tools->panel) {
-        notice(tools, !result ? L"Save failed"
-                              : job->clip ? L"GIF saved to Videos"
-                                          : L"PNG saved to Pictures");
+        notice(tools, !result ? tools->labels[MSG_SAVE_FAILED]
+                              : job->clip ? tools->labels[MSG_GIF_SAVED]
+                                          : tools->labels[MSG_PNG_SAVED]);
     }
     release_job(job);
 }
@@ -253,7 +343,7 @@ sample_clip(struct sc_mirror_tools *tools, struct sc_screen *screen, uint64_t no
     if (!ok) {
         free(tools->clip);
         tools->clip = NULL;
-        notice(tools, L"GIF capture failed");
+        notice(tools, tools->labels[MSG_GIF_FAILED]);
         return;
     }
     tools->next_sample = now + 1000 / SC_CLIP_FPS;
@@ -291,17 +381,26 @@ paint(struct sc_mirror_tools *tools) {
     FillRect(dc, &client, GetStockObject(DC_BRUSH));
     RECT header = client;
     header.bottom = px(tools, HEADER);
-    draw_label(tools, dc, header, L"::  Mirror tools  ::", RGB(237, 241, 252), bg);
+    draw_label(tools, dc, header, tools->labels[MSG_TITLE], RGB(237, 241, 252), bg);
 
     client.top = client.bottom - px(tools, FOOTER);
-    const wchar_t *info = tools->stats ? tools->rates : L"Drag header to move";
+    const wchar_t *info = tools->stats ? tools->rates : tools->labels[MSG_MOVE];
     COLORREF color = RGB(162, 214, 240);
     uint64_t now = SDL_GetTicks();
-    wchar_t timer[48];
-    if (tools->clip) {
+    wchar_t timer[64];
+    if (tools->mp4 == SC_QUICK_WAITING) {
+        info = tools->labels[MSG_WAIT];
+    } else if (tools->mp4 == SC_QUICK_RECORDING) {
+        unsigned elapsed = (unsigned) ((now - tools->mp4_started) / 1000);
+        swprintf(timer, ARRAY_LEN(timer), L"MP4  %02u:%02u  %ls",
+                 elapsed / 60, elapsed % 60,
+                 tools->mp4_audio ? L"" : tools->labels[MSG_MUTED]);
+        info = timer;
+        color = RGB(255, 158, 158);
+    } else if (tools->clip) {
         unsigned elapsed = (unsigned) ((now - tools->clip->times[0]) / 1000);
-        swprintf(timer, ARRAY_LEN(timer), L"GIF  %us / %us   (no audio)",
-                 elapsed, SC_CLIP_SECONDS);
+        swprintf(timer, ARRAY_LEN(timer), L"GIF  %us / %us   %ls",
+                 elapsed, SC_CLIP_SECONDS, tools->labels[MSG_MUTED]);
         info = timer;
         color = RGB(255, 158, 158);
     } else if (now < tools->notice_end) {
@@ -383,7 +482,9 @@ panel_event(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
             bool muted = (item->itemState & ODS_DISABLED)
                       || (index < EDIT && tools->editing && tools->excluded[index]);
             COLORREF bg = selected ? RGB(37, 100, 145)
-                        : index == GIF && tools->clip ? RGB(167, 47, 67)
+                        : (index == GIF && tools->clip)
+                            || (index == MP4 && tools->mp4 == SC_QUICK_RECORDING)
+                        ? RGB(167, 47, 67)
                         : RGB(49, 64, 81);
             draw_label(tools, item->hDC, item->rcItem, label,
                        muted ? RGB(152, 165, 176) : RGB(248, 250, 252), bg);
@@ -413,14 +514,14 @@ create_panel(struct sc_mirror_tools *tools, SDL_Window *window) {
 
     tools->pending = BUTTON_COUNT;
     tools->panel = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-        cls.lpszClassName, L"Mirror tools", WS_POPUP | WS_CLIPCHILDREN,
+        cls.lpszClassName, tools->labels[MSG_TITLE], WS_POPUP | WS_CLIPCHILDREN,
         0, 0, 1, 1, tools->owner, NULL, cls.hInstance, tools);
     if (!tools->panel) {
         return false;
     }
 
     for (unsigned i = 0; i < BUTTON_COUNT; ++i) {
-        tools->buttons[i] = CreateWindowExW(0, L"BUTTON", labels[i],
+        tools->buttons[i] = CreateWindowExW(0, L"BUTTON", tools->labels[i],
             WS_CHILD | BS_OWNERDRAW, 0, 0, 1, 1, tools->panel,
             (HMENU) (uintptr_t) (i + 1), cls.hInstance, NULL);
         if (!tools->buttons[i]) {
@@ -435,7 +536,11 @@ create_panel(struct sc_mirror_tools *tools, SDL_Window *window) {
 static bool
 available(const struct sc_mirror_tools *tools, const struct sc_screen *screen,
           enum action action) {
+    bool recording = tools->mp4 == SC_QUICK_RECORDING || tools->mp4 == SC_QUICK_WAITING;
     if (action == HIDE) {
+        if (recording) {
+            return false;
+        }
         const struct sc_input_manager *im = &screen->im;
         bool claimed;
         sc_shortcut_map_match(&im->shortcuts, SDLK_F8, im->sdl_shortcut_mods,
@@ -453,6 +558,12 @@ available(const struct sc_mirror_tools *tools, const struct sc_screen *screen,
             && ((action == DISPLAY_ON || action == DISPLAY_OFF || action == ROTATE)
                  || screen->im.binding.kp);
     }
+    if (action == MP4) {
+        return !tools->clip && (tools->mp4 == SC_QUICK_READY || recording);
+    }
+    if (recording && (action == GIF || action == EDIT)) {
+        return false;
+    }
     if (action == MINI) {
         return !(SDL_GetWindowFlags(screen->window)
                & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN));
@@ -467,15 +578,22 @@ static const wchar_t *
 button_label(const struct sc_mirror_tools *tools, const struct sc_screen *screen,
              enum action action) {
     switch (action) {
-        case GIF: return tools->clip ? L"Stop GIF" : labels[action];
-        case FREEZE: return screen->paused ? L"Resume view" : labels[action];
-        case EDIT: return tools->editing ? L"Done" : labels[action];
-        case MINI: return tools->mini ? L"Restore size" : labels[action];
-        case STATS: return tools->stats ? L"Hide FPS" : labels[action];
+        case MP4:
+            switch (tools->mp4) {
+                case SC_QUICK_WAITING: return tools->labels[MSG_CANCEL_MP4];
+                case SC_QUICK_RECORDING: return tools->labels[MSG_STOP_MP4];
+                case SC_QUICK_SAVING: return tools->labels[MSG_SAVING_MP4];
+                default: return tools->labels[action];
+            }
+        case GIF: return tools->clip ? tools->labels[MSG_STOP_GIF] : tools->labels[action];
+        case FREEZE: return screen->paused ? tools->labels[MSG_RESUME] : tools->labels[action];
+        case EDIT: return tools->editing ? tools->labels[MSG_DONE] : tools->labels[action];
+        case MINI: return tools->mini ? tools->labels[MSG_RESTORE] : tools->labels[action];
+        case STATS: return tools->stats ? tools->labels[MSG_HIDE_STATS] : tools->labels[action];
         case PIN:
             return SDL_GetWindowFlags(screen->window) & SDL_WINDOW_ALWAYS_ON_TOP
-                 ? L"Unpin" : labels[action];
-        default: return labels[action];
+                 ? tools->labels[MSG_UNPIN] : tools->labels[action];
+        default: return tools->labels[action];
     }
 }
 
@@ -491,7 +609,7 @@ layout(struct sc_mirror_tools *tools, struct sc_screen *screen) {
     RECT work = monitor.rcWork;
     float scale = SDL_GetWindowDisplayScale(screen->window);
     int dpi = (int) (96 * (scale ? scale : 1));
-    int max_h = HEADER + FOOTER + ROW * (BUTTON_COUNT / 2);
+    int max_h = HEADER + FOOTER + ROW * ((BUTTON_COUNT + 1) / 2);
     dpi = SDL_min(dpi, (work.bottom - work.top) * 96 / max_h);
     dpi = SDL_min(dpi, (work.right - work.left) * 96 / (COL * 2 + GAP));
     dpi = SDL_max(1, dpi);
@@ -517,7 +635,7 @@ layout(struct sc_mirror_tools *tools, struct sc_screen *screen) {
         const wchar_t *title = button_label(tools, screen, i);
         if (tools->editing && i < EDIT) {
             swprintf(edit, ARRAY_LEN(edit), L"%ls %ls",
-                     tools->excluded[i] ? L"+" : L"-", labels[i]);
+                     tools->excluded[i] ? L"+" : L"-", tools->labels[i]);
             title = edit;
         }
         GetWindowTextW(button, current, ARRAY_LEN(current));
@@ -530,10 +648,11 @@ layout(struct sc_mirror_tools *tools, struct sc_screen *screen) {
             EnableWindow(button, enabled);
         }
         if (tools->reflow) {
+            bool span = i == HIDE && !(visible % 2);
             int x = GAP + COL * (visible % 2);
             int y = HEADER + ROW * (visible / 2);
             SetWindowPos(button, NULL, px(tools, x), px(tools, y),
-                         px(tools, COL - GAP), px(tools, ROW - GAP),
+                         px(tools, (span ? 2 : 1) * COL - GAP), px(tools, ROW - GAP),
                          SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         }
         ++visible;
@@ -586,7 +705,7 @@ toggle_mini(struct sc_mirror_tools *tools, SDL_Window *window) {
 
 static void
 run_action(struct sc_mirror_tools *tools, struct sc_screen *screen,
-           enum action action) {
+           enum action action, struct sc_quick_record *capture) {
     if (!available(tools, screen, action)) {
         return;
     }
@@ -608,16 +727,27 @@ run_action(struct sc_mirror_tools *tools, struct sc_screen *screen,
         case COPY_IMAGE: {
             SDL_Surface *image = sc_screen_capture(screen);
             if (!image) {
-                notice(tools, L"Capture failed");
+                notice(tools, tools->labels[MSG_CAPTURE_FAILED]);
             } else if (action == SNAPSHOT) {
                 save_capture(tools, image, NULL);
             } else {
                 bool ok = copy_image(tools->owner, image);
                 SDL_DestroySurface(image);
-                notice(tools, ok ? L"Image copied" : L"Copy failed");
+                notice(tools, ok ? tools->labels[MSG_COPIED] : tools->labels[MSG_COPY_FAILED]);
             }
             break;
         }
+        case MP4:
+            if (tools->mp4 == SC_QUICK_READY) {
+                char *file = capture_path(SDL_FOLDER_VIDEOS, "mp4");
+                if (!file || !sc_quick_record_start(capture, file)) {
+                    notice(tools, tools->labels[MSG_MP4_FAILED]);
+                }
+                SDL_free(file);
+            } else {
+                sc_quick_record_stop(capture);
+            }
+            break;
         case GIF:
             if (tools->clip) {
                 finish_clip(tools, SDL_GetTicks());
@@ -641,8 +771,8 @@ run_action(struct sc_mirror_tools *tools, struct sc_screen *screen,
         case EDIT:
             tools->editing = !tools->editing;
             tools->reflow = true;
-            notice(tools, tools->editing ? L"Select tools to show or hide"
-                                          : L"Layout set for this window");
+            notice(tools, tools->editing ? tools->labels[MSG_CHOOSE]
+                                          : tools->labels[MSG_LAYOUT]);
             break;
         case HIDE:
             screen->tools_hidden = true;
@@ -674,6 +804,7 @@ sc_mirror_tools_suspend(struct sc_mirror_tools *tools) {
     tools->editing = false;
     tools->dragging = false;
     tools->generation = 0;
+    tools->mp4 = SC_QUICK_UNAVAILABLE;
     tools->pending = BUTTON_COUNT;
 }
 
@@ -687,7 +818,8 @@ sc_mirror_tools_destroy(struct sc_mirror_tools *tools) {
 }
 
 void
-sc_mirror_tools_poll(struct sc_mirror_tools **slot, struct sc_screen *screen) {
+sc_mirror_tools_poll(struct sc_mirror_tools **slot, struct sc_screen *screen,
+                     struct sc_quick_record *capture) {
     if (!screen->video || !screen->window_shown || screen->reconnecting
             || !sc_input_manager_is_ready(&screen->im)) {
         return;
@@ -696,6 +828,16 @@ sc_mirror_tools_poll(struct sc_mirror_tools **slot, struct sc_screen *screen) {
         *slot = calloc(1, sizeof(**slot));
         if (!*slot) {
             return;
+        }
+
+        // Copy once. Localized text is always data, never a format string.
+        for (size_t i = 0; i < MESSAGE_COUNT; ++i) {
+            wchar_t *dest = (*slot)->labels[i];
+            DWORD capacity = ARRAY_LEN((*slot)->labels[i]);
+            DWORD n = GetEnvironmentVariableW(messages[i].name, dest, capacity);
+            if (!n || n >= capacity || wcspbrk(dest, L"\r\n\t")) {
+                wcscpy(dest, messages[i].fallback);
+            }
         }
     }
 
@@ -723,9 +865,22 @@ sc_mirror_tools_poll(struct sc_mirror_tools **slot, struct sc_screen *screen) {
         enum action action = tools->pending;
         tools->pending = BUTTON_COUNT;
         if (!hidden && !screen->tools_hidden) {
-            run_action(tools, screen, action);
+            run_action(tools, screen, action, capture);
             tools->last_layout = 0;
             InvalidateRect(tools->panel, NULL, FALSE);
+        }
+    }
+    enum sc_quick_state state = sc_quick_record_poll(capture, &tools->mp4_audio);
+    if (tools->mp4 != state) {
+        tools->mp4 = state;
+        tools->last_layout = 0;
+        InvalidateRect(tools->panel, NULL, FALSE);
+        switch (state) {
+            case SC_QUICK_RECORDING: tools->mp4_started = SDL_GetTicks(); break;
+            case SC_QUICK_SAVED: notice(tools, tools->labels[MSG_MP4_SAVED]); break;
+            case SC_QUICK_CANCELLED: notice(tools, tools->labels[MSG_CANCELLED]); break;
+            case SC_QUICK_FAILED: notice(tools, tools->labels[MSG_MP4_FAILED]); break;
+            default: break;
         }
     }
     if (hidden || screen->tools_hidden) {
@@ -745,8 +900,8 @@ sc_mirror_tools_poll(struct sc_mirror_tools **slot, struct sc_screen *screen) {
     if (elapsed >= STATS_MS) {
         unsigned fps = (screen->presented - tools->last_frames) * 1000 / elapsed;
         unsigned skipped = screen->skipped - tools->last_skipped;
-        swprintf(tools->rates, ARRAY_LEN(tools->rates), L"%u FPS   %u skipped",
-                 fps, skipped);
+        swprintf(tools->rates, ARRAY_LEN(tools->rates), L"%u FPS   %u %ls",
+                 fps, skipped, tools->labels[MSG_SKIPPED]);
         tools->stats_start = now;
         tools->last_frames = screen->presented;
         tools->last_skipped = screen->skipped;

@@ -23,6 +23,10 @@ struct sc_decoder {
     bool frame_decoded; // this stream session only
     AVFrame *frame;
 #ifdef HAVE_D3D11VA
+    AVBufferRef *renderer_device; // borrowed from session through demux join
+    AVBufferRef *surface_budget;
+    AVBufferRef *display_pool;
+    bool buffered;
     AVFrame *downloaded;
     AVFrame *planar;
 #endif

@@ -12,13 +12,15 @@ public sealed class MachineNativeHost : INativeHost
     private readonly string serverPath;
     private readonly string adbExecutablePath;
     private readonly bool enableOpenScreenMdnsCompatibility;
+    private readonly Func<IReadOnlyDictionary<string, string>>? panelLabels;
 
     public bool UsesMachineProtocol => true;
 
     /// <summary>Captures absolute, existing runtime components before any child is created.</summary>
     public MachineNativeHost(string nativeExecutablePath, string serverPath, string adbExecutablePath,
-        bool enableOpenScreenMdnsCompatibility = false)
+        bool enableOpenScreenMdnsCompatibility = false, Func<IReadOnlyDictionary<string, string>>? panelLabels = null)
     {
+        this.panelLabels = panelLabels;
         this.nativeExecutablePath = RequireFile(nativeExecutablePath);
         this.serverPath = RequireFile(serverPath);
         this.adbExecutablePath = RequireFile(adbExecutablePath);
@@ -86,6 +88,30 @@ public sealed class MachineNativeHost : INativeHost
         startInfo.Environment.Remove("SCRCPY_RECONNECT_SERIAL");
 
         startInfo.Environment.Remove("ANDROID_SERIAL");
+        startInfo.Environment.Remove("SC_AUDIO_PACKAGE");
+
+        if (request.AudioPackage is { } package)
+        {
+            startInfo.Environment["SC_AUDIO_PACKAGE"] = package;
+        }
+
+        foreach (string key in startInfo.Environment.Keys.Where(key =>
+            key.StartsWith("SC_PANEL_", StringComparison.OrdinalIgnoreCase)).ToArray())
+        {
+            startInfo.Environment.Remove(key);
+        }
+
+        if (panelLabels is not null)
+        {
+            foreach (var (key, value) in panelLabels())
+            {
+                if (key.Length is > 0 and <= 32 && key.All(char.IsAsciiLetterOrDigit) &&
+                    value.Length is > 0 and <= 60 && !value.Any(char.IsControl))
+                {
+                    startInfo.Environment["SC_PANEL_" + key] = value;
+                }
+            }
+        }
 
         if (enableOpenScreenMdnsCompatibility)
         {

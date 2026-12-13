@@ -96,6 +96,7 @@ if host_machine.system() == 'windows'
         'src/util/command.c',
         'src/sys/win/file.c',
         'src/sys/win/mirror_clip.c',
+        'src/sys/win/quick_record.c',
         'src/sys/win/mirror_tools.c',
         'src/sys/win/process.c',
         'src/ipc/ipc_frame.c',
@@ -276,7 +277,7 @@ if get_option('buildtype') == 'debug'
             texture_link_args += '-Wl,--wrap=' + symbol
         endforeach
         texture_test = executable('test_texture_ports', [
-            'tests/test_texture_ports.c', 'src/texture.c', 'src/util/log.c',
+            'tests/test_texture_ports.c', 'src/texture.c', 'src/hwdec.c', 'src/util/log.c',
         ], include_directories: src_dir, dependencies: dependencies,
            link_args: texture_link_args)
         test('test_texture_ports', texture_test)
@@ -688,6 +689,15 @@ if get_option('buildtype') == 'debug'
          args: ['--selftest', meson.project_source_root() / '../../spec/device-protocol/golden'])
 
     if host_machine.system() == 'windows'
+        quick_record_test = executable('test_quick_record', [
+            'tests/test_quick_record.c', 'src/sys/win/quick_record.c',
+            'src/trait/packet_source.c', 'src/recorder.c', 'src/options.c',
+            'src/util/str.c', 'src/util/strbuf.c', 'src/util/memory.c',
+            'src/util/thread.c', 'src/util/tick.c', 'src/util/log.c', 'src/compat.c',
+        ], include_directories: src_dir, dependencies: dependencies,
+           link_args: ['-Wl,--wrap=sc_tick_now'])
+        test('test_quick_record', quick_record_test)
+
         mirror_clip_test = executable('test_mirror_clip', [
             'tests/test_mirror_clip.c',
             'src/sys/win/mirror_clip.c',

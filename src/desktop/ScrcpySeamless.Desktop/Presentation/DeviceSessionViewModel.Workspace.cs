@@ -12,6 +12,17 @@ public sealed partial class DeviceSessionViewModel
 
     public string SessionLabel => capturedProfileLabel ?? SelectedLaunchProfile?.Label ?? text.Get("sessions.newEntry");
 
+    internal INativeSession? PreviewSource
+    {
+        get
+        {
+            lock (gate)
+            {
+                return stopping || shuttingDown ? null : session;
+            }
+        }
+    }
+
     internal void AttachOwnershipRegistry(ControlCenterSessions registry)
     {
         if (ownershipRegistry is not null || HasOwnedSession)

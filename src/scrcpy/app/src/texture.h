@@ -14,6 +14,7 @@
 enum sc_texture_type {
     SC_TEXTURE_TYPE_FRAME,
     SC_TEXTURE_TYPE_ICON,
+    SC_TEXTURE_TYPE_D3D11,
 };
 
 struct sc_texture {
@@ -24,6 +25,8 @@ struct sc_texture {
     enum sc_texture_type texture_type;
     // Only valid for a frame texture.
     SDL_Colorspace frame_colorspace;
+    // D3D11 texture allocations include codec padding outside the visible frame.
+    SDL_FRect visible;
 
     struct sc_opengl gl;
 

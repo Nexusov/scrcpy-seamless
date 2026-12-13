@@ -98,21 +98,35 @@ public sealed class PresentationText
                 AddVirtualDisplayName(locale, translated);
             }
 
-            // Offline upgrades keep installed RC4 packs. Never fill a partially supplied set.
-            if (!translated.Keys.Any(key => key.StartsWith("tools.", StringComparison.Ordinal)))
+            // Installed RC4 and RC5 packs lack whole groups. Never repair partial downloads.
+            if (!CompleteGroup("tools.", "LaunchTools") || !CompleteGroup("panel.", "MirrorControls"))
             {
-                using var additions = ReadResource("ScrcpySeamless.Desktop.Resources.Options.LaunchTools.json");
+                return false;
+            }
 
-                if (additions.RootElement.TryGetProperty(locale, out var fields))
+            bool CompleteGroup(string prefix, string resource)
+            {
+                if (translated.Keys.Any(key => key.StartsWith(prefix, StringComparison.Ordinal)))
                 {
-                    foreach (var field in fields.EnumerateObject())
+                    return true;
+                }
+
+                using var additions = ReadResource($"ScrcpySeamless.Desktop.Resources.Options.{resource}.json");
+
+                if (!additions.RootElement.TryGetProperty(locale, out var fields))
+                {
+                    return false;
+                }
+
+                foreach (var field in fields.EnumerateObject())
+                {
+                    if (!translated.TryAdd(field.Name, field.Value.GetString()!))
                     {
-                        if (!translated.TryAdd(field.Name, field.Value.GetString()!))
-                        {
-                            return false;
-                        }
+                        return false;
                     }
                 }
+
+                return true;
             }
 
             if (translated.Count != English.Count || translated["app.title"] != English["app.title"])
@@ -139,6 +153,10 @@ public sealed class PresentationText
             ? value
             : throw new KeyNotFoundException($"Missing Desktop text resource: {key}");
     }
+
+    internal IReadOnlyDictionary<string, string> PanelLabels() => values
+        .Where(pair => pair.Key.StartsWith("panel.", StringComparison.Ordinal))
+        .ToDictionary(pair => pair.Key["panel.".Length..], pair => pair.Value);
 
     internal string GetOrDefault(string key, string fallback) => values.GetValueOrDefault(key, fallback);
 

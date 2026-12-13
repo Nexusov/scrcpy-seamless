@@ -42,8 +42,10 @@ public sealed class LanguageSettingsTests
         }
     }
 
-    [Fact]
-    public void OfflineRc4UpgradeOnlyAcceptsPinnedCompletePreviousPacks()
+    [Theory]
+    [InlineData("devices.live.watchUsb", false)]
+    [InlineData("panel.back", true)]
+    public void OfflineUpgradeOnlyAcceptsPinnedCompletePreviousPacks(string firstAddition, bool fromRc5)
     {
         using var root = new PreferencesTestDirectory();
         var catalog = LanguageSettingsViewModel.Catalog;
@@ -55,9 +57,9 @@ public sealed class LanguageSettingsTests
         foreach (var pack in catalog)
         {
             string json = Encoding.UTF8.GetString(Pack(pack.Locale));
-            int split = json.IndexOf(",\n    \"devices.live.watchUsb\"", StringComparison.Ordinal);
+            int split = json.IndexOf($",\n    \"{firstAddition}\"", StringComparison.Ordinal);
             var prior = Encoding.UTF8.GetBytes(json[..split] + "\n  }\n}\n");
-            Assert.Equal(pack.PreviousSha256, Convert.ToHexStringLower(SHA256.HashData(prior)));
+            Assert.Equal(fromRc5 ? pack.Rc5Sha256 : pack.PreviousSha256, Convert.ToHexStringLower(SHA256.HashData(prior)));
             string path = Path.Combine(folder, pack.Locale + ".json");
             File.WriteAllBytes(path, prior);
             var restored = store.ReadInstalled(pack.Locale);
@@ -65,6 +67,15 @@ public sealed class LanguageSettingsTests
             Assert.True(PresentationText.TryReadPack(restored, pack.Locale, out var messages));
             Assert.True(PresentationText.TryReadPack(Pack(pack.Locale), pack.Locale, out var current));
             Assert.Equal(current!["tools.title"], messages!["tools.title"]);
+            var panel = new PresentationText(messages).PanelLabels();
+            Assert.Equal(47, panel.Count);
+            Assert.Equal(current["panel.back"], panel["back"]);
+            Assert.All(panel, pair =>
+            {
+                Assert.All(pair.Key, letter => Assert.True(char.IsAsciiLetterOrDigit(letter)));
+                Assert.InRange(pair.Value.Length, 1, 60);
+                Assert.DoesNotContain(pair.Value, char.IsControl);
+            });
             File.AppendAllText(path, " ");
             Assert.Null(store.ReadInstalled(pack.Locale));
         }

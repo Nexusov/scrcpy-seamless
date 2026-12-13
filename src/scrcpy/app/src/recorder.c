@@ -500,10 +500,12 @@ sc_recorder_open_output_file(struct sc_recorder *recorder) {
         return false;
     }
 
-    recorder->ctx = avformat_alloc_context();
     if (!recorder->ctx) {
-        LOG_OOM();
-        return false;
+        recorder->ctx = avformat_alloc_context();
+        if (!recorder->ctx) {
+            LOG_OOM();
+            return false;
+        }
     }
 
     bool opened;
@@ -767,7 +769,9 @@ sc_recorder_process_packets(struct sc_recorder *recorder) {
         }
 
         if (pts_origin == AV_NOPTS_VALUE) {
-            if (!recorder->audio && video_pkt) {
+            // Live capture discards audio before the keyframe. Its origin
+            // never needs to wait for an optional audio stream to catch up.
+            if ((!recorder->audio || recorder->live) && video_pkt) {
                 pts_origin = video_pkt->pts;
             } else if (!recorder->video && audio_pkt) {
                 pts_origin = audio_pkt->pts;
@@ -833,8 +837,14 @@ sc_recorder_process_packets(struct sc_recorder *recorder) {
 
     // Write the last video packet
     if (video_pkt_previous) {
-        // assign an arbitrary duration to the last packet
-        video_pkt_previous->duration = 100000;
+        // The stopping thread publishes this timestamp under mutex, before
+        // the worker observes a stopped, empty queue. File drain adds no time.
+        int64_t duration = 100000;
+        if (recorder->live) {
+            int64_t elapsed = SC_TICK_TO_US(recorder->live_stopped - recorder->live_started);
+            duration = MAX(duration, elapsed - video_pkt_previous->pts);
+        }
+        video_pkt_previous->duration = duration;
         bool ok = sc_recorder_write_video(recorder, video_pkt_previous);
         if (!ok) {
             LOGE("Could not record last video packet");
@@ -1155,6 +1165,7 @@ sc_recorder_init(struct sc_recorder *recorder, const char *filename,
     sc_vecdeque_init(&recorder->audio_queue);
     recorder->stopped = false;
     recorder->admission_failed = false;
+    recorder->live = false;
     recorder->retained_packets = recorder->retained_bytes = 0;
 
     recorder->video_init = false;
@@ -1221,6 +1232,49 @@ sc_recorder_start(struct sc_recorder *recorder) {
     return true;
 }
 
+// Set up the streams before the writer starts. The demuxer can then enqueue
+// the keyframe immediately, without waiting for any file-system operation.
+bool
+sc_recorder_start_live(struct sc_recorder *recorder, const AVCodecParameters *video,
+                       const AVCodecParameters *audio) {
+    assert(!recorder->ctx && recorder->video && recorder->audio == !!audio);
+    const AVOutputFormat *format = find_muxer(sc_recorder_get_format_name(recorder->format));
+    if (!format) {
+        return false;
+    }
+    recorder->ctx = avformat_alloc_context();
+    if (!recorder->ctx) {
+        return false;
+    }
+    recorder->ctx->oformat = (AVOutputFormat *) format;
+    AVStream *stream = avformat_new_stream(recorder->ctx, NULL);
+    if (!stream || avcodec_parameters_copy(stream->codecpar, video) < 0) {
+        goto fail;
+    }
+    recorder->video_stream.index = stream->index;
+    recorder->video_init = true;
+
+    if (audio) {
+        stream = avformat_new_stream(recorder->ctx, NULL);
+        if (!stream || avcodec_parameters_copy(stream->codecpar, audio) < 0) {
+            goto fail;
+        }
+        recorder->audio_stream.index = stream->index;
+        recorder->audio_init = true;
+    }
+
+    recorder->live = true;
+    recorder->live_started = recorder->live_stopped = sc_tick_now();
+    if (sc_recorder_start(recorder)) {
+        return true;
+    }
+
+fail:
+    avformat_free_context(recorder->ctx);
+    recorder->ctx = NULL;
+    return false;
+}
+
 void
 sc_recorder_set_exclusive_output(struct sc_recorder *recorder) {
     assert(!recorder->output_ready && !recorder->ctx);
@@ -1243,6 +1297,9 @@ sc_recorder_get_result(const struct sc_recorder *recorder) {
 void
 sc_recorder_stop(struct sc_recorder *recorder) {
     sc_mutex_lock(&recorder->mutex);
+    if (recorder->live && !recorder->stopped) {
+        recorder->live_stopped = sc_tick_now();
+    }
     recorder->stopped = true;
     sc_cond_broadcast(&recorder->cond);
     sc_mutex_unlock(&recorder->mutex);

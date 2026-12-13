@@ -5,12 +5,12 @@ using System.Text.RegularExpressions;
 
 namespace ScrcpySeamless.Infrastructure.Localization;
 
-public sealed record LanguagePack(string Locale, string Name, int Bytes, string Sha256, string? PreviousSha256 = null);
+public sealed record LanguagePack(string Locale, string Name, int Bytes, string Sha256, string? PreviousSha256 = null, string? Rc5Sha256 = null);
 
 /// <summary>Installs only catalogued packs. The primary Desktop serializes changes within its data root.</summary>
 public sealed class LanguagePackStore : IDisposable
 {
-    private const string BaseUrl = "https://raw.githubusercontent.com/Nexusov/scrcpy-seamless/2.0/portable-ui-rc5/lang/";
+    private const string BaseUrl = "https://raw.githubusercontent.com/Nexusov/scrcpy-seamless/2.0/portable-ui-rc6/lang/";
     private const int MaximumPackBytes = 256 * 1024;
     private const int MaximumLocaleBytes = 7;
     private const int ChunkBytes = 8192;
@@ -70,9 +70,11 @@ public sealed class LanguagePackStore : IDisposable
             return null;
         }
 
-        bool previous = pack.PreviousSha256 is not null &&
-            string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), pack.PreviousSha256, StringComparison.OrdinalIgnoreCase);
-        return (previous ? validate(bytes, locale) : Matches(pack, bytes)) ? bytes : null;
+        string hash = Convert.ToHexString(SHA256.HashData(bytes));
+        bool pinned = (bytes.Length == pack.Bytes && hash.Equals(pack.Sha256, StringComparison.OrdinalIgnoreCase))
+            || hash.Equals(pack.Rc5Sha256, StringComparison.OrdinalIgnoreCase)
+            || hash.Equals(pack.PreviousSha256, StringComparison.OrdinalIgnoreCase);
+        return pinned && validate(bytes, locale) ? bytes : null;
     }
 
     public void Select(string locale)

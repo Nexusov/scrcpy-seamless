@@ -160,7 +160,12 @@ sc_video_bridge_push(struct sc_frame_sink *sink, const AVFrame *frame) {
         container_of(sink, struct sc_video_bridge, frame_sink);
     struct sc_video_ingress *ingress = bridge->ingress;
 
-    if (!frame->buf[0] || !sc_video_bridge_supports_format(frame->format) ||
+    bool supported = sc_video_bridge_supports_format(frame->format);
+#ifdef HAVE_D3D11VA
+    supported |= frame->format == AV_PIX_FMT_D3D11 && frame->hw_frames_ctx
+              && frame->data[0];
+#endif
+    if (!frame->buf[0] || !supported ||
             frame->width <= 0 || frame->width > UINT16_MAX ||
             frame->height <= 0 || frame->height > UINT16_MAX) {
         return false;

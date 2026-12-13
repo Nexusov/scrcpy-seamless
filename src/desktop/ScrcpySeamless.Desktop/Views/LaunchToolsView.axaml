@@ -31,6 +31,10 @@
           <Button Margin="0,0,10,4" Content="{Binding FavoriteLabel}" Command="{Binding Star}" />
           <CheckBox Content="{Binding SeparateLabel}" IsChecked="{Binding Separate, Mode=TwoWay}" />
         </WrapPanel>
+        <CheckBox IsVisible="{Binding HasApp}" IsChecked="{Binding AppAudio, Mode=TwoWay}">
+          <TextBlock Text="{Binding AudioLabel}" TextWrapping="Wrap" />
+        </CheckBox>
+        <TextBlock IsVisible="{Binding AppAudio}" Text="{Binding AudioHint}" TextWrapping="Wrap" Classes="muted" />
       </StackPanel>
       <WrapPanel>
         <Button Margin="0,0,8,4" Content="{Binding SendLabel}" IsEnabled="{Binding CanLoad}" Click="SendImage" />

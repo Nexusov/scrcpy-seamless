@@ -72,6 +72,27 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
 
     public SessionId SessionId { get; }
     public int ProcessId { get; }
+
+    internal nint GetLiveMirrorWindow()
+    {
+        if (exitObserved || completion.IsCompleted)
+        {
+            return 0;
+        }
+
+        try
+        {
+            process.Refresh();
+            nint window = process.MainWindowHandle;
+            return !exitObserved && !process.HasExited ? window : 0;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            // The owned process can finish during a window sample.
+            return 0;
+        }
+    }
+
     public Task<NativeExit> Completion => completion;
     /// <summary>Confirms process exit only. Disposal still has to join the owned I/O and deadlines.</summary>
     public bool ExactChildExitObserved => exitObserved;

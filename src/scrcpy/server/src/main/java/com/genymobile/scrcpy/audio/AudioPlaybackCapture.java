@@ -20,6 +20,7 @@ import java.nio.ByteBuffer;
 public final class AudioPlaybackCapture implements AudioCapture {
 
     private final boolean keepPlayingOnDevice;
+    private final String packageName;
 
     private Class<?> audioPolicyClass; // android.media.audiopolicy.AudioPolicy.class
     private Object audioPolicy; // instance of hidden class android.media.audiopolicy.AudioPolicy
@@ -27,11 +28,12 @@ public final class AudioPlaybackCapture implements AudioCapture {
     private AudioRecord recorder;
     private AudioRecordReader reader;
 
-    public AudioPlaybackCapture(boolean keepPlayingOnDevice) {
+    public AudioPlaybackCapture(boolean keepPlayingOnDevice, String packageName) {
         this.keepPlayingOnDevice = keepPlayingOnDevice;
+        this.packageName = packageName;
     }
 
-    @TargetApi(AndroidVersions.API_26_ANDROID_8_0)
+    @TargetApi(AndroidVersions.API_33_ANDROID_13)
     @SuppressLint("PrivateApi")
     private AudioRecord createAudioRecord() throws AudioCaptureException {
         // See <https://github.com/Genymobile/scrcpy/issues/4380>
@@ -42,10 +44,9 @@ public final class AudioPlaybackCapture implements AudioCapture {
             // AudioMixingRule.Builder audioMixingRuleBuilder = new AudioMixingRule.Builder();
             Object audioMixingRuleBuilder = audioMixingRuleBuilderClass.getConstructor().newInstance();
 
-            int mixRolePlayersConstant = audioMixingRuleClass.getField("MIX_ROLE_PLAYERS").getInt(null);
-            int ruleMatchAttributeUsageConstant = audioMixingRuleClass.getField("RULE_MATCH_ATTRIBUTE_USAGE").getInt(null);
-            Object audioMixingRule = AudioPlaybackRule.build(audioMixingRuleBuilder, mixRolePlayersConstant, ruleMatchAttributeUsageConstant,
-                    Build.VERSION.SDK_INT, usage -> new AudioAttributes.Builder().setUsage(usage).build());
+            Integer uid = packageName == null ? null : AudioPackage.resolveUid(packageName);
+            Object audioMixingRule = AudioPlaybackRule.build(audioMixingRuleBuilder, audioMixingRuleClass, Build.VERSION.SDK_INT,
+                    usage -> new AudioAttributes.Builder().setUsage(usage).build(), uid);
 
             Class<?> audioMixClass = Class.forName("android.media.audiopolicy.AudioMix");
             Class<?> audioMixBuilderClass = Class.forName("android.media.audiopolicy.AudioMix$Builder");
@@ -92,11 +93,23 @@ public final class AudioPlaybackCapture implements AudioCapture {
             // Keep the AudioPolicy instance to unregister on stop()
             this.audioPolicy = audioPolicy;
 
-            // audioPolicy.createAudioRecordSink(audioPolicy);
-            Method createAudioRecordSinkClass = audioPolicyClass.getMethod("createAudioRecordSink", audioMixClass);
-            return (AudioRecord) createAudioRecordSinkClass.invoke(audioPolicy, audioMix);
+            // Package replacement during policy registration must not redirect the capture.
+            if (uid != null && AudioPackage.resolveUid(packageName) != uid) {
+                throw new IllegalStateException("Application UID changed");
+            }
+
+            Method createAudioRecordSink = audioPolicyClass.getMethod("createAudioRecordSink", audioMixClass);
+            AudioRecord sink = (AudioRecord) createAudioRecordSink.invoke(audioPolicy, audioMix);
+            if (sink == null) {
+                throw new IllegalStateException("Playback capture unavailable");
+            }
+            return sink;
         } catch (Exception e) {
-            Ln.e("Could not capture audio playback", e);
+            if (packageName != null) {
+                Ln.e("Cannot capture the selected app's audio exclusively");
+            } else {
+                Ln.e("Could not capture audio playback", e);
+            }
             throw new AudioCaptureException();
         }
     }

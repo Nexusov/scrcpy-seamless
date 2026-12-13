@@ -36,6 +36,11 @@ public sealed class SessionsWorkspaceViewModel : ObservableViewModel
     public ReadOnlyObservableCollection<DeviceSessionViewModel> Entries { get; }
     public ICommand NewSessionCommand { get; }
     public ICommand RemoveSessionCommand { get; }
+    public string GridLabel => text.Get("grid.open");
+    public string DetailsLabel => text.Get("grid.close");
+    public string GridHint => text.Get("grid.hint");
+    public string GridEmpty => text.Get("grid.empty");
+    public string PreviewUnavailable => text.Get("grid.unavailable");
     public string Title => text.Get("sessions.title");
     public string Description => text.Get(Entries.Count == 0 ? "sessions.empty" : "sessions.description");
     public string SelectionLabel => text.Get("sessions.selection");

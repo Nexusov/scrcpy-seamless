@@ -1,3 +1,12 @@
+#include "common.h"
+#ifdef HAVE_D3D11VA
+# define INITGUID
+# define COBJMACROS
+# include <d3d11.h>
+# include <libavutil/hwcontext_d3d11va.h>
+# include <SDL3/SDL.h>
+#endif
+
 #include "hwdec.h"
 
 #include <errno.h>
@@ -14,6 +23,43 @@
 # include <emmintrin.h>
 # define SC_HWDEC_SSE2
 #endif
+
+// Shared-device interop follows scrcpy 5.1 (Apache-2.0). Never hand a
+// single-threaded SDL device to FFmpeg, even if a driver ignores our hint.
+AVBufferRef *
+sc_hwdec_renderer_device(SDL_Renderer *renderer) {
+    SDL_PropertiesID props = SDL_GetRendererProperties(renderer);
+    ID3D11Device *device = SDL_GetPointerProperty(
+        props, SDL_PROP_RENDERER_D3D11_DEVICE_POINTER, NULL);
+    if (!device || (ID3D11Device_GetCreationFlags(device)
+                       & D3D11_CREATE_DEVICE_SINGLETHREADED)) {
+        return NULL;
+    }
+
+    ID3D10Multithread *guard;
+    if (FAILED(ID3D11Device_QueryInterface(device, &IID_ID3D10Multithread,
+                                          (void **) &guard))) {
+        return NULL;
+    }
+    ID3D10Multithread_SetMultithreadProtected(guard, TRUE);
+    bool protected = ID3D10Multithread_GetMultithreadProtected(guard);
+    ID3D10Multithread_Release(guard);
+    if (!protected) {
+        return NULL;
+    }
+
+    AVBufferRef *ref = av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_D3D11VA);
+    if (ref) {
+        AVHWDeviceContext *ctx = (AVHWDeviceContext *) ref->data;
+        AVD3D11VADeviceContext *d3d = ctx->hwctx;
+        ID3D11Device_AddRef(device);
+        d3d->device = device;
+        if (av_hwdevice_ctx_init(ref) < 0) {
+            av_buffer_unref(&ref);
+        }
+    }
+    return ref;
+}
 
 static bool
 sc_hwdec_is_planar(enum AVPixelFormat format) {
@@ -171,6 +217,16 @@ sc_hwdec_to_planar(const AVFrame *downloaded, AVFrame *scratch) {
 
     return scratch;
 }
+
+const AVFrame *
+sc_hwdec_download(const AVFrame *frame, AVFrame *downloaded, AVFrame *planar) {
+    int result = av_hwframe_transfer_data(downloaded, frame, 0);
+    if (result < 0 || av_frame_copy_props(downloaded, frame) < 0) {
+        LOGE("Could not download D3D11VA frame and metadata");
+        return NULL;
+    }
+    return sc_hwdec_to_planar(downloaded, planar);
+}
 #endif
 
 int
@@ -190,8 +246,9 @@ sc_hwdec_open_video(AVCodecContext **ctx, const AVCodec *codec,
     }
 
     if (mode != SC_HWDEC_DISABLED && sc_hwdec_has_d3d11va(codec)) {
-        AVBufferRef *device = NULL;
-        int result = av_hwdevice_ctx_create(&device, AV_HWDEVICE_TYPE_D3D11VA,
+        AVBufferRef *device = (*ctx)->hw_device_ctx;
+        (*ctx)->hw_device_ctx = NULL;
+        int result = device ? 0 : av_hwdevice_ctx_create(&device, AV_HWDEVICE_TYPE_D3D11VA,
                                             NULL, NULL, 0);
 
         if (result >= 0) {
@@ -228,6 +285,7 @@ sc_hwdec_open_video(AVCodecContext **ctx, const AVCodec *codec,
         LOGE("The selected codec does not support D3D11VA in this build");
         return AVERROR(ENOSYS);
     }
+    av_buffer_unref(&(*ctx)->hw_device_ctx);
 #else
     if (mode == SC_HWDEC_D3D11VA) {
         LOGE("D3D11VA is unavailable in this build");

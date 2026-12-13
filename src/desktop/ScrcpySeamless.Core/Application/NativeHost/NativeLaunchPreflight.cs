@@ -40,7 +40,7 @@ public static class NativeLaunchPreflight
         string? revision,
         ProfileId profileId,
         AdbDevice? selectedDevice,
-        SessionId sessionId)
+        SessionId sessionId, string? audioPackage = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
@@ -75,7 +75,8 @@ public static class NativeLaunchPreflight
 
         OptionSelectionResult options = OptionSelectionValidator.EvaluateForDesktop(configuration.Mirroring);
 
-        if (!options.IsValid)
+        if (!options.IsValid || (audioPackage is not null &&
+            !NativeStartRequest.HasAudioFilter(configuration.Mirroring, audioPackage)))
         {
             return new NativeLaunchPreparation(null, NativeLaunchFailure.UnsupportedOption, options.Diagnostics);
         }
@@ -96,7 +97,7 @@ public static class NativeLaunchPreflight
         }
 
         NativeStartRequest request = new(sessionId, plan, configuration.Mirroring,
-            selectedDevice.Serial, transport.Value, reconnectEndpoint, revision);
+            selectedDevice.Serial, transport.Value, reconnectEndpoint, revision, audioPackage);
         return new NativeLaunchPreparation(request, NativeLaunchFailure.None, []);
     }
 

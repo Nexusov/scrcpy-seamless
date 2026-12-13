@@ -34,6 +34,7 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Resources/Options/VirtualDisplayName.json" />
     <EmbeddedResource Include="Resources/Options/LaunchTools.json" />
+    <EmbeddedResource Include="Resources/Options/MirrorControls.json" />
     <EmbeddedResource Include="../../../lang/catalog.json">
       <WithCulture>false</WithCulture>
       <LogicalName>ScrcpySeamless.Desktop.Resources.LanguageCatalog.json</LogicalName>

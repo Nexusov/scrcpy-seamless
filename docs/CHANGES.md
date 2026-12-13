@@ -1,5 +1,29 @@
 # Changes from scrcpy 4.0
 
+## Portable 2.0 RC6
+
+- In **Sessions**, open the grid to see the running mirrors. Windows DWM
+  draws the client areas of existing windows. Click a tile to request focus
+  for its session. Esc returns to details. A minimized or unavailable window
+  retains its tile without a live image.
+- In **Devices**, load the phone's apps, select one and enable audio from
+  that app only. This one-launch filter requires Android 13+, playback capture
+  and a matching full package. Shared app identities and unsupported filters
+  fail closed. Apps may opt out or produce silence. Reset the selection to
+  restore normal audio. The muted Presentation preset conflicts with the filter.
+- **Record MP4** on the mirror toolbar writes to the Windows Videos folder
+  without re-encoding. Recording waits for a new keyframe. Press again to
+  cancel while waiting or finish while recording. A stream change or disconnect
+  ends that clip. Use a video codec other than VP8. Audio is included only
+  when AAC or Opus is ready at the start. Check the mute indicator.
+- Toolbar messages follow the selected Desktop language on each new mirror.
+  All 14 optional language packs include the controls and recording states.
+- Compatible NV12 frames stay on the GPU between D3D11VA decode and SDL3
+  Direct3D 11 presentation. One GPU texture copy remains. The CPU path
+  handles incompatible frames, renderers and surface pressure. This adapts
+  the shared-device approach in Genymobile/scrcpy v5.1 (Apache-2.0,
+  3d624f8bab1295f3e8afc104296024128f62189a, hwdec.c and interop_d3d11va.c).
+
 ## Portable 2.0 RC5
 
 - Devices groups a USB connection with its verified Wi-Fi route. The
@@ -20,9 +44,9 @@
   show it. It supports navigation, volume, screen power, a local freeze,
   compact mode, pinning, FPS, PNG to Pictures, clipboard image copy and
   silent GIF clips to Videos (up to 15 seconds at 5 fps). Customize and
-  Dock affect that window. The strip currently uses English labels.
+  Dock affect that window. The RC5 strip used English labels.
 - On x64, the D3D11VA download path splits NV12 chroma with SSE2 and
-  copies contiguous luma in one pass. Rendering still uses system memory.
+  copies contiguous luma in one pass. RC5 rendering used system memory.
 
 ## Windows x64 development source
 

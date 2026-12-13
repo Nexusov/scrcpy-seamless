@@ -34,16 +34,28 @@ public sealed class NativeStartRequest
     public TransportKind SelectedTransport { get; }
     public NetworkEndpoint? ReconnectEndpoint { get; }
     public string? ConfigurationRevision { get; }
+    public string? AudioPackage { get; }
     public MirroringPreferences Mirroring => new()
     {
         Reconnect = reconnect,
         Options = new Dictionary<string, JsonElement>(options, StringComparer.Ordinal),
     };
 
+    internal static bool HasAudioFilter(MirroringPreferences mirroring, string package)
+    {
+        var values = mirroring.Options;
+        return package.Length is > 0 and <= 255 &&
+            System.Text.RegularExpressions.Regex.IsMatch(package, @"\A[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*\z") &&
+            values.TryGetValue("start-app", out var app) && app.ValueKind == JsonValueKind.String && app.GetString() == package &&
+            values.TryGetValue("audio-source", out var source) && source.ValueKind == JsonValueKind.String && source.GetString() == "playback" &&
+            values.TryGetValue("require-audio", out var required) && required.ValueKind == JsonValueKind.True &&
+            !values.ContainsKey("no-audio");
+    }
+
     /// <summary>Captures validated mirroring preferences without retaining a mutable caller dictionary.</summary>
     public NativeStartRequest(SessionId sessionId, ConnectionPlan plan, MirroringPreferences mirroring,
         string selectedAdbSerial, TransportKind selectedTransport,
-        NetworkEndpoint? reconnectEndpoint, string? configurationRevision)
+        NetworkEndpoint? reconnectEndpoint, string? configurationRevision, string? audioPackage = null)
     {
         if (sessionId.Value == Guid.Empty)
         {
@@ -69,6 +81,12 @@ public sealed class NativeStartRequest
             throw new ArgumentException("A configuration revision cannot be empty.", nameof(configurationRevision));
         }
 
+        if (audioPackage is not null && !HasAudioFilter(mirroring, audioPackage))
+        {
+            throw new ArgumentException("App audio requires a matching app and mandatory playback capture.", nameof(audioPackage));
+        }
+
+        AudioPackage = audioPackage;
         SessionId = sessionId;
         Plan = plan;
         SelectedAdbSerial = selectedAdbSerial;

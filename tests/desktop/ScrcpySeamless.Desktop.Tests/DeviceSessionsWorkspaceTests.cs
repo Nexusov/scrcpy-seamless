@@ -1,6 +1,11 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Controls.Primitives;
+using ScrcpySeamless.Desktop.Views;
+using ScrcpySeamless.Infrastructure.NativeHost;
 using Avalonia.VisualTree;
 using ScrcpySeamless.Core;
 using ScrcpySeamless.Core.Adb;
@@ -16,6 +21,62 @@ namespace ScrcpySeamless.Desktop.Tests;
 
 public sealed partial class DeviceSessionViewModelTests
 {
+    [Fact]
+    public void GridCentersTheEntireClientWithinThePhysicalTile()
+    {
+        Assert.Equal((132, 20, 45, 80), MirrorThumbnail.Fit(15, 20, 280, 80, 1080, 1920));
+        Assert.Equal((15, 137, 80, 45), MirrorThumbnail.Fit(15, 20, 80, 280, 1920, 1080));
+    }
+
+    [AvaloniaFact]
+    public async Task GridShowsLiveOwnersRoutesOnlyTheirFocusAndReturnsToDetails()
+    {
+        using Fixture fixture = new();
+        WorkspaceScenario scenario = await CreateWorkspaceAsync(fixture, interactive: true);
+        var workspace = scenario.Workspace;
+        var view = new SessionsView { DataContext = workspace };
+        Window window = new() { Content = view, Width = 560, Height = 410 };
+        window.Show();
+        try
+        {
+            var open = view.FindControl<Button>("OpenGrid")!;
+            var tiles = view.FindControl<UniformGrid>("Tiles")!;
+            open.RaiseEvent(new(Button.ClickEvent));
+            Assert.True(view.FindControl<TextBlock>("EmptyGrid")!.IsVisible);
+            var first = workspace.Entries[0];
+            await first.MirrorAsync();
+            scenario.Composition.Devices.SelectedDeviceChoice = scenario.Composition.Devices.ObservedDevices[1];
+            var second = workspace.AddSession()!;
+            second.SelectedLaunchProfile = second.ProfileChoices[1];
+            await second.MirrorAsync();
+            view.RefreshGrid();
+            window.UpdateLayout();
+            Assert.Equal(2, tiles.Children.Count);
+            var tile = Assert.IsType<Button>(tiles.Children[0]);
+            Assert.True(tile.Bounds.Width > 0 && tile.Bounds.Height > 0);
+            tile.RaiseEvent(new(Button.ClickEvent));
+            Assert.Same(first, workspace.SelectedSession);
+            Assert.Equal(1, scenario.Interactive[0].FocusCalls);
+            Assert.Equal(0, scenario.Interactive[1].FocusCalls);
+            Assert.True(await first.StopAsync());
+            tile.RaiseEvent(new(Button.ClickEvent));
+            Assert.Equal(1, scenario.Interactive[0].FocusCalls);
+            view.RefreshGrid();
+            Assert.Single(tiles.Children);
+            window.Width = 1100;
+            window.UpdateLayout();
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Assert.Empty(tiles.Children);
+            Assert.True(open.IsFocused);
+            Assert.True(second.HasOwnedSession);
+        }
+        finally
+        {
+            window.Close();
+            Assert.True(await workspace.ShutdownAsync());
+        }
+    }
+
     [AvaloniaFact]
     public async Task WorkspaceKeepsTwoChildrenIndependentAndRoutesExactFocus()
     {
