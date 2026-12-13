@@ -10,7 +10,7 @@ public sealed record LanguagePack(string Locale, string Name, int Bytes, string 
 /// <summary>Installs only catalogued packs. The primary Desktop serializes changes within its data root.</summary>
 public sealed class LanguagePackStore : IDisposable
 {
-    private const string BaseUrl = "https://raw.githubusercontent.com/Nexusov/scrcpy-seamless/2.0/portable-ui-rc6/lang/";
+    private const string BaseUrl = "https://raw.githubusercontent.com/Nexusov/scrcpy-seamless/18e0639120d2879a86f3315d1f42cde2563275a7/lang/";
     private const int MaximumPackBytes = 256 * 1024;
     private const int MaximumLocaleBytes = 7;
     private const int ChunkBytes = 8192;

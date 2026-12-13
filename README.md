@@ -1,9 +1,8 @@
 # scrcpy Seamless
 
 **scrcpy Seamless** is a portable Windows x64 GUI fork of scrcpy with guided phone
-setup, graphical settings, and automatic USB-to-Wi-Fi fallback in USB + Wi-Fi mode.
-The instructions below describe the published 1.x package based on scrcpy 4.0.
-The 2.0 development source uses scrcpy 5.1. See the [upstream baseline](docs/upstream/BASELINE.md)
+setup, graphical settings and automatic transport switching. Desktop 2.0 uses
+scrcpy 5.1. The published 1.x package uses scrcpy 4.0. See the [upstream baseline](docs/upstream/BASELINE.md)
 and [2.0 portable build instructions](docs/development/portable-packaging.md).
 
 Mirror and control your Android phone over USB, Wi-Fi, or both without terminal commands or manual
@@ -11,7 +10,14 @@ configuration files. Root access and Android app installation are not required.
 
 scrcpy Seamless is an independent project and is not an official [Genymobile](https://github.com/Genymobile/scrcpy) release.
 
-## Desktop 2.0 development build
+## Desktop 2.0 for Windows x64
+
+This branch builds a local 2.0.0 candidate. Extract the full portable ZIP
+into a writable folder and run `ScrcpySeamless.Desktop.exe`. To move an
+existing Desktop 2.0 installation, close it first and copy the entire `data/`
+folder into the extracted copy. Keep the original until you verify your settings.
+
+### Connect a phone
 
 1. Enable USB debugging on the phone and connect a data cable. Allow this PC
    when prompted. In **Devices**, choose **Find devices** and select the USB row.
@@ -26,7 +32,26 @@ For wireless setup, choose **Set up Wi-Fi**. Pair a new phone once, then use
 screen show different ports. **Troubleshoot connection** opens Connection Doctor
 to explain the current selection without changing it.
 
-**Settings → Appearance → Interface language** starts in English. Choose a language
+### Keep the mirror open when changing connections
+
+Start on USB with reconnect enabled, both routes saved and switching allowed.
+If USB drops, the mirror keeps its window while the client reconnects over
+Wi-Fi. Keep Wireless debugging enabled. When you plug the same phone back
+in, the client waits for stable USB observations before returning. Expect
+a brief interruption while video, audio and input reconnect. A toolbar MP4
+recording delays a voluntary return until it finishes. If you start on Wi-Fi,
+plugging in a cable does not interrupt a working session.
+
+When Android changes the Wi-Fi port, choose **Find devices**. If the refreshed
+list identifies the saved connection service or links both authorized routes
+unambiguously, Desktop uses the current address for this launch. It leaves
+your profile unchanged. If the connection cannot be matched, check the main
+Wireless debugging screen and the profile. A pairing port is temporary.
+
+### Tools and settings
+
+See [Desktop changes](docs/CHANGES.md) for recording, app audio, the session
+grid and GPU rendering. **Settings → Appearance → Interface language** starts in English. Choose a language
 and select **Download and use**. An installed translation works offline. To remove
 it, switch to another language first, then select the old one and choose
 **Remove language**. Keep the portable `data/` folder when updating.
@@ -38,6 +63,8 @@ uncheck the setting, choose **Save changes**, and start a new session. Explicitl
 saved off values are respected. These defaults apply to the Desktop 2.0 source.
 
 ## Features
+
+The remaining launcher instructions apply to the **1.x release**. For 2.0, use the [Desktop instructions above](#desktop-20-for-windows-x64).
 
 - Connect over USB, Wi-Fi, or USB + Wi-Fi, including Wi-Fi setup without a USB cable.
 - Configure the phone through a guided setup wizard instead of terminal commands or manual JSON
@@ -303,7 +330,7 @@ Release archives do not contain personal phone settings, mirroring preferences, 
 
 ## Limitations
 
-- Automatic transport switching currently works from USB to Wi-Fi in USB + Wi-Fi mode with
+- In 1.x, automatic transport switching works from USB to Wi-Fi in USB + Wi-Fi mode with
   **Seamless reconnection** enabled. Switching back from Wi-Fi to USB requires restarting the application.
 - Device control is unavailable while reconnecting. The mirroring window may briefly stop responding
   while the previous native session shuts down.

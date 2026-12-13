@@ -1,10 +1,21 @@
 # Seamless 2.0 execution plan
 
-## Autonomous technical completion — current authority
+## Current status — local Windows x64 2.0.0 candidate
+
+The stabilization work starts at RC6 (`18e0639120d2879a86f3315d1f42cde2563275a7`).
+It covers return to a confirmed USB route after Wi-Fi fallback, matching changed
+connection ports at launch, virtualized Settings and portable distribution.
+See the [acceptance checklist](../../development/portable-rc-acceptance.md).
+The version in the binaries identifies this build. Public Stable publication,
+integration, hosted validation of this tip and physical acceptance remain open.
+Do not transfer device results from earlier artifacts. The historical geometry
+transition and P7.1 activation failure remain unexplained.
+
+## Autonomous technical completion — historical scope
 
 On 2026-11-23 the maintainer authorized continuous technical completion of the
-remaining agreed 2.0 scope, including P7.4–P7.6 and Phases 8–13. Development now
-continues on `2.0/autonomous-completion` from the P7.3 source
+remaining agreed 2.0 scope, including P7.4–P7.6 and Phases 8–13. Development
+continued on `2.0/autonomous-completion` from the P7.3 source
 `0f5a165b9700cddb564c4df15ba1e15d59fff737`, which contains the five preserved
 P7.3 commits above integration base `799c5a31a5322815401c5b2a6cb93ac0f688ff24`.
 PR #17, its frozen candidate and its artifacts remain historical reference

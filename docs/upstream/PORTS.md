@@ -443,5 +443,7 @@ presentation, demuxer outcomes, hardware-selection doubles, sink graph and
 recording, Android options and capture tests, Desktop validation and language
 pack compatibility, and the bidirectional device and Desktop contracts.
 These checks do not certify a physical Android device, GPU driver, mixed-DPI
-monitor setup, AOA accessory or Linux V4L2 backend. The scope exclusions
-recorded for the preceding Windows x64 port still apply.
+monitor setup, AOA accessory or Linux V4L2 backend. Since the preceding
+Windows x64 port, [RC6](../CHANGES.md#portable-20-rc6) added GPU presentation
+for compatible D3D11VA NV12 frames with one copy on the GPU. The other
+platform and decoder exclusions still apply.

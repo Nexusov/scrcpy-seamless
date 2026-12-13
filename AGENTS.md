@@ -2,8 +2,8 @@
 
 The canonical Desktop/native protocol, golden payloads and shared conformance
 cases live under spec/desktop-native/. Phase 6A codecs and Phase 6B's owned
-machine-process route are integrated. Phase 6C selects that route for compatible
-explicit device-enabled Desktop DEV bundles; preview remains isolated. See
+machine-process route are integrated. Desktop selects that route for compatible
+portable and explicit DEV runtimes. Preview remains isolated. See
 docs/development/desktop-native-runtime.md for process ownership and limits.
 
 This file is the short entry point for coding agents and contributors. It is
@@ -12,11 +12,10 @@ not the project encyclopedia. Detailed rules live under `docs/`.
 ## Project
 
 scrcpy Seamless is an independent Apache-2.0 open-source project derived from
-Genymobile/scrcpy. The current 1.x tree is a Windows x64 PowerShell/WinForms
-launcher around a modified scrcpy 4.0 client. Seamless 2.0 is a planned
-architectural rewrite that keeps the product identity and behavior while
-replacing the launcher/application layer and restructuring the native
-lifecycle.
+Genymobile/scrcpy. The published 1.x launcher uses PowerShell/WinForms
+and a modified scrcpy 4.0 client. The Windows x64 Desktop 2.0 candidate uses
+.NET/Avalonia, a native machine host and a paired Android server derived
+from scrcpy 5.1. See docs/development/portable-packaging.md for staging.
 
 The product name is **scrcpy Seamless**. Do not rename it without an explicit
 product decision.
@@ -59,7 +58,7 @@ For Seamless 2.0 work, read the active execution plan under
 - `src/scrcpy/` — current native scrcpy-derived client and Android server tree.
 - `src/desktop/` — .NET/Avalonia Desktop with headless Core/Infrastructure
   contracts, integrated Phase 5 UI/settings/device compatibility, and the
-  Phase 6 machine host selected for compatible explicit DEV device runtimes.
+  machine host selected for compatible portable and explicit DEV runtimes.
 - `spec/options/` — canonical static option data and its generated schema;
   read `spec/AGENTS.md` before changing the specification.
 - `tools/ScrcpySeamless.SpecGen/` — deterministic option metadata generator

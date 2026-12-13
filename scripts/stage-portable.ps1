@@ -192,12 +192,12 @@ Extract the complete ZIP to a folder on Windows x64. Open ScrcpySeamless.Desktop
 from the extracted directory. Keep runtime and the Desktop libraries beside it.
 The app includes its .NET runtime. Device discovery and mirroring require a user action.
 
-Use Devices > Connection Doctor to review a device and profile. During an active
+Use Devices > Troubleshoot connection to review a device and profile. During an active
 controllable session, copied PC text can reach connected phones even in the
-background. To opt out, open Settings > Mirroring > Control, clear Sync clipboard
-when copying on PC, then Apply before starting a new session.
+background. To opt out, open Settings > Mirroring > Control, clear Sync on copy,
+then choose Save changes before starting a new session.
 
-For an eligible update, choose Update available and then Install and restart.
+For an eligible update, choose Update available and then Install and restart app.
 The app carries over your data folder and keeps the old installation as a backup.
 
 To update manually, apply any edits you want to keep and close the app. Extract the

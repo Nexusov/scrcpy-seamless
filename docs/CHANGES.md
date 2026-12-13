@@ -1,5 +1,23 @@
 # Changes from scrcpy 4.0
 
+## Portable 2.0.0 candidate
+
+- Start on USB with an eligible Wi-Fi fallback and reconnect enabled to
+  allow automatic return to the same USB device. During healthy Wi-Fi
+  playback the return waits for a stable cable and lets a toolbar recording
+  finish. Deliberate Wi-Fi starts keep their active route.
+- **Find devices** can refresh a saved Wi-Fi route for one launch. The
+  connection check and the launch share the same identity and freshness
+  checks. Manual mismatches still block. No profile is silently rewritten.
+- Settings creates option cards as they approach the viewport. The editing
+  state belongs to the underlying row while the view recycles cards.
+- The 14 optional language packs use a pinned Git commit with the same
+  content hashes as RC6. Previously installed compatible packs work offline.
+
+The automated checks and [device acceptance procedure](development/portable-rc-acceptance.md)
+cover different parts of this build. A local package does not establish a
+public release or a physical-device result.
+
 ## Portable 2.0 RC6
 
 - In **Sessions**, open the grid to see the running mirrors. Windows DWM

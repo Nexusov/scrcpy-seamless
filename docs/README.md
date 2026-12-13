@@ -1,8 +1,9 @@
 # Documentation index
 
-This index separates the current 1.x implementation from the planned Seamless
-2.0 architecture. The [repository README](../README.md) describes the current
-user-facing product; plans and research do not imply implemented behavior.
+The [repository README](../README.md) distinguishes the published 1.x
+launcher from the Windows x64 Desktop 2.0 candidate. For 2.0, start with
+[packaging](development/portable-packaging.md), [connection behavior](architecture/CONNECTION_MANAGER.md)
+and [device acceptance](development/portable-rc-acceptance.md).
 
 ## Current implementation and provenance
 

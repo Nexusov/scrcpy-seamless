@@ -20,7 +20,7 @@ public sealed class LanguagePackStoreTests : IDisposable
         using HttpClient client = new(new Handler(request =>
         {
             Assert.Equal(HttpMethod.Get, request.Method);
-            Assert.Equal("https://raw.githubusercontent.com/Nexusov/scrcpy-seamless/2.0/portable-ui-rc6/lang/pt-BR.json",
+            Assert.Equal("https://raw.githubusercontent.com/Nexusov/scrcpy-seamless/18e0639120d2879a86f3315d1f42cde2563275a7/lang/pt-BR.json",
                 request.RequestUri!.AbsoluteUri);
             return Success(Contents);
         }));
