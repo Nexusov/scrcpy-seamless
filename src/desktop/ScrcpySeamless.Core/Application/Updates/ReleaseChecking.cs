@@ -24,13 +24,17 @@ public enum ReleaseCheckStatus
 /// <summary>The caller supplies its actual product version and an explicit channel.</summary>
 public sealed record ReleaseCheckRequest(string CurrentVersion, ReleaseChannel Channel);
 
-/// <summary>Only validated version text and a constructed trusted release URL leave the adapter.</summary>
+/// <summary>Only validated version text, a trusted link and an optional verified asset identity leave the adapter.</summary>
 public sealed record ReleaseCheckResult(
     ReleaseCheckStatus Status,
     string? Version = null,
-    Uri? ReleaseUri = null);
+    Uri? ReleaseUri = null,
+    PortableReleaseAsset? PortableAsset = null);
 
-/// <summary>One user-initiated check; creation of an implementation performs no network work.</summary>
+/// <summary>A published portable ZIP and its expected byte length and SHA-256 from release metadata.</summary>
+public sealed record PortableReleaseAsset(Uri DownloadUri, long Size, string Sha256);
+
+/// <summary>One bounded check; creation of an implementation performs no network work.</summary>
 public interface IReleaseChecker
 {
     Task<ReleaseCheckResult> CheckAsync(ReleaseCheckRequest request, CancellationToken cancellationToken = default);

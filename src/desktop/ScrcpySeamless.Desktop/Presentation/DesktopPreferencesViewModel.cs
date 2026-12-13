@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using System.Runtime.CompilerServices;
 using Avalonia.Threading;
 using ScrcpySeamless.Core.Configuration;
 using ScrcpySeamless.Infrastructure.Configuration;
@@ -18,6 +19,9 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
     private string? revision;
     private DesktopTheme theme = DesktopTheme.System;
     private string accentColor = string.Empty;
+    private string backgroundColor = string.Empty;
+    private string surfaceColor = string.Empty;
+    private string textColor = string.Empty;
     private string fontFamily = string.Empty;
     private int scalePercent = 100;
     private string focusSearchBinding = "Control+F";
@@ -49,6 +53,10 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         ShortcutsLabel = text.Get("preferences.shortcuts");
         ThemeLabel = text.Get("preferences.theme");
         AccentLabel = text.Get("preferences.accent");
+        BackgroundLabel = text.Get("preferences.background");
+        SurfaceLabel = text.Get("preferences.surface");
+        TextColorLabel = text.Get("preferences.textColor");
+        PaletteHint = text.Get("preferences.paletteHint");
         FontLabel = text.Get("preferences.font");
         ScaleLabel = text.Get("preferences.scale");
         FocusSearchLabel = text.Get("preferences.focusSearch");
@@ -72,6 +80,10 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
     public string ShortcutsLabel { get; }
     public string ThemeLabel { get; }
     public string AccentLabel { get; }
+    public string BackgroundLabel { get; }
+    public string SurfaceLabel { get; }
+    public string TextColorLabel { get; }
+    public string PaletteHint { get; }
     public string FontLabel { get; }
     public string ScaleLabel { get; }
     public string FocusSearchLabel { get; }
@@ -124,17 +136,32 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
     public string AccentColor
     {
         get => accentColor;
-        set
-        {
-            if (!CanEdit)
-            {
-                return;
-            }
+        set => EditColor(ref accentColor, value);
+    }
 
-            if (SetProperty(ref accentColor, value ?? string.Empty))
-            {
-                DraftChanged(preview: true);
-            }
+    public string BackgroundColor
+    {
+        get => backgroundColor;
+        set => EditColor(ref backgroundColor, value);
+    }
+
+    public string SurfaceColor
+    {
+        get => surfaceColor;
+        set => EditColor(ref surfaceColor, value);
+    }
+
+    public string TextColor
+    {
+        get => textColor;
+        set => EditColor(ref textColor, value);
+    }
+
+    private void EditColor(ref string field, string value, [CallerMemberName] string? propertyName = null)
+    {
+        if (CanEdit && SetProperty(ref field, value ?? string.Empty, propertyName))
+        {
+            DraftChanged(preview: true);
         }
     }
 
@@ -410,6 +437,9 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
     {
         theme = preferences.Appearance.Theme;
         accentColor = preferences.Appearance.AccentColor ?? string.Empty;
+        backgroundColor = preferences.Appearance.BackgroundColor ?? string.Empty;
+        surfaceColor = preferences.Appearance.SurfaceColor ?? string.Empty;
+        textColor = preferences.Appearance.TextColor ?? string.Empty;
         fontFamily = preferences.Appearance.FontFamily ?? string.Empty;
         scalePercent = preferences.Appearance.ScalePercent;
         focusSearchBinding = preferences.Shortcuts.EffectiveBinding(DesktopCommandIds.FocusSettingsSearch);
@@ -418,7 +448,8 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
 
         foreach (string property in new[]
         {
-            nameof(Theme), nameof(AccentColor), nameof(FontFamily), nameof(ScalePercent),
+            nameof(Theme), nameof(AccentColor), nameof(BackgroundColor), nameof(SurfaceColor),
+            nameof(TextColor), nameof(FontFamily), nameof(ScalePercent),
             nameof(FocusSearchBinding), nameof(ShowDevicesBinding), nameof(ShowSettingsBinding),
         })
         {
@@ -451,8 +482,11 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
             Appearance = new DesktopAppearancePreferences
             {
                 Theme = Theme,
-                AccentColor = string.IsNullOrWhiteSpace(AccentColor) ? null : AccentColor.Trim(),
-                FontFamily = string.IsNullOrWhiteSpace(FontFamily) ? null : FontFamily.Trim(),
+                AccentColor = OptionalText(AccentColor),
+                BackgroundColor = OptionalText(BackgroundColor),
+                SurfaceColor = OptionalText(SurfaceColor),
+                TextColor = OptionalText(TextColor),
+                FontFamily = OptionalText(FontFamily),
                 ScalePercent = ScalePercent,
             },
             Shortcuts = new DesktopShortcutPreferences
@@ -466,6 +500,8 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
             },
         };
     }
+
+    private static string? OptionalText(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>Reports a field change and previews valid appearance without activating draft shortcuts.</summary>
     private void DraftChanged(bool preview)
@@ -493,7 +529,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         IReadOnlyList<ScrcpySeamless.Core.ValidationIssue> issues = CaptureDraft().Validate();
         ValidationMessage = issues.Count == 0
             ? string.Empty
-            : $"Check {string.Join(", ", issues.Select(issue => issue.Path))}: use an RGB accent, supported scale and unique safe shortcuts.";
+            : $"Check {string.Join(", ", issues.Select(issue => issue.Path))}. Use #RRGGBB colors, a supported scale and unique safe shortcuts.";
     }
 
     /// <summary>Explains when the saved font request cannot be rendered on this machine.</summary>
@@ -551,13 +587,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         }
 
         DesktopPreferences draft = CaptureDraft();
-        DesktopAppearancePreferences saved = baseline.Appearance;
-        DesktopAppearancePreferences edited = draft.Appearance;
-
-        return saved.Theme == edited.Theme &&
-            string.Equals(saved.AccentColor, edited.AccentColor, StringComparison.Ordinal) &&
-            string.Equals(saved.FontFamily, edited.FontFamily, StringComparison.Ordinal) &&
-            saved.ScalePercent == edited.ScalePercent &&
+        return baseline.Appearance == draft.Appearance &&
             DesktopCommandIds.Supported.All(commandId =>
                 string.Equals(baseline.Shortcuts.EffectiveBinding(commandId),
                     draft.Shortcuts.EffectiveBinding(commandId), StringComparison.Ordinal));
@@ -569,13 +599,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         return new DesktopPreferences
         {
             SchemaVersion = source.SchemaVersion,
-            Appearance = new DesktopAppearancePreferences
-            {
-                Theme = source.Appearance.Theme,
-                AccentColor = source.Appearance.AccentColor,
-                FontFamily = source.Appearance.FontFamily,
-                ScalePercent = source.Appearance.ScalePercent,
-            },
+            Appearance = source.Appearance,
             Shortcuts = CloneShortcuts(source.Shortcuts),
         };
     }

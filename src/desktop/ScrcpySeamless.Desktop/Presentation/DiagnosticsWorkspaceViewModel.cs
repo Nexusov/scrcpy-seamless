@@ -14,19 +14,16 @@ public sealed class DiagnosticsWorkspaceViewModel : ObservableViewModel
     private readonly ObservableCollection<SessionDiagnosticRow> rows = [];
 
     public DiagnosticsWorkspaceViewModel(SessionsWorkspaceViewModel? sessions, PresentationText text,
-        ReleaseCheckViewModel? releases = null, DiagnosticExportViewModel? export = null)
+        DiagnosticExportViewModel? export = null)
     {
         this.sessions = sessions;
         this.text = text;
-        Releases = releases;
         Export = export;
         Rows = new ReadOnlyObservableCollection<SessionDiagnosticRow>(rows);
         RefreshCommand = new ActionCommand(Refresh);
     }
 
     public ReadOnlyObservableCollection<SessionDiagnosticRow> Rows { get; }
-    public ReleaseCheckViewModel? Releases { get; }
-    public bool HasReleaseChecks => Releases is not null;
     public DiagnosticExportViewModel? Export { get; private set; }
     public bool HasExport => Export is not null;
     public ICommand RefreshCommand { get; }

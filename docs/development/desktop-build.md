@@ -104,6 +104,21 @@ search while Settings is active. Preview mode
 does not discover or pair devices, start the native child, read/migrate user
 configuration, or send activation to the personal installation.
 
+Windows narrower than 780 logical pixels start with a compact navigation rail.
+The sidebar remembers manual choices separately for narrow and wide layouts
+within the window. Resizing keeps the current draft, search and session owners.
+Settings section buttons stay visible above the editor. Compact mode accounts
+for both height and text scale. Only Mirroring shows the configuration toolbar.
+Appearance keeps its own Apply and Cancel actions below the scrolling editor.
+Navigation uses short opacity and press transitions when Windows client-area
+animations are enabled at window creation.
+
+The interaction reference was Filee 2.4.1. Its compact sidebar, prominent
+first action and restrained motion informed this layout. Seamless uses its
+own controls, colors, glyphs and application state. The reviewed
+[Filee tag](https://github.com/KnifeLemon/Filee/tree/v2.4.1) and local
+2.4.1 portable documentation were used for reference.
+
 Normal settings mode requires exactly one explicit storage switch. For isolated
 local validation use `--dev-data-dir=<absolute directory>` and optionally
 `--legacy-dev-dir=<absolute legacy app directory>` for explicit migration

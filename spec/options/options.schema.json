@@ -225,6 +225,27 @@
               "string",
               "null"
             ]
+          },
+          "legacyExcluded": {
+            "type": "boolean"
+          },
+          "legacyEnumValues": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "legacyDescription": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [

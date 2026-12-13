@@ -111,6 +111,10 @@ sc_server_get_codec_name(enum sc_codec codec) {
             return "h265";
         case SC_CODEC_AV1:
             return "av1";
+        case SC_CODEC_VP8:
+            return "vp8";
+        case SC_CODEC_VP9:
+            return "vp9";
         case SC_CODEC_OPUS:
             return "opus";
         case SC_CODEC_AAC:
@@ -419,6 +423,9 @@ execute_server(struct sc_server *server,
     }
     if (params->flex_display) {
         ADD_PARAM("flex_display=true");
+    }
+    if (params->ignore_video_encoder_constraints) {
+        ADD_PARAM("ignore_video_encoder_constraints=true");
     }
     if (params->display_ime_policy != SC_DISPLAY_IME_POLICY_UNDEFINED) {
         ADD_PARAM("display_ime_policy=%s",

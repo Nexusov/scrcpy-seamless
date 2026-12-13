@@ -1,7 +1,8 @@
 # Android device wire contract
 
 This document describes the shipping Seamless Android control channel inherited
-from scrcpy 4.0, including the bounded text validation corrections. It is separate
+from scrcpy 4.0 with bounded text validation and the scrcpy 5.0.1 media-scan
+message. It is separate
 from the framed Desktop/native IPC under `spec/desktop-native`. It does not
 introduce a wire version, negotiate capabilities, or identify a device session.
 Protocol SessionId, ConnectionAttemptId, native connection generation, server
@@ -37,7 +38,7 @@ covered by these codec allocation limits.
 
 Each row starts with a one-byte type. Sizes include that byte. `u8/u16/u32/u64`
 are unsigned wire widths, `i32` is a signed coordinate, and `n` is payload size.
-The canonical positive vectors cover every type 0 through 21.
+The canonical positive vectors cover every type 0 through 22.
 
 | Type | Message and fields after type | Total bytes |
 | --- | --- | --- |
@@ -63,6 +64,7 @@ The canonical positive vectors cover every type 0 through 21.
 | 19 | zoom in | 1 |
 | 20 | zoom out | 1 |
 | 21 | resize display: width/height u16 | 5 |
+| 22 | scan file: length u32, non-empty UTF-8 path of at most 256 bytes | 5+n |
 
 Pressure uses unsigned 16-bit fixed point with 1.0 saturated to 65535. Scroll
 uses signed 16-bit fixed point scaled by 32768 after the control serializer's
@@ -96,7 +98,7 @@ cases). Test-side semantic constructors/assertions are independent of the
 production serializers. Expected bytes must not be regenerated from a codec.
 
 `scripts/test-device-protocol.ps1` compiles the actual C `control_msg.c` and
-`device_msg.c` with a pure external-effect harness. It emits 30 real C frames
+`device_msg.c` with a pure external-effect harness. It emits 31 real C frames
 consumed by the real Java ControlMessageReader; Java emits 10 real frames through
 DeviceMessageWriter and the actual C parser consumes them. JUnit also checks
 finite prefixes, type/length rejection, binary preservation and shared UTF-8.

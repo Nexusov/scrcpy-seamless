@@ -89,6 +89,16 @@ way as <kbd>MOD</kbd>+<kbd>Shift</kbd>+<kbd>v</kbd>).
 To disable automatic clipboard synchronization, use
 `--no-clipboard-autosync`.
 
+Seamless Desktop on Windows enables **Sync clipboard when copying on PC**
+by default under **Settings → Mirroring → Control**. Clear it and choose
+**Apply** before starting Mirror to opt out. Each active controllable phone
+can receive newly copied text, including private text. The standalone CLI
+requires `--clipboard-sync-on-copy`. During an active controllable mirror session, text can be
+sent even while the mirror window is unfocused. Each connection establishes
+a fresh baseline, so clipboard contents from before the connection are not
+replayed. Only nonempty text that fits the existing control message is sent.
+`--no-clipboard-autosync` also disables this option.
+
 
 ## Pinch-to-zoom, rotate and tilt simulation
 
@@ -138,3 +148,7 @@ The target directory can be changed on start:
 ```bash
 scrcpy --push-target=/sdcard/Movies/
 ```
+
+After a successful file transfer, the display control channel requests Android
+media scanning for the push destination. Whether a file appears in a particular
+gallery view depends on that app's indexed folders.

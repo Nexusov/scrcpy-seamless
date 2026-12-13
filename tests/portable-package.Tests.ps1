@@ -141,7 +141,9 @@ public sealed class PortableArchiveFixture {}
         targets = @{ $rid = @{ "Synthetic/$version" = @{ runtime = $assets; native = @{ 'libFixture.pdb' = @{} } } } }
         libraries = @{ "Synthetic/$version" = @{ type = 'project' } }
     }
+    . (Join-Path $fixtureScripts 'portable-common.ps1')
     Set-Json (Join-Path $stage 'build-provenance.json') @{
+        RuntimeRequirements = Get-PortableRuntimeRequirements $catalog $contract
         SourceSha = $source; Version = $version; RuntimeIdentifier = 'win-x64'
         NativeFingerprint = 'a' * 64; ServerFingerprint = 'b' * 64
     }
@@ -163,6 +165,15 @@ public sealed class PortableArchiveFixture {}
     Set-Json (Join-Path $stage 'package-manifest.json') @{ SchemaVersion = 1; SourceSha = $source; Files = $inventory }
     & $packager -PackageDirectory $stage -SourceSha $source -ArchivePath $testZip
     & $packager -SourceSha $source -ArchivePath $testZip -VerifyOnly
+    # Exercise the actual updater on the same cold archive before its destructive phase.
+    $updateWork = "$stage.update-$([guid]::NewGuid().ToString('N'))"
+    [IO.Directory]::CreateDirectory($updateWork) | Out-Null
+    Copy-Item -LiteralPath $testZip -Destination (Join-Path $updateWork 'package.zip')
+    & (Join-Path $repository 'scripts/install-portable-update.ps1') -Mode Prepare -InstallDirectory $stage `
+        -WorkDirectory $updateWork -ExpectedVersion $version -ExpectedSha256 (Get-Hash $testZip) `
+        -ExpectedSize (Get-Item -LiteralPath $testZip).Length
+    $null = Assert-PortableContents -Directory (Join-Path $updateWork 'staged') -SourceSha $source
+
     $second = Join-Path $scratch 'second.zip'
     & $packager -PackageDirectory $stage -SourceSha $source -ArchivePath $second
 
@@ -187,6 +198,16 @@ public sealed class PortableArchiveFixture {}
     }
 
     [IO.File]::Delete($private)
+    $data = Join-Path $stage 'data'
+    [IO.Directory]::CreateDirectory($data) | Out-Null
+    $preferences = Join-Path $data 'desktop-preferences.json'
+    Set-Content -LiteralPath $preferences -Value '{}'
+    Assert-Rejected -Message 'Unexpected portable package directory: data' -Action {
+        & $packager -PackageDirectory $stage -SourceSha $source -ArchivePath $invalid
+    }
+    [IO.File]::Delete($preferences)
+    [IO.Directory]::Delete($data)
+
     Set-Content -LiteralPath (Join-Path $stage 'README.md') -Value 'Changed fixture'
     Assert-Rejected -Message 'inventory hash mismatch: README[.]md' -Action {
         & $packager -PackageDirectory $stage -SourceSha $source -ArchivePath $invalid

@@ -123,12 +123,12 @@ public sealed partial class DevicesViewModel : ObservableViewModel
     public DevicesViewModel(IDevicePresentationSource source, PresentationText text)
     {
         this.text = text;
+        PropertyChanged += DoctorStateChanged;
         IsPreview = source.IsPreview;
         Scenarios = source.Scenarios
             .Select(scenario => new DeviceScenarioChoice(scenario, text.Get(scenario.LabelResourceKey)))
             .ToArray();
         Cards = [];
-        Eyebrow = text.Get("devices.eyebrow");
         Title = text.Get("devices.title");
         Subtitle = text.Get("devices.subtitle");
         ScenarioLabel = text.Get("devices.previewScenario");
@@ -140,7 +140,6 @@ public sealed partial class DevicesViewModel : ObservableViewModel
     public bool IsPreview { get; }
     public IReadOnlyList<DeviceScenarioChoice> Scenarios { get; }
     public ObservableCollection<DeviceCardViewModel> Cards { get; }
-    public string Eyebrow { get; }
     public string Title { get; }
     public string Subtitle { get; }
     public string ScenarioLabel { get; }

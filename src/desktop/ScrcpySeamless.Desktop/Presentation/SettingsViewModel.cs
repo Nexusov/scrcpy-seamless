@@ -8,11 +8,13 @@ namespace ScrcpySeamless.Desktop.Presentation;
 /// <summary>A localized category entry backed by an invariant generated category key.</summary>
 public sealed record SettingsCategory(string Id, string Label);
 
+public sealed record UnsupportedOverride(string Id, string RemoveLabel, ICommand RemoveCommand);
+
 /// <summary>Identifies the two result changes that move the visible list to its start.</summary>
 public enum SettingsResultsChange { Category, Search }
 
 /// <summary>Selects one settings editor without discarding either detached draft.</summary>
-public enum SettingsSection { Mirroring, Desktop, Shortcuts }
+public enum SettingsSection { Mirroring, Desktop, Shortcuts, Updates }
 
 /// <summary>Exposes one generated editable option and its detached draft value.</summary>
 public sealed class OptionRowViewModel : ObservableViewModel
@@ -182,6 +184,7 @@ public sealed class OptionRowViewModel : ObservableViewModel
             OptionDiagnosticCode.MissingArgument => "settings.validation.required",
             OptionDiagnosticCode.MissingRequirement => "settings.validation.requirement",
             OptionDiagnosticCode.Conflict => "settings.validation.conflict",
+            OptionDiagnosticCode.RuleViolation when diagnostic.RuleId == "hardware-decoder-codec" => "settings.validation.decoder",
             OptionDiagnosticCode.RuleViolation => "settings.validation.rule",
             _ => "settings.validation.unsupported",
         });
@@ -193,7 +196,9 @@ public sealed class OptionRowViewModel : ObservableViewModel
         JsonElement value = draft.TryGet(Id, out JsonElement stored) ? stored : default;
         textValue = value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
         choiceValue = IsChoice && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-        booleanValue = value.ValueKind == JsonValueKind.True;
+        booleanValue = value.ValueKind == JsonValueKind.Undefined
+            ? Descriptor.DefaultValue == "true"
+            : value.ValueKind == JsonValueKind.True;
         OnPropertyChanged(nameof(TextValue));
         OnPropertyChanged(nameof(ChoiceValue));
         OnPropertyChanged(nameof(BooleanValue));
@@ -266,10 +271,12 @@ public sealed class SettingsViewModel : ObservableViewModel
         ShowMirroringCommand = new ActionCommand(() => SelectedSection = SettingsSection.Mirroring);
         ShowDesktopCommand = new ActionCommand(() => SelectedSection = SettingsSection.Desktop);
         ShowShortcutsCommand = new ActionCommand(() => SelectedSection = SettingsSection.Shortcuts);
+        ShowUpdatesCommand = new ActionCommand(() => SelectedSection = SettingsSection.Updates);
         ShowShortcutModifierCommand = new ActionCommand(ShowShortcutModifier);
         MirroringSectionLabel = text.Get("settings.section.mirroring");
         DesktopSectionLabel = text.Get("settings.section.desktop");
         ShortcutsSectionLabel = text.Get("settings.section.shortcuts");
+        UpdatesSectionLabel = text.Get("releaseCheck.title");
         ShortcutReference = new NativeShortcutReference(text);
         ShortcutEditor = new NativeShortcutEditor(draft, text, Validate);
         ConfigurationApplyLabel = text.Get("settings.configuration.apply");
@@ -286,10 +293,13 @@ public sealed class SettingsViewModel : ObservableViewModel
     public bool IsPersistent => !IsPreview;
     public ConfigurationWorkspaceViewModel? Configuration { get; private set; }
     public DesktopPreferencesViewModel? Preferences { get; private set; }
+    public ReleaseCheckViewModel? Releases { get; private set; }
+    public bool HasReleaseChecks => Releases is not null;
     public string? ConfigurationPath { get; private set; }
     public string MirroringSectionLabel { get; }
     public string DesktopSectionLabel { get; }
     public string ShortcutsSectionLabel { get; }
+    public string UpdatesSectionLabel { get; }
     public NativeShortcutReference ShortcutReference { get; }
     public NativeShortcutEditor ShortcutEditor { get; }
     public string ConfigurationApplyLabel { get; }
@@ -303,6 +313,7 @@ public sealed class SettingsViewModel : ObservableViewModel
     public ICommand ShowMirroringCommand { get; }
     public ICommand ShowDesktopCommand { get; }
     public ICommand ShowShortcutsCommand { get; }
+    public ICommand ShowUpdatesCommand { get; }
     public ICommand ShowShortcutModifierCommand { get; }
     public SettingsSection SelectedSection
     {
@@ -317,14 +328,24 @@ public sealed class SettingsViewModel : ObservableViewModel
             OnPropertyChanged(nameof(IsMirroringSection));
             OnPropertyChanged(nameof(IsDesktopSection));
             OnPropertyChanged(nameof(IsShortcutsSection));
+            OnPropertyChanged(nameof(IsUpdatesSection));
             OnPropertyChanged(nameof(ShowResetDraftButton));
         }
     }
     public bool IsMirroringSection => SelectedSection == SettingsSection.Mirroring;
     public bool IsDesktopSection => SelectedSection == SettingsSection.Desktop;
     public bool IsShortcutsSection => SelectedSection == SettingsSection.Shortcuts;
+    public bool IsUpdatesSection => SelectedSection == SettingsSection.Updates;
     public bool ShowResetDraftButton => IsPreview && !IsShortcutsSection;
     public bool IsOptionEditorAvailable => IsPreview || Configuration?.CanEdit == true;
+
+    internal void AttachReleases(ReleaseCheckViewModel releases)
+    {
+        Releases = releases;
+        OnPropertyChanged(nameof(Releases));
+        OnPropertyChanged(nameof(HasReleaseChecks));
+    }
+
     public string ConfigurationStatusMessage
     {
         get
@@ -402,6 +423,7 @@ public sealed class SettingsViewModel : ObservableViewModel
     public string ResetRowLabel { get; }
     public string PortUnavailableLabel { get; }
     public IReadOnlyList<SettingsCategory> Categories { get; }
+    public IReadOnlyList<UnsupportedOverride> UnsupportedOverrides { get; private set; } = [];
     public ObservableCollection<OptionRowViewModel> VisibleRows { get; }
     public ICommand ResetDraftCommand { get; }
     public int VisibleCount => VisibleRows.Count;
@@ -490,6 +512,21 @@ public sealed class SettingsViewModel : ObservableViewModel
     private void Validate()
     {
         OptionSelectionResult result = draft.Validate();
+        var unsupported = result.Diagnostics
+            .Where(issue => issue.Code is OptionDiagnosticCode.UnknownOption or OptionDiagnosticCode.NotEditable)
+            .Select(issue => issue.OptionId).ToArray();
+
+        if (!unsupported.SequenceEqual(UnsupportedOverrides.Select(item => item.Id)))
+        {
+            UnsupportedOverrides = unsupported.Select(id => new UnsupportedOverride(id,
+                string.Format(text.Get("settings.removeUnsupported"), id),
+                new ActionCommand(() =>
+                {
+                    draft.Remove(id);
+                    Validate();
+                }))).ToArray();
+            OnPropertyChanged(nameof(UnsupportedOverrides));
+        }
 
         foreach (OptionRowViewModel row in allRows)
         {

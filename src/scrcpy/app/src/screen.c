@@ -612,6 +612,7 @@ sc_screen_init(struct sc_screen *screen,
         .mouse_bindings = params->mouse_bindings,
         .legacy_paste = params->legacy_paste,
         .clipboard_autosync = params->clipboard_autosync,
+        .clipboard_sync_on_copy = params->clipboard_sync_on_copy,
         .shortcut_mods = params->shortcut_mods,
         .shortcut_bindings = params->shortcut_bindings,
     };

@@ -21,6 +21,7 @@ static unsigned aoa_start_attempts;
 static unsigned aoa_joins;
 static unsigned aoa_destructions;
 static unsigned usb_destructions;
+static const char *expected_serial;
 
 /** Replace only external ADB ownership; the test must never invoke ADB. */
 bool
@@ -62,7 +63,7 @@ bool
 sc_usb_select_device(struct sc_usb *usb, const char *serial,
                      struct sc_usb_device *device) {
     (void) usb;
-    (void) serial;
+    assert(serial && !strcmp(serial, expected_serial));
     memset(device, 0, sizeof(*device));
     return true;
 }
@@ -284,14 +285,17 @@ test_destroy_dispatcher(struct sc_dispatcher *dispatcher) {
     assert(destroyed);
 }
 
-/** Exercise actual OTG unwind with successful init and failed thread creation. */
-int
-main(void) {
-    assert(SDL_Init(SDL_INIT_EVENTS));
+/** Exercise failed thread creation after selecting a synthetic USB route. */
+static void
+test_failed_start(const char *explicit_serial, const char *selected_serial) {
+    expected_serial = selected_serial;
+    aoa_initializations = aoa_start_attempts = aoa_joins = 0;
+    aoa_destructions = usb_destructions = 0;
     struct sc_dispatcher dispatcher;
     assert(sc_dispatcher_init(&dispatcher, SC_EVENT_DISPATCHER_WAKEUP,
                                NULL, NULL));
     struct scrcpy_options options = {
+        .serial = explicit_serial,
         .keyboard_input_mode = SC_KEYBOARD_INPUT_MODE_DISABLED,
         .mouse_input_mode = SC_MOUSE_INPUT_MODE_DISABLED,
         .gamepad_input_mode = SC_GAMEPAD_INPUT_MODE_DISABLED,
@@ -303,7 +307,14 @@ main(void) {
     assert(aoa_destructions == 1);
     assert(usb_destructions == 1);
     test_destroy_dispatcher(&dispatcher);
+}
+
+int
+main(void) {
+    assert(SDL_Init(SDL_INIT_EVENTS));
+    test_failed_start(NULL, "synthetic-otg-environment");
+    test_failed_start("synthetic-otg-explicit", "synthetic-otg-explicit");
     SDL_Quit();
-    puts("OTG lifetime: 1 production-linked startup-failure case passed");
+    puts("OTG lifetime: 2 production-linked startup-failure cases passed");
     return 0;
 }

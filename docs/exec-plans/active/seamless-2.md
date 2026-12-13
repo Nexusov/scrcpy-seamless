@@ -45,7 +45,7 @@ Update each row with source-specific results as its remaining work is closed.
 | Recording, headless and deadline (P8) | Numbered exclusive recording segments, joined outcome, preflight parity, invocation deadline and zero compatibility | Final combined gates | Recording failure/muxer retention, deadline and overload fixtures | When used, segment playback and deadline across recovery |
 | Upstream and protocol (P9) | [Selective ports and dispositions](../../upstream/PORTS.md), [C/Java device wire](../../../spec/device-protocol/PROTOCOL.md), preserved IPC contract | Final selected client/server and provenance verification | Bidirectional codecs, portable source server, defined managed/native entry points | Hardware compatibility of final pair |
 | Config, options and activation (P3–P6, P10) | Typed v2 authority, detached drafts, one-way explicit import, bounded same-root activation and machine child I/O | Final package and process gates | Restores, SpecGen, CAS/migration, activation, exact-child and parent-death | Representative private-copy migration and normal startup |
-| Control center and product scope (P10) | Guided setup, concurrent sessions, separated channel evidence, 34-action shortcut editor and explicit release check | Final combined UI review | Headless workflows, release cancellation, runtime guard and actual shortcut dispatch | Two devices where available, native shortcut scope and Focus |
+| Control center and product scope (P10) | Guided setup, concurrent sessions, separated channel evidence, 34-action shortcut editor and startup/on-demand release checks | Final combined UI review | Headless workflows, release cancellation, runtime guard and actual shortcut dispatch | Two devices where available, native shortcut scope and Focus |
 | Localization and accessibility (P5/P10/P12) | Compiled bindings, resources, keyboard/automation and software raster fixtures | Final focused automated checks and explicit coverage limits | Headless bindings, layout and rendering | Screen reader and multi-monitor DPI |
 | Canonical portable path (P11) | No-argument Desktop, adjacent machine runtime, source Native and Android, generated package inventory. Legacy process adapters are test fixtures. | Final package from clean candidate and packaged process checks | ZIP extraction with spaces, no-device bootstrap/Stop/parent-death and legacy fixture coverage | Fresh portable root without a launcher |
 | Runtime hardening and diagnostics (P12) | Retained-work limits, packet leases through muxer interleaving, bounded configuration and archive reads, explicit JSONL export with negotiated post-join generation counters | Final candidate validation and coverage review | Worker/queue and dummy PCM cases, trap-mode UBSan, compiler analysis, conformance, redaction and packaging checks | Audible output and hardware measurements on final bytes |
@@ -985,7 +985,7 @@ and pins them; planning-date observations are not installation instructions.
 | 7 | 6 | Separate native app/session/presentation/input/dispatcher lifetimes; generation-aware lifecycle diagnostics and deterministic reconnect harness |
 | 8 | 7 | ConnectionManager, resolver, retry/failure policy, hysteresis, degradation, recording/headless/deadline semantics; timed transport decisions and readiness; next alpha eligibility |
 | 9 | 8 | Recheck latest stable upstream; selective documented ports with attribution and tests |
-| 10 | 9 | Evidence-based competitive completion with licensing decisions; native-input shortcut remapping UI after Phase 7; manual release check/notification; no generic Android-management expansion |
+| 10 | 9 | Evidence-based competitive completion with licensing decisions; native-input shortcut remapping UI after Phase 7; release checks and notification; no generic Android-management expansion |
 | 11 | 10 | Remove legacy production paths/adapters/imported native baseline only after parity; beta eligibility |
 | 12 | 11 | Fuzz/sanitizers/fault/soak/performance/UI/accessibility/hardware/security/package hardening; diagnostic bundle, metrics, privacy and rotation validation; RC eligibility |
 | 13 | Accepted 12 RC | Minimal blocker fixes and repeated RC acceptance; exact approved stable source, immutable v2.0.0 only after remote authorization |
@@ -1056,17 +1056,18 @@ aggregated packet/sample/drop, underflow/overflow and Windows output-state
 diagnostics in repeated hardware/soak tests. This does not add Phase 2 product
 code or broaden those later Phases.
 
-Phase 10's manual release check/notification should default to user initiation;
-any later background checks require explicit opt-in. Compare semantic versions
-and stable/prerelease channels. Checking, downloading and automatically
-installing are separate capabilities; a notice must not imply that an update
-was downloaded or installed.
+The accepted startup policy performs one bounded release check when the primary
+normal window opens. Settings offers an explicit check using the same SemVer
+comparison and stable/prerelease channels. The portable build can stage and
+install an eligible GitHub release after in-app confirmation and normal close.
+See the [release boundary](../../development/desktop-configuration.md#release-metadata-and-updates).
 
 Future 3.0 directions remain plans: advanced public semantic-palette overrides
 with separate light/dark values, live preview, contrast feedback, reset and
 optional data-only theme import/export; runtime language switching; embedded
 mirroring; Linux/macOS; Windows ARM64; automation API; extensions/transports;
-secure updates; a measured Meson-vs-CMake review; and Native AOT benchmarking.
+independently signed update verification; a measured Meson-vs-CMake review;
+and Native AOT benchmarking.
 Theme imports cannot execute XAML, scripts or assemblies, and invalid or
 missing roles fall back to readable built-in values. Always bundle complete
 English localization as an offline fallback. An optional selected-language
@@ -1075,11 +1076,9 @@ do not infer memory use from the number of bundled strings. Language packs
 need a versioned data-only schema, locale and compatible resource-key/app
 versions, bounded input and authenticated release metadata/packs. Failure must
 keep the previous usable locale, and missing keys fall back safely. Cached
-languages work offline. Automatic update installation likewise waits for a
-release/update security design: authenticated metadata and artifacts, compatible
-Desktop/native/server/dependency packages, safe staging, rollback/recovery,
-data preservation and no replacement of active binaries during mirroring or
-recording. Do not add networking or speculative loaders to Phase 5A.
+languages work offline. The scoped portable updater uses GitHub's immutable
+release metadata and digest, the checked package inventory, and a retained
+backup. Keep host-independent signing and attestation verification separate.
 
 The request for an “ico from adb” is ambiguous between the Windows Seamless
 executable icon and Android application/device icons. Reuse only an existing

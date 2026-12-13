@@ -32,6 +32,9 @@ static struct sc_key_processor *expected_keyboard;
 static struct sc_mouse_processor *expected_mouse;
 static struct sc_gamepad_processor *expected_gamepad;
 static unsigned clipboard_reads;
+static unsigned clipboard_syncs;
+static bool reject_clipboard;
+static const char *clipboard_text = "synthetic clipboard";
 static unsigned paste_calls;
 static uint64_t last_clipboard_sequence;
 static uint64_t last_key_sequence;
@@ -136,10 +139,20 @@ sc_controller_push_msg(struct sc_controller *controller,
     accepted_controller = controller;
 
     if (message->type == SC_CONTROL_MSG_TYPE_SET_CLIPBOARD) {
-        last_clipboard_sequence = message->set_clipboard.sequence;
-        assert(controller == initial_controller && !old_owned_clipboard);
-        old_owned_clipboard = message->set_clipboard.text;
-        ++paste_calls;
+        if (!message->set_clipboard.sequence && !message->set_clipboard.paste) {
+            if (reject_clipboard) {
+                return false;
+            }
+
+            assert(!strcmp(message->set_clipboard.text, clipboard_text));
+            free(message->set_clipboard.text);
+            ++clipboard_syncs;
+        } else {
+            last_clipboard_sequence = message->set_clipboard.sequence;
+            assert(controller == initial_controller && !old_owned_clipboard);
+            old_owned_clipboard = message->set_clipboard.text;
+            ++paste_calls;
+        }
     }
 
     if (message->type == SC_CONTROL_MSG_TYPE_INJECT_TEXT) {
@@ -255,7 +268,7 @@ sc_push_event_impl(uint32_t type, void *pointer, const char *name) {
 char *
 SDL_GetClipboardText(void) {
     ++clipboard_reads;
-    return strdup("synthetic clipboard");
+    return strdup(clipboard_text);
 }
 
 /** Return deterministic modifiers. */
@@ -470,7 +483,90 @@ test_layout_input(bool altgr) {
     sc_input_manager_destroy(&manager);
 }
 
-/** Validate detach, current presentation, replacement and partial input paths. */
+static char *
+read_text(uint32_t revision) {
+    assert(revision);
+    return SDL_GetClipboardText();
+}
+
+static char *
+unavailable_text(uint32_t revision) {
+    assert(revision);
+    return NULL;
+}
+
+static void
+test_clipboard_on_copy(void) {
+    struct sc_controller controller, replacement;
+    struct sc_input_manager manager;
+    struct sc_input_manager_params params = {
+        .clipboard_autosync = true,
+        .clipboard_sync_on_copy = true,
+    };
+    struct sc_input_binding binding = {
+        .generation = SC_INPUT_TEST_GENERATION,
+        .controller = &controller,
+    };
+    unsigned reads_before = clipboard_reads;
+    expected_controller = &controller;
+    sc_input_manager_init(&manager, &params);
+    sc_input_manager_observe_clipboard(&manager, 1, false, read_text);
+    sc_input_manager_bind(&manager, &binding, true);
+    sc_input_manager_observe_clipboard(&manager, 2, false, read_text);
+    assert(clipboard_reads == reads_before);
+    assert(sc_input_manager_mark_presented(&manager, binding.generation));
+    sc_input_manager_observe_clipboard(&manager, 3, false, read_text);
+    assert(clipboard_reads == reads_before);
+    sc_input_manager_observe_clipboard(&manager, 4, false, read_text);
+    assert(clipboard_syncs == 1 && accepted_controller == &controller);
+    sc_input_manager_observe_clipboard(&manager, 4, false, read_text);
+    sc_input_manager_observe_clipboard(&manager, 5, true, read_text);
+    assert(clipboard_reads == reads_before + 1);
+    assert(clipboard_syncs == 1);
+    clipboard_text = "";
+    sc_input_manager_observe_clipboard(&manager, 6, false, read_text);
+    assert(clipboard_syncs == 1);
+    char *oversized = malloc(SC_CONTROL_MSG_CLIPBOARD_TEXT_MAX_LENGTH + 2);
+    assert(oversized);
+    memset(oversized, 'x', SC_CONTROL_MSG_CLIPBOARD_TEXT_MAX_LENGTH + 1);
+    oversized[SC_CONTROL_MSG_CLIPBOARD_TEXT_MAX_LENGTH + 1] = '\0';
+    clipboard_text = oversized;
+    sc_input_manager_observe_clipboard(&manager, 7, false, read_text);
+    assert(clipboard_syncs == 1);
+    free(oversized);
+
+    clipboard_text = "replacement generation";
+    sc_input_manager_detach(&manager);
+    sc_input_manager_observe_clipboard(&manager, 7, false, read_text);
+    binding.generation = SC_INPUT_TEST_REPLACEMENT_GENERATION;
+    binding.controller = &replacement;
+    expected_controller = &replacement;
+    sc_input_manager_bind(&manager, &binding, true);
+    sc_input_manager_observe_clipboard(&manager, 8, false, read_text);
+    assert(sc_input_manager_mark_presented(&manager, binding.generation));
+    sc_input_manager_observe_clipboard(&manager, 8, false, read_text);
+    assert(clipboard_syncs == 1);
+    sc_input_manager_observe_clipboard(&manager, 9, false, unavailable_text);
+    assert(manager.clipboard_revision == 8);
+    reject_clipboard = true;
+    sc_input_manager_observe_clipboard(&manager, 9, false, read_text);
+    assert(clipboard_syncs == 1);
+    reject_clipboard = false;
+    sc_input_manager_observe_clipboard(&manager, 9, false, read_text);
+    assert(clipboard_syncs == 2 && accepted_controller == &replacement);
+    sc_input_manager_destroy(&manager);
+
+    params.clipboard_autosync = false;
+    sc_input_manager_init(&manager, &params);
+    sc_input_manager_bind(&manager, &binding, false);
+    reads_before = clipboard_reads;
+    sc_input_manager_observe_clipboard(&manager, 10, false, read_text);
+    sc_input_manager_observe_clipboard(&manager, 11, false, read_text);
+    assert(clipboard_reads == reads_before && clipboard_syncs == 2);
+    sc_input_manager_destroy(&manager);
+    clipboard_text = "synthetic clipboard";
+}
+
 int main(int argument_count, char **arguments) {
 
     if (argument_count == 2) {
@@ -651,5 +747,6 @@ int main(int argument_count, char **arguments) {
     free(old_owned_clipboard);
     test_layout_input(false);
     test_layout_input(true);
+    test_clipboard_on_copy();
     return 0;
 }

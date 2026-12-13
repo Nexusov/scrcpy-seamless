@@ -50,6 +50,7 @@
 #include "util/rand.h"
 #include "util/timeout.h"
 #include "util/tick.h"
+#include "util/term.h"
 #ifdef HAVE_V4L2
 # include "v4l2_sink.h"
 #endif
@@ -114,6 +115,10 @@ struct sc_session {
     bool recorder_initialized;
     bool recorder_started;
     bool recording_output_opened;
+    bool video_buffer_initialized;
+#ifdef HAVE_V4L2
+    bool v4l2_buffer_initialized;
+#endif
     bool video_demuxer_started;
     bool audio_demuxer_started;
     bool controller_initialized;
@@ -417,6 +422,7 @@ sc_session_start(struct sc_session *session) {
     }
     // It is necessarily initialized here, since the device is connected
     const struct sc_server_info *info = &session->server.info;
+    sc_term_title_set_device(info->device_name);
 
     const char *serial = session->server.serial;
     assert(serial);
@@ -425,7 +431,8 @@ sc_session_start(struct sc_session *session) {
     struct sc_file_pusher *fp = NULL;
 
     if (options->window && options->control) {
-        if (!sc_file_pusher_init(&session->file_pusher, serial,
+        if (!sc_file_pusher_init(&session->file_pusher, &session->controller,
+                                 serial,
                                  options->push_target)) {
             return false;
         }
@@ -455,6 +462,7 @@ sc_session_start(struct sc_session *session) {
     needs_video_decoder |= !!options->v4l2_device;
 #endif
     if (needs_video_decoder) {
+        session->video_demuxer.hwdec = options->hwdec;
         sc_decoder_init(&session->video_decoder, "video");
         sc_packet_source_add_sink(&session->video_demuxer.packet_source,
                                   &session->video_decoder.packet_sink);
@@ -662,6 +670,7 @@ sc_session_start(struct sc_session *session) {
             .mouse_bindings = options->mouse_bindings,
             .legacy_paste = options->legacy_paste,
             .clipboard_autosync = options->clipboard_autosync,
+            .clipboard_sync_on_copy = options->clipboard_sync_on_copy,
             .shortcut_mods = options->shortcut_mods,
             .shortcut_bindings = &options->shortcut_bindings,
             .window_title = window_title,
@@ -701,8 +710,19 @@ sc_session_start(struct sc_session *session) {
         if (options->video_playback) {
             struct sc_frame_source *src = &session->video_decoder.frame_source;
             if (options->video_buffer) {
-                sc_delay_buffer_init(&session->video_buffer,
-                                     options->video_buffer, true);
+                bool wait_for_capacity = true;
+#ifdef HAVE_V4L2
+                wait_for_capacity = !options->v4l2_device || !options->v4l2_buffer
+                                 || options->video_buffer <= options->v4l2_buffer;
+#endif
+                if (!sc_delay_buffer_init(&session->video_buffer,
+                                           options->video_buffer, true,
+                                           wait_for_capacity)) {
+                    return false;
+                }
+
+                session->video_buffer_initialized = true;
+                session->video_demuxer.timestamp_packets = true;
                 sc_frame_source_add_sink(src, &session->video_buffer.frame_sink);
                 src = &session->video_buffer.frame_source;
             }
@@ -723,17 +743,26 @@ sc_session_start(struct sc_session *session) {
         if (!sc_v4l2_sink_init(&session->v4l2_sink, options->v4l2_device)) {
             return false;
         }
+        session->v4l2_sink_initialized = true;
 
         struct sc_frame_source *src = &session->video_decoder.frame_source;
         if (options->v4l2_buffer) {
-            sc_delay_buffer_init(&session->v4l2_buffer, options->v4l2_buffer, true);
+            bool wait_for_capacity = !session->video_buffer_initialized
+                                  || options->v4l2_buffer < options->video_buffer;
+            if (!sc_delay_buffer_init(&session->v4l2_buffer,
+                                       options->v4l2_buffer, true,
+                                       wait_for_capacity)) {
+                return false;
+            }
+
+            session->v4l2_buffer_initialized = true;
+            session->video_demuxer.timestamp_packets = true;
             sc_frame_source_add_sink(src, &session->v4l2_buffer.frame_sink);
             src = &session->v4l2_buffer.frame_source;
         }
 
         sc_frame_source_add_sink(src, &session->v4l2_sink.frame_sink);
 
-        session->v4l2_sink_initialized = true;
     }
 #endif
 
@@ -843,6 +872,15 @@ sc_session_request_stop(struct sc_session *session) {
         return;
     }
     session->stop_signalled = true;
+
+    if (session->video_buffer_initialized) {
+        sc_delay_buffer_stop(&session->video_buffer);
+    }
+#ifdef HAVE_V4L2
+    if (session->v4l2_buffer_initialized) {
+        sc_delay_buffer_stop(&session->v4l2_buffer);
+    }
+#endif
 
     if (session->timeout_started) {
         sc_timeout_stop(&session->timeout);
@@ -988,7 +1026,15 @@ sc_session_release_resources(struct sc_session *session) {
     if (session->resources_released) {
         return;
     }
+
+    if (session->video_buffer_initialized) {
+        sc_delay_buffer_destroy(&session->video_buffer);
+    }
 #ifdef HAVE_V4L2
+    if (session->v4l2_buffer_initialized) {
+        sc_delay_buffer_destroy(&session->v4l2_buffer);
+    }
+
     if (session->v4l2_sink_initialized) {
         sc_v4l2_sink_destroy(&session->v4l2_sink);
     }

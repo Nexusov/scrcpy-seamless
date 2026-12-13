@@ -1013,6 +1013,23 @@ public static class GeneratedOptionCatalog
         },
         new OptionDescriptor
         {
+            Id = "clipboard-sync-on-copy",
+            LongName = "clipboard-sync-on-copy",
+            Aliases = [],
+            Classification = OptionClassification.Editable,
+            ArgumentShape = OptionArgumentShape.None,
+            ValueKind = OptionValueKind.Boolean,
+            EnumValues = [],
+            DefaultValue = "true",
+            Requires = [],
+            Conflicts = [],
+            RuleIds = [],
+            Category = "Control",
+            LabelResourceKey = "options.clipboard-sync-on-copy.label",
+            DescriptionResourceKey = "options.clipboard-sync-on-copy.description",
+        },
+        new OptionDescriptor
+        {
             Id = "no-downsize-on-error",
             LongName = "no-downsize-on-error",
             Aliases = [],
@@ -1074,6 +1091,22 @@ public static class GeneratedOptionCatalog
             Category = "Control",
             LabelResourceKey = "options.no-mouse-hover.label",
             DescriptionResourceKey = "options.no-mouse-hover.description",
+        },
+        new OptionDescriptor
+        {
+            Id = "no-terminal-title",
+            LongName = "no-terminal-title",
+            Aliases = [],
+            Classification = OptionClassification.Editable,
+            ArgumentShape = OptionArgumentShape.None,
+            ValueKind = OptionValueKind.Boolean,
+            EnumValues = [],
+            Requires = [],
+            Conflicts = [],
+            RuleIds = [],
+            Category = "Window",
+            LabelResourceKey = "options.no-terminal-title.label",
+            DescriptionResourceKey = "options.no-terminal-title.description",
         },
         new OptionDescriptor
         {
@@ -1712,6 +1745,24 @@ public static class GeneratedOptionCatalog
         },
         new OptionDescriptor
         {
+            Id = "hwdec",
+            LongName = "hwdec",
+            Aliases = [],
+            Classification = OptionClassification.Editable,
+            ArgumentShape = OptionArgumentShape.Required,
+            ArgumentHint = "mode",
+            ValueKind = OptionValueKind.Enum,
+            EnumValues = ["auto", "disabled", "d3d11va"],
+            DefaultValue = "auto",
+            Requires = [],
+            Conflicts = [],
+            RuleIds = ["hardware-decoder-codec"],
+            Category = "Video",
+            LabelResourceKey = "options.hwdec.label",
+            DescriptionResourceKey = "options.hwdec.description",
+        },
+        new OptionDescriptor
+        {
             Id = "video-buffer",
             LongName = "video-buffer",
             Aliases = [],
@@ -1740,7 +1791,7 @@ public static class GeneratedOptionCatalog
             ArgumentShape = OptionArgumentShape.Required,
             ArgumentHint = "name",
             ValueKind = OptionValueKind.Enum,
-            EnumValues = ["h264", "h265", "av1"],
+            EnumValues = ["h264", "h265", "av1", "vp8", "vp9"],
             DefaultValue = "h264",
             Requires = [],
             Conflicts = [],
@@ -1748,6 +1799,22 @@ public static class GeneratedOptionCatalog
             Category = "Video",
             LabelResourceKey = "options.video-codec.label",
             DescriptionResourceKey = "options.video-codec.description",
+        },
+        new OptionDescriptor
+        {
+            Id = "ignore-video-encoder-constraints",
+            LongName = "ignore-video-encoder-constraints",
+            Aliases = [],
+            Classification = OptionClassification.Editable,
+            ArgumentShape = OptionArgumentShape.None,
+            ValueKind = OptionValueKind.Boolean,
+            EnumValues = [],
+            Requires = [],
+            Conflicts = [],
+            RuleIds = [],
+            Category = "Video",
+            LabelResourceKey = "options.ignore-video-encoder-constraints.label",
+            DescriptionResourceKey = "options.ignore-video-encoder-constraints.description",
         },
         new OptionDescriptor
         {

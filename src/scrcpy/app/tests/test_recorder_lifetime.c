@@ -27,6 +27,23 @@ static bool test_thread_create(sc_thread *thread, sc_thread_fn function,
 #define free test_free
 #define avio_open test_avio_open
 #define avio_close test_avio_close
+static unsigned packets_written;
+
+static int
+test_write_packet(AVFormatContext *context, AVPacket *packet) {
+    assert(context && packet->pts != AV_NOPTS_VALUE);
+    ++packets_written;
+    return 0;
+}
+
+static int
+test_write_trailer(AVFormatContext *context) {
+    assert(context);
+    return 0;
+}
+
+#define av_interleaved_write_frame test_write_packet
+#define av_write_trailer test_write_trailer
 #define avformat_write_header test_write_header
 #define sc_cond_wait test_cond_wait
 #define sc_thread_create test_thread_create
@@ -36,6 +53,8 @@ static bool test_thread_create(sc_thread *thread, sc_thread_fn function,
 #undef avio_open
 #undef avio_close
 #undef avformat_write_header
+#undef av_interleaved_write_frame
+#undef av_write_trailer
 #undef sc_cond_wait
 #undef sc_thread_create
 
@@ -43,6 +62,7 @@ enum { PACKET_SIZE = 8, VIDEO_WIDTH = 64, VIDEO_HEIGHT = 32 };
 static bool fail_admission;
 static bool fail_thread_start;
 static bool gate_header;
+static bool accept_header;
 static SDL_Semaphore *worker_waiting;
 static SDL_Semaphore *header_release;
 static AVIOContext output_context;
@@ -52,6 +72,7 @@ static unsigned queue_releases;
 static unsigned buffer_releases;
 static unsigned ended_callbacks;
 static unsigned output_closes;
+static unsigned headers_attempted;
 
 static void *
 test_reallocarray(void *pointer, size_t count, size_t size) {
@@ -90,11 +111,21 @@ test_avio_close(AVIOContext *context) {
 static int
 test_write_header(AVFormatContext *context, AVDictionary **options) {
     assert(context->pb == &output_context && !options);
+    ++headers_attempted;
 
     if (gate_header) {
         SDL_WaitSemaphore(header_release);
     }
-    return AVERROR(EIO);
+    if (!accept_header) {
+        return AVERROR(EIO);
+    }
+
+    // The real muxer supplies each output time base when it writes the header.
+    for (unsigned index = 0; index < context->nb_streams; ++index) {
+        context->streams[index]->time_base = SCRCPY_TIME_BASE;
+    }
+
+    return 0;
 }
 
 static void
@@ -239,6 +270,101 @@ test_unstarted_owner(bool fail_start) {
     fail_thread_start = false;
 }
 
+/** VPx may deliver media immediately. Its first frame is not extradata. */
+static void
+test_vpx_media_before_config(enum AVCodecID codec_id) {
+    struct sc_recorder recorder;
+    assert(sc_recorder_init(&recorder, "synthetic-not-opened.mkv", SC_RECORD_FORMAT_MKV,
+                            true, false, SC_ORIENTATION_0, &callbacks, NULL));
+    assert(sc_recorder_open_output_file(&recorder));
+
+    AVCodecContext *context = avcodec_alloc_context3(NULL);
+    assert(context);
+    context->codec_type = AVMEDIA_TYPE_VIDEO;
+    context->codec_id = codec_id;
+    context->width = VIDEO_WIDTH;
+    context->height = VIDEO_HEIGHT;
+
+    struct sc_packet_sink *video = &recorder.video_packet_sink;
+    assert(video->ops->open(video, context, NULL));
+    avcodec_free_context(&context);
+
+    AVPacket *frame = new_packet();
+    frame->pts = frame->dts = 0;
+    assert(video->ops->push(video, frame));
+    unsigned previous_headers = headers_attempted;
+    // The fixture's output always rejects the header. The production recorder
+    // must reach that output without consuming the first media frame as config.
+    assert(sc_recorder_process_header(&recorder) == SC_RECORDER_RESULT_FAILED);
+    assert(headers_attempted == previous_headers + 1);
+    assert(sc_vecdeque_size(&recorder.video_queue) == 1);
+    assert(av_buffer_get_ref_count(frame->buf) == 2);
+
+    sc_recorder_stop(&recorder);
+    sc_recorder_close_output_file(&recorder);
+    // This fixture drives header processing without starting the worker.
+    sc_recorder_queue_clear(&recorder.video_queue);
+    sc_recorder_destroy(&recorder);
+    assert(av_buffer_get_ref_count(frame->buf) == 1);
+    av_packet_free(&frame);
+}
+
+static void
+enqueue_packet(struct sc_packet_sink *sink, int64_t pts, void *stop_on_release);
+
+static void
+enqueue_video_then_stop(void *userdata, uint8_t *data) {
+    struct sc_recorder *recorder = userdata;
+    enqueue_packet(&recorder->video_packet_sink, 40, NULL);
+    sc_recorder_stop(recorder);
+    av_free(data);
+}
+
+static void
+enqueue_packet(struct sc_packet_sink *sink, int64_t pts, void *stop_on_release) {
+    AVPacket *packet = new_packet();
+    packet->pts = pts;
+
+    if (stop_on_release) {
+        av_buffer_unref(&packet->buf);
+        packet->data = av_mallocz(PACKET_SIZE);
+        assert(packet->data);
+        packet->buf = av_buffer_create(packet->data, PACKET_SIZE,
+                                       enqueue_video_then_stop, stop_on_release, 0);
+        assert(packet->buf);
+    }
+
+    assert(sink->ops->push(sink, packet));
+    av_packet_free(&packet);
+}
+
+static void
+test_stop_at_first_frame(bool already_stopped) {
+    struct sc_recorder recorder;
+    init_recorder(&recorder);
+    assert(sc_recorder_open_output_file(&recorder));
+    open_sink(&recorder, true);
+    open_sink(&recorder, false);
+    accept_header = true;
+    packets_written = 0;
+    enqueue_packet(&recorder.video_packet_sink, AV_NOPTS_VALUE, NULL);
+    // Drop the second config after the dequeue snapshot, before PTS selection.
+    enqueue_packet(&recorder.video_packet_sink, AV_NOPTS_VALUE,
+                   already_stopped ? NULL : &recorder);
+    enqueue_packet(&recorder.audio_packet_sink, 30, NULL);
+
+    if (already_stopped) {
+        enqueue_packet(&recorder.video_packet_sink, 40, NULL);
+        sc_recorder_stop(&recorder);
+    }
+
+    assert(sc_recorder_process_packets(&recorder) == SC_RECORDER_RESULT_SUCCEEDED);
+    assert(packets_written == 2);
+    sc_recorder_close_output_file(&recorder);
+    sc_recorder_destroy(&recorder);
+    accept_header = false;
+}
+
 int
 main(int argument_count, char **arguments) {
     assert(SDL_Init(0));
@@ -262,7 +388,11 @@ main(int argument_count, char **arguments) {
         assert(output_closes == 3);
         assert(ended_callbacks == 1);
         assert(queue_releases == 2);
-        puts("Recorder lifetime: 5 production-linked cases passed");
+        test_vpx_media_before_config(AV_CODEC_ID_VP8);
+        test_vpx_media_before_config(AV_CODEC_ID_VP9);
+        test_stop_at_first_frame(false);
+        test_stop_at_first_frame(true);
+        puts("Recorder lifetime: 9 production-linked cases passed");
     }
     SDL_Quit();
     return 0;

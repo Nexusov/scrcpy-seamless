@@ -12,7 +12,7 @@ public sealed class GitHubReleaseChecker : IReleaseChecker, IDisposable
     public const int MaximumReleases = 30;
     public const int MaximumJsonDepth = 32;
     private const int ReadBufferSize = 8192;
-    private const string ApiVersion = "2026-03-10";
+    internal const string ApiVersion = "2026-03-10";
     private const string ReleasePrefix = "https://github.com/Nexusov/scrcpy-seamless/releases/tag/";
     private static readonly Uri Endpoint = new("https://api.github.com/repos/Nexusov/scrcpy-seamless/releases?per_page=30");
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
@@ -42,6 +42,13 @@ public sealed class GitHubReleaseChecker : IReleaseChecker, IDisposable
         client = new HttpClient(handler, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
         this.timeProvider = timeProvider;
         this.timeout = timeout;
+    }
+
+    /// <summary>Writes one verified ZIP to a caller-owned empty stream. Discard that stream's contents on failure.</summary>
+    public Task DownloadAsync(PortableReleaseAsset asset, Stream destination, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        return GitHubPortableAsset.DownloadAsync(client, timeProvider, asset, destination, cancellationToken);
     }
 
     public async Task<ReleaseCheckResult> CheckAsync(ReleaseCheckRequest request, CancellationToken cancellationToken = default)
@@ -163,6 +170,7 @@ public sealed class GitHubReleaseChecker : IReleaseChecker, IDisposable
 
         SemanticVersion? latest = null;
         string? latestTag = null;
+        JsonElement latestEntry = default;
 
         foreach (JsonElement entry in root.EnumerateArray())
         {
@@ -183,6 +191,7 @@ public sealed class GitHubReleaseChecker : IReleaseChecker, IDisposable
             {
                 latest = version;
                 latestTag = tag;
+                latestEntry = entry;
             }
         }
 
@@ -192,8 +201,9 @@ public sealed class GitHubReleaseChecker : IReleaseChecker, IDisposable
         }
 
         Uri releaseUri = new(ReleasePrefix + Uri.EscapeDataString(latestTag!));
-        return new(latest.CompareTo(current) > 0 ? ReleaseCheckStatus.UpdateAvailable : ReleaseCheckStatus.NoNewerRelease,
-            latest.Value, releaseUri);
+        bool newer = latest.CompareTo(current) > 0;
+        return new(newer ? ReleaseCheckStatus.UpdateAvailable : ReleaseCheckStatus.NoNewerRelease,
+            latest.Value, releaseUri, newer ? GitHubPortableAsset.Read(latestEntry, latest.Value) : null);
     }
 
     private static bool ReadMetadata(JsonElement entry, out string? tag, out bool draft, out bool prerelease)

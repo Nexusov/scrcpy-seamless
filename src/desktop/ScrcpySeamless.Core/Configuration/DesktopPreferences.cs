@@ -21,8 +21,8 @@ public static class DesktopCommandIds
         [FocusSettingsSearch, ShowDevices, ShowSettings];
 }
 
-/// <summary>Requested appearance; null color and font mean the semantic system defaults.</summary>
-public sealed class DesktopAppearancePreferences
+/// <summary>Requested appearance with optional theme color and font overrides.</summary>
+public sealed record DesktopAppearancePreferences
 {
     private const int MaximumFontFamilyLength = 128;
 
@@ -31,6 +31,12 @@ public sealed class DesktopAppearancePreferences
 
     [JsonRequired]
     public string? AccentColor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BackgroundColor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SurfaceColor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TextColor { get; init; }
 
     [JsonRequired]
     public string? FontFamily { get; init; }
@@ -48,9 +54,17 @@ public sealed class DesktopAppearancePreferences
             issues.Add(new ValidationIssue(CoreErrorCode.InvalidConfiguration, $"{path}.{nameof(Theme)}"));
         }
 
-        if (AccentColor is not null && !IsRgbHexColor(AccentColor))
+        ValidateColor(AccentColor, nameof(AccentColor));
+        ValidateColor(BackgroundColor, nameof(BackgroundColor));
+        ValidateColor(SurfaceColor, nameof(SurfaceColor));
+        ValidateColor(TextColor, nameof(TextColor));
+
+        void ValidateColor(string? color, string name)
         {
-            issues.Add(new ValidationIssue(CoreErrorCode.InvalidConfiguration, $"{path}.{nameof(AccentColor)}"));
+            if (color is not null && !IsRgbHexColor(color))
+            {
+                issues.Add(new ValidationIssue(CoreErrorCode.InvalidConfiguration, $"{path}.{name}"));
+            }
         }
 
         if (FontFamily is not null &&

@@ -18,6 +18,10 @@ struct sc_decoder {
 
     AVCodecContext *ctx;
     AVFrame *frame;
+#ifdef HAVE_D3D11VA
+    AVFrame *downloaded;
+    AVFrame *planar;
+#endif
     uint64_t frames_decoded; // enclosing demux worker only until join
 
     struct sc_stream_session session; // only initialized for video stream

@@ -229,7 +229,8 @@ public static class NormalDesktopFactory
         Func<string, Task>? copySessionEvidence = null,
         RuntimeBundleResult? validatedRuntime = null,
         IReleaseChecker? releaseChecker = null,
-        Func<Uri, CancellationToken, Task>? openReleaseLink = null)
+        Func<Uri, CancellationToken, Task>? openReleaseLink = null,
+        Func<string, PortableReleaseAsset?, CancellationToken, Task>? installUpdate = null)
     {
         if (options.Preview || options.StorageMode == DesktopStorageMode.None)
         {
@@ -330,12 +331,13 @@ public static class NormalDesktopFactory
         {
             string productVersion = typeof(NormalDesktopFactory).Assembly
                 .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? string.Empty;
-            releases = new ReleaseCheckViewModel(releaseChecker, productVersion, text, openReleaseLink);
+            releases = new ReleaseCheckViewModel(releaseChecker, productVersion, text, openReleaseLink, installUpdate);
+            settings.AttachReleases(releases);
         }
 
         if (sessions is not null || releases is not null)
         {
-            shell.AttachSessionWorkspaces(sessions, new DiagnosticsWorkspaceViewModel(sessions, text, releases));
+            shell.AttachSessionWorkspaces(sessions, new DiagnosticsWorkspaceViewModel(sessions, text));
         }
 
         return new NormalDesktopComposition(shell, settings, profiles, configuration, preferences,

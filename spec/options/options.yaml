@@ -1,11 +1,11 @@
-# Canonical static options for the current Seamless scrcpy 4.0-derived CLI.
+# Canonical static options for the Seamless CLI with scrcpy 5.0.1 ports.
 # nativeNumericId preserves pre-generator C dispatch values within one binary;
 # stable persistence and future IPC identity is the string id, never that number.
 specVersion: 1
 upstream:
   repository: "https://github.com/Genymobile/scrcpy"
-  tag: "v4.0"
-  commit: "9c0c299ea2628d858012f66371eb2fc70988ba07"
+  tag: "v5.0.1"
+  commit: "a60891aea193d92e7e5c3942700eca63f9d19a5f"
 options:
   - id: "always-on-top"
     longName: "always-on-top"
@@ -730,6 +730,18 @@ options:
     category: "Control"
     valueKind: "boolean"
     label: "No clipboard autosync"
+  - id: "clipboard-sync-on-copy"
+    longName: "clipboard-sync-on-copy"
+    nativeId: "OPT_CLIPBOARD_SYNC_ON_COPY"
+    nativeNumericId: 1098
+    legacyExcluded: true
+    argumentShape: "none"
+    nativeHelp: "Automatically send newly copied PC text to Android during a controllable mirror session on Windows, even while the mirror is unfocused. Enabled by default in Seamless Desktop. This can share sensitive text with connected devices. Disabled by --no-clipboard-autosync."
+    classification: "editable"
+    category: "Control"
+    valueKind: "boolean"
+    label: "Sync clipboard when copying on PC"
+    defaultValue: "true"
   - id: "no-downsize-on-error"
     longName: "no-downsize-on-error"
     nativeId: "OPT_NO_DOWNSIZE_ON_ERROR"
@@ -770,6 +782,17 @@ options:
     category: "Control"
     valueKind: "boolean"
     label: "No mouse hover"
+  - id: "no-terminal-title"
+    longName: "no-terminal-title"
+    nativeId: "OPT_NO_TERMINAL_TITLE"
+    nativeNumericId: 1097
+    legacyExcluded: true
+    argumentShape: "none"
+    nativeHelp: "Do not change the terminal title when running in a console."
+    classification: "editable"
+    category: "Window"
+    valueKind: "boolean"
+    label: "Keep terminal title"
   - id: "no-power-on"
     longName: "no-power-on"
     nativeId: "OPT_NO_POWER_ON"
@@ -1233,6 +1256,25 @@ options:
     pattern: "^\\d+$"
     legacyReason: "Available only on Linux, not in this Windows package."
     buildCapability: "linux-v4l2"
+  - id: "hwdec"
+    longName: "hwdec"
+    nativeId: "OPT_HWDEC"
+    nativeNumericId: 1096
+    legacyExcluded: true
+    argumentShape: "required"
+    argumentHint: "mode"
+    nativeHelp: "Select video decoding on the computer (auto, disabled or d3d11va).\nAuto tries D3D11VA on Windows and allows software fallback.\nDisabled uses software decoding. D3D11VA requires a compatible Windows GPU and H.264, H.265 or VP9 video."
+    classification: "editable"
+    category: "Video"
+    valueKind: "enum"
+    label: "Hardware video decoding"
+    ruleIds:
+      - "hardware-decoder-codec"
+    enumValues:
+      - "auto"
+      - "disabled"
+      - "d3d11va"
+    defaultValue: "auto"
   - id: "video-buffer"
     longName: "video-buffer"
     nativeId: "OPT_VIDEO_BUFFER"
@@ -1254,7 +1296,9 @@ options:
     nativeNumericId: 1036
     argumentShape: "required"
     argumentHint: "name"
-    nativeHelp: "Select a video codec (h264, h265 or av1).\nDefault is h264."
+    nativeHelp: "Select a video codec (h264, h265, av1, vp8 or vp9).\nDefault is h264."
+    legacyDescription: "Select a video codec (h264, h265 or av1).\nDefault is h264."
+    legacyEnumValues: ["h264", "h265", "av1"]
     classification: "editable"
     category: "Video"
     valueKind: "enum"
@@ -1263,7 +1307,20 @@ options:
       - "h264"
       - "h265"
       - "av1"
+      - "vp8"
+      - "vp9"
     defaultValue: "h264"
+  - id: "ignore-video-encoder-constraints"
+    longName: "ignore-video-encoder-constraints"
+    nativeId: "OPT_IGNORE_VIDEO_ENCODER_CONSTRAINTS"
+    nativeNumericId: 1095
+    legacyExcluded: true
+    argumentShape: "none"
+    nativeHelp: "Ignore video encoder capability and alignment reports. Use this if the reported capabilities are incorrect. An explicit --min-size-alignment still applies."
+    classification: "editable"
+    category: "Video"
+    valueKind: "boolean"
+    label: "Ignore reported encoder constraints"
   - id: "video-codec-options"
     longName: "video-codec-options"
     nativeId: "OPT_VIDEO_CODEC_OPTIONS"

@@ -74,6 +74,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
         SaveDraftLabel = text.Get("profiles.saveDraft");
         ApplyLabel = text.Get("profiles.apply");
         CancelLabel = text.Get("profiles.cancel");
+        DiscardProfilesLabel = text.Get("profiles.discardAll");
         DeleteLabel = text.Get("profiles.delete");
         ConfirmDeleteLabel = text.Get("profiles.confirmDelete");
         KeepLabel = text.Get("profiles.keep");
@@ -84,6 +85,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
         UseObservedTransportCommand = new ActionCommand(() => TryUseSelectedTransport());
         SaveDraftCommand = new ActionCommand(SaveToDraft);
         CancelCommand = new ActionCommand(Cancel);
+        DiscardProfilesCommand = new ActionCommand(DiscardProfileChanges);
         CancelEditorCommand = new ActionCommand(CancelEditorChanges);
         RequestDeleteCommand = new ActionCommand(RequestDelete);
         ConfirmDeleteCommand = new ActionCommand(ConfirmDelete);
@@ -107,6 +109,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
     public string SaveDraftLabel { get; }
     public string ApplyLabel { get; }
     public string CancelLabel { get; }
+    public string DiscardProfilesLabel { get; }
     public string DeleteLabel { get; }
     public string ConfirmDeleteLabel { get; }
     public string KeepLabel { get; }
@@ -119,11 +122,14 @@ public sealed class ProfilesViewModel : ObservableViewModel
     public ICommand UseObservedTransportCommand { get; }
     public ICommand SaveDraftCommand { get; }
     public ICommand CancelCommand { get; }
+    public ICommand DiscardProfilesCommand { get; }
     public ICommand CancelEditorCommand { get; }
     public ICommand RequestDeleteCommand { get; }
     public ICommand ConfirmDeleteCommand { get; }
     public ICommand KeepCommand { get; }
     public bool IsPreview => session is null;
+    public ConfigurationWorkspaceViewModel? Workspace => workspace;
+    public string ReconnectLabel => text.Get("profiles.reconnect");
     public bool HasObservedTransportSource => observedDevices is not null;
     public bool CanEdit => session is null || session.Draft is not null && !session.IsBusy &&
         !session.RequiresReload && (workspace?.CanEdit ?? true);
@@ -133,6 +139,8 @@ public sealed class ProfilesViewModel : ObservableViewModel
     public bool CanSaveDraft => CanEdit && IsEditing && !HasValidation && HasUnstagedChanges && !isApplying;
     public bool CanApply => CanEdit && !IsPreview && !HasValidation && IsDirty && !isApplying;
     public bool CanCancel => CanEdit && IsDirty && !isApplying;
+    public bool CanDiscardProfiles => CanEdit && !isApplying && session is not null &&
+        (HasUnstagedChanges || session.HasProfileChanges);
     public bool CanDelete => CanEdit && selectedBaseline is not null && !isApplying;
     public bool HasUnstagedChanges => IsEditing && !EditorMatchesSelectedBaseline();
     public bool IsDirty => HasUnstagedChanges || (session?.IsDirty ??
@@ -392,6 +400,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
         else
         {
             session.UpsertProfile(profile);
+            workspace?.OnProfileDraftChanged();
         }
 
         RefreshFromDraft();
@@ -473,6 +482,19 @@ public sealed class ProfilesViewModel : ObservableViewModel
         StatusMessage = text.Get("profiles.cancelled");
     }
 
+    private void DiscardProfileChanges()
+    {
+        if (!CanDiscardProfiles)
+        {
+            return;
+        }
+
+        session!.CancelProfileChanges();
+        RefreshFromDraft();
+        workspace?.OnProfileDraftChanged();
+        StatusMessage = text.Get("profiles.discardedAll");
+    }
+
     /// <summary>Discards only visible editor input while retaining other staged draft edits.</summary>
     public void CancelEditorChanges()
     {
@@ -521,6 +543,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
         else
         {
             session.DeleteProfile(selectedBaseline.Id);
+            workspace?.OnProfileDraftChanged();
         }
 
         DeleteConfirmationVisible = false;
@@ -661,6 +684,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
         OnPropertyChanged(nameof(CanSaveDraft));
         OnPropertyChanged(nameof(CanApply));
         OnPropertyChanged(nameof(CanCancel));
+        OnPropertyChanged(nameof(CanDiscardProfiles));
         OnPropertyChanged(nameof(CanDelete));
         OnPropertyChanged(nameof(CanEdit));
     }

@@ -6,16 +6,18 @@ namespace ScrcpySeamless.Desktop.Presentation;
 
 public sealed record ReleaseChannelChoice(ReleaseChannel Channel, string Label);
 
-/// <summary>One explicit bounded check; construction and navigation perform no network request.</summary>
+/// <summary>One bounded check at a time, shared by startup and manual checks.</summary>
 public sealed class ReleaseCheckViewModel : ObservableViewModel
 {
     private const string ReleasePath = "/Nexusov/scrcpy-seamless/releases/tag/";
     private readonly IReleaseChecker checker;
     private readonly PresentationText text;
     private readonly Func<Uri, CancellationToken, Task> openReleaseLink;
+    private readonly Func<string, PortableReleaseAsset?, CancellationToken, Task>? installUpdate;
     private readonly AsyncActionCommand checkCommand;
     private readonly AsyncActionCommand cancelCommand;
     private readonly AsyncActionCommand openCommand;
+    private readonly AsyncActionCommand updateCommand;
     private CancellationTokenSource? requestCancellation;
     private CancellationTokenSource? navigationCancellation;
     private Task activeCheck = Task.CompletedTask;
@@ -24,30 +26,38 @@ public sealed class ReleaseCheckViewModel : ObservableViewModel
     private ReleaseCheckStatus? resultStatus;
     private Uri? releaseUri;
     private string releaseVersion = string.Empty;
+    private PortableReleaseAsset? portableAsset;
     private bool checking;
     private bool cancelling;
     private bool opening;
+    private bool installing;
     private bool closed;
+    private bool updateAvailable;
 
     public ReleaseCheckViewModel(IReleaseChecker checker, string currentProductVersion,
-        PresentationText text, Func<Uri, CancellationToken, Task> openReleaseLink)
+        PresentationText text, Func<Uri, CancellationToken, Task> openReleaseLink,
+        Func<string, PortableReleaseAsset?, CancellationToken, Task>? installUpdate = null)
     {
         this.checker = checker;
         this.text = text;
         this.openReleaseLink = openReleaseLink;
+        this.installUpdate = installUpdate;
         CurrentVersion = currentProductVersion;
         Channels = Array.AsReadOnly(new[]
         {
             new ReleaseChannelChoice(ReleaseChannel.Stable, text.Get("releaseCheck.channel.stable")),
             new ReleaseChannelChoice(ReleaseChannel.Prerelease, text.Get("releaseCheck.channel.prerelease")),
         });
-        channel = Channels[0];
+        bool validVersion = SemanticVersion.TryParse(CurrentVersion, out SemanticVersion? version);
+        channel = version?.IsPrerelease == true ? Channels[1] : Channels[0];
         checkCommand = new AsyncActionCommand(CheckAsync, () => CanCheck, ReportUnexpectedFailure);
         cancelCommand = new AsyncActionCommand(() => { CancelCheck(); return Task.CompletedTask; },
             () => CanCancel, ReportUnexpectedFailure);
         openCommand = new AsyncActionCommand(OpenReleaseAsync, () => CanOpenRelease, ReportUnexpectedFailure);
+        updateCommand = new AsyncActionCommand(() => OpenReleaseAsync(install: installUpdate is not null),
+            () => UpdateAvailable && CanOpenRelease, ReportUnexpectedFailure);
 
-        if (!SemanticVersion.TryParse(CurrentVersion, out _))
+        if (!validVersion)
         {
             resultStatus = ReleaseCheckStatus.InvalidRequest;
         }
@@ -61,19 +71,24 @@ public sealed class ReleaseCheckViewModel : ObservableViewModel
     public string CheckLabel => text.Get("releaseCheck.check");
     public string CancelLabel => text.Get("releaseCheck.cancel");
     public string OpenLabel => text.Get("releaseCheck.open");
+    public string UpdateLabel => text.Get(installing ? "releaseCheck.preparing" : "releaseCheck.available");
+    public string InstallLabel => text.Get("releaseCheck.install");
+    public bool ShowInstall => installUpdate is not null && UpdateAvailable;
+    public bool UpdateAvailable => updateAvailable;
     public string ReleaseVersion => releaseVersion;
     public bool HasReleaseVersion => releaseVersion.Length != 0;
     public IReadOnlyList<ReleaseChannelChoice> Channels { get; }
     public ICommand CheckCommand => checkCommand;
     public ICommand CancelCommand => cancelCommand;
     public ICommand OpenReleaseCommand => openCommand;
+    public ICommand UpdateCommand => updateCommand;
     public bool IsChecking => checking;
     public bool CanChooseChannel => !checking && !opening && !closed;
     public bool CanCheck => !closed && !checking && !opening && SemanticVersion.TryParse(CurrentVersion, out _);
     public bool CanCancel => checking && !cancelling && !closed;
     public bool CanOpenRelease => !closed && !checking && !opening && releaseUri is not null;
     public ReleaseCheckStatus? ResultStatus => resultStatus;
-    public string Status => text.Get(checking
+    public string Status => text.Get(installing ? "releaseCheck.installing" : checking
         ? cancelling ? "releaseCheck.cancelling" : "releaseCheck.checking"
         : resultStatus is { } status ? $"releaseCheck.status.{status}" : "releaseCheck.idle");
 
@@ -82,9 +97,10 @@ public sealed class ReleaseCheckViewModel : ObservableViewModel
         get => channel;
         set
         {
-            if (CanChooseChannel && Channels.Contains(value))
+            if (CanChooseChannel && Channels.Contains(value) && SetProperty(ref channel, value))
             {
-                SetProperty(ref channel, value);
+                ClearRelease();
+                NotifyState();
             }
         }
     }
@@ -107,12 +123,19 @@ public sealed class ReleaseCheckViewModel : ObservableViewModel
         activeCheck = completion.Task;
         checking = true;
         cancelling = false;
-        releaseUri = null;
-        releaseVersion = string.Empty;
-        resultStatus = null;
+        ClearRelease();
         NotifyState();
         _ = CompleteCheckAsync(cancellation, SelectedChannel.Channel, completion);
         return completion.Task;
+    }
+
+    private void ClearRelease()
+    {
+        releaseUri = null;
+        releaseVersion = string.Empty;
+        portableAsset = null;
+        updateAvailable = false;
+        resultStatus = SemanticVersion.TryParse(CurrentVersion, out _) ? null : ReleaseCheckStatus.InvalidRequest;
     }
 
     private async Task CompleteCheckAsync(CancellationTokenSource cancellation,
@@ -168,6 +191,8 @@ public sealed class ReleaseCheckViewModel : ObservableViewModel
             {
                 releaseUri = result.ReleaseUri;
                 releaseVersion = result.Version!;
+                updateAvailable = result.Status == ReleaseCheckStatus.UpdateAvailable;
+                portableAsset = result.PortableAsset;
             }
         }
         else
@@ -182,7 +207,9 @@ public sealed class ReleaseCheckViewModel : ObservableViewModel
     }
 
     /// <summary>Only a click can hand a validated repository release URL to the platform adapter.</summary>
-    public Task OpenReleaseAsync()
+    public Task OpenReleaseAsync() => OpenReleaseAsync(install: false);
+
+    private Task OpenReleaseAsync(bool install)
     {
         if (!CanOpenRelease)
         {
@@ -194,17 +221,18 @@ public sealed class ReleaseCheckViewModel : ObservableViewModel
         TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         activeNavigation = completion.Task;
         opening = true;
+        installing = install;
         NotifyState();
-        _ = CompleteNavigationAsync(uri, cancellation, completion);
+        _ = CompleteNavigationAsync(uri, install, cancellation, completion);
         return completion.Task;
     }
 
-    private async Task CompleteNavigationAsync(Uri uri, CancellationTokenSource cancellation,
+    private async Task CompleteNavigationAsync(Uri uri, bool install, CancellationTokenSource cancellation,
         TaskCompletionSource completion)
     {
         try
         {
-            await RunNavigationAsync(uri, cancellation);
+            await RunNavigationAsync(uri, install, cancellation);
             completion.TrySetResult();
         }
         catch (Exception exception)
@@ -213,13 +241,20 @@ public sealed class ReleaseCheckViewModel : ObservableViewModel
         }
     }
 
-    private async Task RunNavigationAsync(Uri uri, CancellationTokenSource cancellation)
+    private async Task RunNavigationAsync(Uri uri, bool install, CancellationTokenSource cancellation)
     {
         try
         {
             if (!cancellation.IsCancellationRequested)
             {
-                await openReleaseLink(uri, cancellation.Token);
+                if (install)
+                {
+                    await installUpdate!(releaseVersion, portableAsset, cancellation.Token);
+                }
+                else
+                {
+                    await openReleaseLink(uri, cancellation.Token);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -235,6 +270,7 @@ public sealed class ReleaseCheckViewModel : ObservableViewModel
         navigationCancellation = null;
         cancellation.Dispose();
         opening = false;
+        installing = false;
         NotifyState();
     }
 
@@ -247,6 +283,7 @@ public sealed class ReleaseCheckViewModel : ObservableViewModel
             requestCancellation?.Cancel();
             navigationCancellation?.Cancel();
             releaseUri = null;
+            updateAvailable = false;
             NotifyState();
         }
 
@@ -288,8 +325,12 @@ public sealed class ReleaseCheckViewModel : ObservableViewModel
         OnPropertyChanged(nameof(CanOpenRelease));
         OnPropertyChanged(nameof(ReleaseVersion));
         OnPropertyChanged(nameof(HasReleaseVersion));
+        OnPropertyChanged(nameof(UpdateAvailable));
+        OnPropertyChanged(nameof(UpdateLabel));
+        OnPropertyChanged(nameof(ShowInstall));
         checkCommand.NotifyCanExecuteChanged();
         cancelCommand.NotifyCanExecuteChanged();
         openCommand.NotifyCanExecuteChanged();
+        updateCommand.NotifyCanExecuteChanged();
     }
 }

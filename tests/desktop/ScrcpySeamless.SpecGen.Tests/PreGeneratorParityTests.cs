@@ -8,6 +8,10 @@ namespace ScrcpySeamless.SpecGen.Tests;
 public sealed class PreGeneratorParityTests
 {
     private const string Phase3Merge = "3207892ddd37cdd6b20bafc7c770a8470b6cb81f";
+    private const string UpdatedCodecHelp = "Select a video codec (h264, h265, av1, vp8 or vp9).\nDefault is h264.";
+    private static readonly string[] LaterOptions =
+        ["shortcut-bindings", "hwdec", "ignore-video-encoder-constraints", "no-terminal-title", "clipboard-sync-on-copy"];
+    private static readonly string[] VideoCodecs = ["h264", "h265", "av1", "vp8", "vp9"];
 
     /// <summary>Every native spelling, argument shape, help string and table position matches Phase 3.</summary>
     [Fact]
@@ -25,11 +29,18 @@ public sealed class PreGeneratorParityTests
 
         var expectedOptions = baseline.GetProperty("options").EnumerateArray().ToArray();
         Assert.Equal(109, expectedOptions.Length);
-        var baselineOptions = specification.Options.Where(option => !option.InternalOnly && option.Id != "shortcut-bindings").ToArray();
+        var baselineOptions = specification.Options.Where(option => !option.InternalOnly && !LaterOptions.Contains(option.Id)).ToArray();
         Assert.Equal(expectedOptions.Length, baselineOptions.Length);
         var newShortcutOption = Assert.Single(specification.Options, option => option.Id == "shortcut-bindings");
         Assert.Equal("required", newShortcutOption.ArgumentShape);
         Assert.False(newShortcutOption.InternalOnly);
+        Assert.Equal("required", Assert.Single(specification.Options, option => option.Id == "hwdec").ArgumentShape);
+        Assert.Equal("none", Assert.Single(specification.Options, option => option.Id == "ignore-video-encoder-constraints").ArgumentShape);
+        Assert.Equal("none", Assert.Single(specification.Options, option => option.Id == "no-terminal-title").ArgumentShape);
+        var clipboardOption = Assert.Single(specification.Options, option => option.Id == "clipboard-sync-on-copy");
+        Assert.Equal("none", clipboardOption.ArgumentShape);
+        Assert.True(clipboardOption.LegacyExcluded);
+        Assert.Equal(VideoCodecs, Assert.Single(specification.Options, option => option.Id == "video-codec").EnumValues);
 
         for (var index = 0; index < expectedOptions.Length; index++)
         {
@@ -39,7 +50,7 @@ public sealed class PreGeneratorParityTests
             Assert.Equal(expected.GetProperty("shortName").GetString(), actual.ShortName);
             Assert.Equal(expected.GetProperty("argumentShape").GetString(), actual.ArgumentShape);
             Assert.Equal(expected.GetProperty("argumentHint").GetString(), actual.ArgumentHint);
-            Assert.Equal(expected.GetProperty("help").GetString(), actual.NativeHelp);
+            Assert.Equal(actual.Id == "video-codec" ? UpdatedCodecHelp : expected.GetProperty("help").GetString(), actual.NativeHelp);
             Assert.Equal(expected.GetProperty("helpDebug").GetString(), actual.NativeHelpDebug);
         }
 
@@ -84,6 +95,7 @@ public sealed class PreGeneratorParityTests
             {
                 Assert.True(actual.TryGetProperty(field.Name, out var actualValue),
                     $"Legacy option {index} is missing {field.Name}.");
+
                 Assert.True(JsonElement.DeepEquals(field.Value, actualValue),
                     $"Legacy option {index} changed {field.Name}.");
             }

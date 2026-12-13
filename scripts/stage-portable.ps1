@@ -28,7 +28,8 @@ if (-not $ServerArtifactDirectory) {
 }
 
 if (-not $RuntimeArchiveDirectory) {
-    $RuntimeArchiveDirectory = Join-Path $portableRepository 'work/native/downloads'
+    $portablePins = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'native-toolchain.json') -Raw | ConvertFrom-Json).packages
+    $RuntimeArchiveDirectory = Join-Path $portableRepository "work/native-$($portablePins.scrcpyRuntime.version)/downloads"
 }
 
 $nativePath = [IO.Path]::GetFullPath($NativeExecutablePath)
@@ -73,59 +74,6 @@ if ($serverTools.Origin -cnotin @('pinned-cache', 'provisioned') -or
     throw 'Android server tool provenance does not match the allowed build inputs.'
 }
 
-function Copy-ReviewedRuntime {
-    param([string]$RuntimeDirectory)
-
-    $pins = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'native-toolchain.json') -Raw |
-        ConvertFrom-Json).packages
-    $groups = @($portableCatalog.Imports.PSObject.Properties | Group-Object { $_.Value.Archive })
-
-    foreach ($group in $groups) {
-        $pin = $pins.PSObject.Properties[$group.Name].Value
-        $cachePath = [IO.Path]::GetFullPath((Join-Path $RuntimeArchiveDirectory $pin.filename))
-        Assert-PlainPortablePath $cachePath
-
-        if (-not [IO.File]::Exists($cachePath)) {
-            throw "Missing pinned runtime archive: $($pin.filename). Restore it with bootstrap-native.py."
-        }
-
-        $stream = [IO.File]::OpenRead($cachePath)
-
-        try {
-            if ((Get-PortableHash $cachePath) -cne $pin.sha256) {
-                throw "Pinned runtime archive SHA-256 mismatch: $($pin.filename)"
-            }
-
-            $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read, $true)
-
-            try {
-                foreach ($import in $group.Group) {
-                    $entry = $zip.GetEntry($import.Value.Entry)
-                    $destination = Join-Path $RuntimeDirectory $import.Name
-
-                    if ($null -eq $entry) {
-                        throw "Missing reviewed runtime archive entry: $($import.Value.Entry)"
-                    }
-
-                    [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $destination, $false)
-
-                    if ((Get-PortableHash $destination) -cne $import.Value.Sha256) {
-                        throw "Reviewed runtime file SHA-256 mismatch: $($import.Name)"
-                    }
-                }
-            }
-            finally {
-                $zip.Dispose()
-            }
-        }
-        finally {
-            $stream.Dispose()
-        }
-
-        [pscustomobject]@{ Filename = $pin.filename; Url = $pin.url; Sha256 = $pin.sha256 }
-    }
-}
-
 $sdk = (Get-Content -LiteralPath (Join-Path $portableRepository 'global.json') -Raw | ConvertFrom-Json).sdk
 $desktopDirectory = Join-Path $portableRepository "src/desktop/$portableProject"
 $project = Join-Path $desktopDirectory "$portableProject.csproj"
@@ -158,7 +106,8 @@ $originalTelemetry = $env:DOTNET_CLI_TELEMETRY_OPTOUT
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 
 try {
-    $imports = @(Copy-ReviewedRuntime -RuntimeDirectory $runtime)
+    $licenses = Join-Path $stage 'licenses'
+    $imports = @(Copy-ReviewedPortableRuntime -ArchiveDirectory $RuntimeArchiveDirectory -RuntimeDirectory $runtime -LicenseDirectory $licenses)
     $built = [ordered]@{ 'scrcpy.exe' = $nativePath; 'scrcpy-server' = $serverPath }
     $expectedBuildHashes = [ordered]@{ 'scrcpy.exe' = $nativeEvidence.ExecutableSha256; 'scrcpy-server' = $serverEvidence.ArtifactSha256 }
 
@@ -234,13 +183,7 @@ try {
         MachineContract = $contract
     })
 
-    $licenses = Join-Path $stage 'licenses'
-    [IO.Directory]::CreateDirectory($licenses) | Out-Null
     Copy-Item -LiteralPath (Join-Path $portableRepository 'LICENSE') -Destination (Join-Path $stage 'LICENSE')
-
-    foreach ($notice in $portableCatalog.Notices.PSObject.Properties) {
-        Copy-Item -LiteralPath (Join-Path $portableRepository $notice.Value) -Destination (Join-Path $licenses $notice.Name)
-    }
 
     $readme = @"
 # scrcpy Seamless $Version
@@ -248,6 +191,20 @@ try {
 Extract the complete ZIP to a folder on Windows x64. Open ScrcpySeamless.Desktop.exe
 from the extracted directory. Keep runtime and the Desktop libraries beside it.
 The app includes its .NET runtime. Device discovery and mirroring require a user action.
+
+Use Devices > Connection Doctor to review a device and profile. During an active
+controllable session, copied PC text can reach connected phones even in the
+background. To opt out, open Settings > Mirroring > Control, clear Sync clipboard
+when copying on PC, then Apply before starting a new session.
+
+For an eligible update, choose Update available and then Install and restart.
+The app carries over your data folder and keeps the old installation as a backup.
+
+To update manually, apply any edits you want to keep and close the app. Extract the
+complete new ZIP to a fresh folder. Copy the entire data folder from the old
+installation, if present, beside the new ScrcpySeamless.Desktop.exe. Keep the old
+folder as a backup. The data folder holds profiles, settings, colors and their
+backups. It is created locally and the release ZIP does not contain it.
 
 Source commit $SourceSha. Runtime hashes and ownership are in
 runtime/runtime-manifest.json. The ZIP has a separate SHA-256 checksum.
@@ -296,6 +253,7 @@ THIRD_PARTY.md. Distribute the corresponding-source companion with public releas
             AndroidPlatformToolsRevision = $serverTools.AndroidPlatformToolsRevision
         }
         NativeBuildProfile = $nativeEvidence.BuildProfile
+        RuntimeRequirements = Get-PortableRuntimeRequirements $portableCatalog $contract
         BuildInputSha256 = $inputHashes
         ReviewedArchives = $imports
     })

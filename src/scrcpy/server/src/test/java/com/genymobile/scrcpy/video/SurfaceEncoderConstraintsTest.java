@@ -101,6 +101,22 @@ public class SurfaceEncoderConstraintsTest {
     }
 
     @Test
+    public void ignoringEncoderCapabilitiesStillHonorsExplicitAlignment() throws ReflectiveOperationException {
+        Options options = Options.parse(BuildConfig.VERSION_NAME, "ignore_video_encoder_constraints=true", "min_size_alignment=4");
+        Assert.assertTrue(options.getIgnoreVideoEncoderConstraints());
+        VideoConstraints initial = SurfaceEncoder.createVideoConstraints(0, options.getMinSizeAlignment(), null);
+        Assert.assertEquals(4, initial.getAlignment());
+
+        Capture capture = new Capture();
+        Encoder encoder = new Encoder(capture, true);
+        setState(encoder, "videoConstraints", initial);
+        Assert.assertTrue(encoder.prepareRetry(null, new Size(3000, 2000)));
+        Assert.assertEquals(1, capture.applied.size());
+        Assert.assertNull(capture.applied.get(0).getEncoderCapabilities());
+        Assert.assertEquals(2560, capture.applied.get(0).getMaxSize());
+    }
+
+    @Test
     public void firstFailureAppliesCapabilitiesBeforeAnyDownsize() throws ReflectiveOperationException {
         Capture capture = new Capture();
         Encoder encoder = encoder(capture, true);

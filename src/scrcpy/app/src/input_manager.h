@@ -59,6 +59,8 @@ struct sc_input_manager {
     struct sc_mouse_bindings mouse_bindings;
     bool legacy_paste;
     bool clipboard_autosync;
+    bool clipboard_sync_on_copy;
+    uint32_t clipboard_revision;
 
     uint16_t sdl_shortcut_mods;
     struct sc_shortcut_map shortcuts;
@@ -87,6 +89,7 @@ struct sc_input_manager_params {
     struct sc_mouse_bindings mouse_bindings;
     bool legacy_paste;
     bool clipboard_autosync;
+    bool clipboard_sync_on_copy;
     uint8_t shortcut_mods; // OR of enum sc_shortcut_mod values
     const struct sc_shortcut_bindings *shortcut_bindings;
 };
@@ -113,6 +116,12 @@ sc_input_manager_mark_presented(struct sc_input_manager *im,
 /** Report whether remote delivery is enabled on the SDL main thread. */
 bool
 sc_input_manager_is_ready(const struct sc_input_manager *im);
+
+/** Observe a local clipboard revision on the main thread. */
+void
+sc_input_manager_observe_clipboard(struct sc_input_manager *im,
+                                   uint32_t revision, bool owned_by_us,
+                                   char *(*read_text)(uint32_t revision));
 
 /** Resolve relative capture compatibility through the live binding. */
 bool

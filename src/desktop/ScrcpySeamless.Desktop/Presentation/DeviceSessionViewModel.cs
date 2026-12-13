@@ -1,11 +1,8 @@
 using System.Windows.Input;
 using System.Collections.ObjectModel;
 using ScrcpySeamless.Core;
-using ScrcpySeamless.Core.Adb;
 using ScrcpySeamless.Core.Application.NativeHost;
-using ScrcpySeamless.Core.Configuration;
 using ScrcpySeamless.Infrastructure.Configuration;
-using ScrcpySeamless.Infrastructure.NativeHost;
 using ScrcpySeamless.Infrastructure.Runtime;
 
 namespace ScrcpySeamless.Desktop.Presentation;
@@ -65,7 +62,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
         evidenceClipboard = copySessionEvidence;
         text = new PresentationText();
         status = runtime.Status == RuntimeBundleStatus.Ready
-            ? "Select a saved profile and refresh/select an available ADB transport."
+            ? text.Get("sessions.status.idle")
             : DescribeUnavailableRuntime();
         channelEvidence = text.Get("devices.machine.channelsUnknown");
         videoEvidence = audioEvidence = controlEvidence = text.Get("channels.unknown");
@@ -81,6 +78,40 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
     public ICommand MirrorCommand { get; }
     public ICommand StopCommand { get; }
     public ICommand FocusCommand { get; }
+    public string ProfileLabel => text.Get("sessions.profile");
+
+    private bool CanStopLocked => !stopping && !shuttingDown && sessionCleanupTask is null &&
+        (startTask is not null || session is not null);
+
+    public bool CanStop
+    {
+        get
+        {
+            lock (gate)
+            {
+                return CanStopLocked;
+            }
+        }
+    }
+
+    public bool CanFocus
+    {
+        get
+        {
+            lock (gate)
+            {
+                return CanStopLocked && session is INativeInteractiveSession && !session.Completion.IsCompleted;
+            }
+        }
+    }
+
+    private void RefreshSessionActions()
+    {
+        OnPropertyChanged(nameof(CanStop));
+        OnPropertyChanged(nameof(CanFocus));
+        OnPropertyChanged(nameof(HasOwnedSession));
+    }
+
     public string FocusLabel => text.Get("devices.focusMirror");
     public string VideoLabel => text.Get("devices.video");
     public string AudioLabel => text.Get("devices.audio");
@@ -88,7 +119,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
     public string NativeHostName => host?.GetType().Name ?? "Unavailable";
     public string HostModeStatus => text.Get(host switch
     {
-        MachineNativeHost => "devices.machine.hostMachine",
+        { UsesMachineProtocol: true } => "devices.machine.hostMachine",
         null => "devices.machine.hostUnavailable",
         _ => "devices.machine.hostSynthetic",
     });
@@ -131,17 +162,22 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
     public bool IsShuttingDown { get { lock (gate) { return shuttingDown; } } }
 
     /// <summary>Explains a rejected DEV runtime while leaving configuration editing available.</summary>
-    private string DescribeUnavailableRuntime()
+    internal string RuntimeGuidanceKey => runtime.Status switch
     {
-        string guidance = runtime.Status switch
-        {
-            RuntimeBundleStatus.IncompatibleMachineContract => text.Get("devices.runtime.incompatibleMachine"),
-            RuntimeBundleStatus.Missing => text.Get("devices.runtime.missing"),
-            RuntimeBundleStatus.MissingComponent => text.Get("devices.runtime.missingComponent"),
-            RuntimeBundleStatus.HashMismatch => text.Get("devices.runtime.hashMismatch"),
-            _ => text.Get("devices.runtime.invalidManifest"),
-        };
-        return $"{guidance} ({runtime.Status}: {runtime.Component ?? "manifest"}).";
+        RuntimeBundleStatus.Ready => "doctor.noRuntime",
+        RuntimeBundleStatus.IncompatibleMachineContract => "devices.runtime.incompatibleMachine",
+        RuntimeBundleStatus.Missing => "devices.runtime.missing",
+        RuntimeBundleStatus.MissingComponent => "devices.runtime.missingComponent",
+        RuntimeBundleStatus.HashMismatch => "devices.runtime.hashMismatch",
+        _ => "devices.runtime.invalidManifest",
+    };
+
+    private string DescribeUnavailableRuntime() =>
+        $"{text.Get(RuntimeGuidanceKey)} ({runtime.Status}: {runtime.Component ?? "manifest"}).";
+
+    private bool LaunchOccupied
+    {
+        get { lock (gate) { return shuttingDown || stopping || HasOwnedSession; } }
     }
 
     /// <summary>Rejects another launch while an owned launch or child is active.</summary>
@@ -150,107 +186,71 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
         Task launch;
         lock (gate)
         {
-            if (shuttingDown || stopping || session is not null || startTask is not null || reservedSession is not null)
+            if (LaunchOccupied)
             {
                 Status = "A session or launch is already active, or shutdown is in progress.";
                 return Task.CompletedTask;
             }
 
+            var selection = CaptureLaunchTarget();
+
+            if (selection.Target is not { } target)
+            {
+                Status = selection.Message(text);
+                return Task.CompletedTask;
+            }
+
             startCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            startTask = StartCoreAsync(startCancellation.Token);
+            startTask = StartCoreAsync(target, startCancellation.Token);
             launch = startTask;
         }
 
-        OnPropertyChanged(nameof(HasOwnedSession));
+        RefreshSessionActions();
         return launch;
     }
 
     /// <summary>Reads the committed revision and validates all execution inputs before starting.</summary>
-    private async Task StartCoreAsync(CancellationToken cancellationToken)
+    private async Task StartCoreAsync(LaunchTarget target, CancellationToken cancellationToken)
     {
         await Task.Yield();
         SessionId? launchReservation = null;
 
         try
         {
-            if (host is null || runtime.Status != RuntimeBundleStatus.Ready)
-            {
-                Status = DescribeUnavailableRuntime();
-                return;
-            }
-
-            bool pendingConfiguration = configuration.Draft is null || configuration.IsDirty ||
-                profiles.HasUnstagedChanges || configuration.IsBusy || configuration.RequiresReload;
-
-            if (pendingConfiguration)
-            {
-                Status = "Apply or Cancel pending profile/mirroring edits before Mirror.";
-                return;
-            }
-
-            SavedProfileChoice? selectedProfile = SelectedLaunchProfile;
-            AdbDevice? selectedDevice = devices.SelectedObservedDevice;
-            NetworkEndpoint? selectedConnectionEndpoint = devices.SelectedConnectionEndpoint;
-
-            if (selectedProfile is null || !ProfileChoices.Contains(selectedProfile) || selectedDevice is null)
-            {
-                Status = "Select a saved profile and a fresh, explicitly observed ADB transport.";
-                return;
-            }
-
-            string? selectedRevision = configuration.Revision;
             ConfigurationReadResult committed = await store.ReadAsync(cancellationToken);
-            bool selectionChanged = SelectedLaunchProfile != selectedProfile ||
-                !ProfileChoices.Contains(selectedProfile) ||
-                devices.SelectedObservedDevice != selectedDevice ||
-                devices.SelectedConnectionEndpoint != selectedConnectionEndpoint ||
-                configuration.Revision != selectedRevision;
-            bool editsArrived = configuration.IsDirty || profiles.HasUnstagedChanges ||
-                configuration.IsBusy || configuration.RequiresReload;
 
-            if (selectionChanged || editsArrived)
+            if (CaptureLaunchTarget().Target != target)
             {
                 Status = "Profile, transport or mirroring settings changed during launch; retry after Apply/Cancel.";
                 return;
             }
 
             if (committed.Status != ConfigurationReadStatus.Loaded || committed.Configuration is null ||
-                !string.Equals(committed.Revision, selectedRevision, StringComparison.Ordinal))
+                committed.Revision != target.Revision)
             {
                 Status = "Committed configuration changed or is unavailable; reload before Mirror.";
                 return;
             }
 
-            DeviceProfile? committedProfile = committed.Configuration.Profiles.SingleOrDefault(profile =>
-                profile.Id == selectedProfile.Id);
+            var readiness = PrepareLaunch(target, committed.Configuration);
 
-            if (selectedConnectionEndpoint is not null &&
-                committedProfile?.ConnectionEndpoint != selectedConnectionEndpoint)
+            if (readiness.Target is not { } request)
             {
-                Status = "Selected Wi-Fi endpoint differs from the saved profile; Apply the intended endpoint first.";
-                return;
-            }
-
-            NativeLaunchPreparation preparation = NativeLaunchPreflight.Prepare(committed.Configuration,
-                committed.Revision, selectedProfile.Id, selectedDevice, SessionId.New());
-
-            if (!preparation.IsReady)
-            {
-                Status = $"Launch blocked: {preparation.Failure}.";
+                Status = readiness.Message(text);
                 return;
             }
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (!ReserveLaunch(preparation.Request!, selectedProfile.Label))
+            if (!ReserveLaunch(request, target.Profile.Label))
             {
                 Status = text.Get("sessions.profileOwned");
                 return;
             }
 
-            launchReservation = preparation.Request!.SessionId;
+            launchReservation = request.SessionId;
             Status = "Starting the selected native session…";
-            INativeSession started = await host.StartAsync(preparation.Request!, cancellationToken);
+            INativeSession started = await target.Host.StartAsync(request, cancellationToken);
             bool mustStop;
             Task<bool>? lateStop = null;
             long generation;
@@ -273,7 +273,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
 
             }
 
-            ProcessId = (started as MachineNativeSession)?.ProcessId;
+            ProcessId = (started as INativeHandshakeEvidence)?.ProcessId;
             WindowHandle = nint.Zero;
             ChannelEvidence = text.Get("devices.machine.channelsUnknown");
             VideoEvidence = AudioEvidence = ControlEvidence = text.Get("channels.unknown");
@@ -347,7 +347,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
                 ReleaseLaunch(reservation);
             }
 
-            OnPropertyChanged(nameof(HasOwnedSession));
+            RefreshSessionActions();
         }
     }
 
@@ -509,6 +509,8 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
             SetCleanupIntent(owned, SessionCleanupIntent.AutomaticTerminal);
             stopTask = StopCoreAsync(reason, automaticTerminalSession: owned);
         }
+
+        RefreshSessionActions();
     }
 
     /// <summary>Observes the exact child exit without starting a replacement.</summary>
@@ -606,6 +608,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
     {
         MarkCleanupInProgress(owned);
         await Task.Yield();
+        RefreshSessionActions();
 
         try
         {
@@ -641,6 +644,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
                 }
             }
 
+            RefreshSessionActions();
             throw;
         }
 
@@ -783,6 +787,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
     /// <summary>Cancels an in-flight start and stops only its owned child.</summary>
     public Task<bool> StopAsync(NativeTerminationReason reason = NativeTerminationReason.UserStop)
     {
+        Task<bool> stop;
         lock (gate)
         {
             if (stopTask is not null)
@@ -792,9 +797,11 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
 
             stopping = true;
             startCancellation?.Cancel();
-            stopTask = StopCoreAsync(reason);
-            return stopTask;
+            stop = stopTask = StopCoreAsync(reason);
         }
+
+        RefreshSessionActions();
+        return stop;
     }
 
     /// <summary>Shares cleanup while keeping automatic termination distinct from explicit Stop.</summary>
@@ -866,26 +873,32 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
         }
         catch (Exception exception)
         {
-            bool childExited = owned?.Completion.IsCompletedSuccessfully == true;
+            bool childExited = owned?.Completion.IsCompletedSuccessfully == true ||
+                owned is INativeExitEvidence { ExactChildExitObserved: true } && owned.Completion.IsFaulted;
 
             if (childExited && owned is not null)
             {
                 try
                 {
+                    if (owned.Completion.IsFaulted)
+                    {
+                        lock (gate)
+                        {
+                            RetainCompletionFailure(owned);
+                        }
+                    }
+
                     await SettleSessionAsync(owned);
                     ProcessId = null;
                     WindowHandle = nint.Zero;
-                    NativeExit exit = await owned.Completion;
                     bool settledUnsuccessfulSession = automaticTerminalCleanup &&
-                        exception is MachineNativeSession.StopException
-                            { Failure: MachineNativeSession.StopFailure.TerminalFailure } terminalFailure &&
-                        terminalFailure.Exit == exit && exit.SessionId == owned.SessionId &&
-                        exit.Reason == NativeTerminationReason.NativeFailure;
+                        exception is NativeStopException stopFailure && owned.Completion.IsCompletedSuccessfully &&
+                        stopFailure.MatchesTerminalFailure(owned.SessionId, await owned.Completion);
 
                     if (settledUnsuccessfulSession)
                     {
                         // The typed session failure remains truthful; disposal separately proved cleanup.
-                        Status = $"Native session ended: {exit.Reason}.";
+                        Status = $"Native session ended: {NativeTerminationReason.NativeFailure}.";
                         return true;
                     }
                 }
@@ -898,8 +911,8 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
 
             if (automaticTerminalCleanup)
             {
-                string failure = exception is MachineNativeSession.StopException machineFailure
-                    ? machineFailure.Failure.ToString()
+                string failure = exception is NativeStopException nativeFailure
+                    ? nativeFailure.Failure.ToString()
                     : exception.GetType().Name;
                 Status = childExited
                     ? $"Native cleanup failed ({failure}); the exact child exited and was released."
@@ -919,6 +932,8 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
                 stopping = false;
                 stopTask = null;
             }
+
+            RefreshSessionActions();
         }
     }
 
@@ -940,5 +955,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
         {
             shuttingDown = false;
         }
+
+        RefreshSessionActions();
     }
 }

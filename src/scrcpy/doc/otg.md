@@ -27,6 +27,8 @@ scrcpy --otg
 scrcpy --otg -s 0123456789abcdef
 ```
 
+Without `-s`, OTG also accepts the `ANDROID_SERIAL` environment variable.
+
 It is possible to disable keyboard or mouse:
 
 ```bash

@@ -68,6 +68,14 @@ For 2.0, use stage-portable.ps1 and package-portable.ps1 with the
 Run tests/portable-package.Tests.ps1 for the offline archive regressions.
 Verify and extract the same archive stream using bounded entries/files. Record
 reviewed tool identities in provenance without copying local paths or logs.
+Derive RuntimeRequirements from the reviewed build catalog and the machine
+contract, independently of the files found during staging. Verify the same
+synthetic archive through package verification and updater Prepare. Existing
+installations may predate these requirements, new candidates must carry them.
+The embedded portable update helper prepares a verified sibling tree and
+requires the exact Desktop owner to exit with a commit marker before swapping.
+Keep the original folder as a backup and validate the updater with
+tests/portable-update.Tests.ps1 using synthetic directories and owned processes.
 
 ## Provenance
 
@@ -85,11 +93,13 @@ not the final 2.0 release model.
 Keep dependency/compiler/build-system upgrades separate from unrelated native
 lifecycle refactors whenever possible. This keeps regressions diagnosable.
 
-Meson/Ninja remains the canonical native build system for 2.0.
-For the Phase 2 Windows native bootstrap, exact inputs and commands live in
-`docs/development/native-build.md` and `scripts/native-toolchain.json`. Keep
-download verification and source fingerprint exclusions aligned with the
-documented build; do not weaken the reviewed runtime hashes.
+Meson/Ninja remains the canonical native build system for 2.0. The current
+Windows inputs and commands live in `docs/development/native-build.md` and
+`scripts/native-toolchain.json`. Keep `scripts/portable-runtime.json` aligned
+with the exact archive inputs, including the Google notices, and the linked
+native ABI. The frozen 1.x release manifest and historical v4 archive catalogue
+retain their original hashes. Keep source fingerprint exclusions aligned with
+the documented build.
 
 Android server lockfiles and Gradle verification metadata are checked-in build
 inputs. Normal build and CI paths verify them; regenerate them only during a

@@ -8,6 +8,35 @@ namespace ScrcpySeamless.Core.Tests;
 /// <summary>Protects pure option semantics without launching native scrcpy.</summary>
 public sealed class OptionSelectionValidatorTests
 {
+    [Fact]
+    public void DesktopClipboardDefaultHonorsExplicitOptOutWithoutWritingAnOverride()
+    {
+        const string id = "clipboard-sync-on-copy";
+        MirroringPreferences inherited = CreatePreferences();
+        Assert.Contains("--" + id, OptionSelectionValidator.EvaluateForDesktop(inherited).Arguments);
+        Assert.Empty(OptionSelectionValidator.Evaluate(inherited).Arguments);
+        Assert.Empty(inherited.Options);
+        Assert.DoesNotContain("--" + id, OptionSelectionValidator.EvaluateForDesktop(CreatePreferences((id, false))).Arguments);
+        Assert.DoesNotContain("--" + id, OptionSelectionValidator.EvaluateForDesktop(
+            CreatePreferences(("no-clipboard-autosync", true))).Arguments);
+    }
+
+    [Theory]
+    [InlineData("av1")]
+    [InlineData("vp8")]
+    public void ForcedHardwareDecodeIsValidatedOnlyWhenPlayingVideo(string codec)
+    {
+        var result = OptionSelectionValidator.Evaluate(CreatePreferences(("video-codec", codec), ("hwdec", "d3d11va")));
+        Assert.Contains(result.Diagnostics, issue => issue.OptionId == "hwdec");
+        Assert.True(OptionSelectionValidator.Evaluate(CreatePreferences(("video-codec", codec), ("hwdec", "auto"))).IsValid);
+
+        foreach (string flag in new[] { "no-video", "no-window", "no-playback", "no-video-playback" })
+        {
+            Assert.True(OptionSelectionValidator.Evaluate(CreatePreferences(
+                ("video-codec", codec), ("hwdec", "d3d11va"), (flag, true), ("record", "out.mkv"))).IsValid);
+        }
+    }
+
     /// <summary>Unknown migrated data stays in v2 but never enters an invocation.</summary>
     [Fact]
     public void UnknownStoredOptionIsPreservedAndNotExecutable()
@@ -131,6 +160,20 @@ public sealed class OptionSelectionValidatorTests
             ("no-audio", true)));
 
         Assert.Contains(result.Diagnostics, issue => issue.RuleId == "recording-output-semantics");
+    }
+
+    [Theory]
+    [InlineData("capture.mp4", null, "vp8", true)]
+    [InlineData("capture.mp4", "mkv", "vp8", false)]
+    [InlineData("capture.mkv", "mp4", "vp8", true)]
+    [InlineData("capture.mp4", null, "vp9", false)]
+    public void RecordingRuleRespectsTheEffectiveContainer(string filename, string? format, string codec, bool reject)
+    {
+        var selections = format is null
+            ? CreatePreferences(("record", filename), ("video-codec", codec))
+            : CreatePreferences(("record", filename), ("record-format", format), ("video-codec", codec));
+        OptionSelectionResult result = OptionSelectionValidator.Evaluate(selections);
+        Assert.Equal(reject, result.Diagnostics.Any(issue => issue.RuleId == "recording-output-semantics"));
     }
 
     /// <summary>Audio duplication cannot use a disabled audio capture path.</summary>

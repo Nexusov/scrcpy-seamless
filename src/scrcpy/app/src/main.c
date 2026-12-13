@@ -22,6 +22,7 @@
 #endif
 #include "util/log.h"
 #include "util/net.h"
+#include "util/term.h"
 #include "version.h"
 
 #ifdef _WIN32
@@ -158,6 +159,14 @@ main_scrcpy(int argc, char *argv[]) {
     }
 #endif
 
+    if (
+#ifdef _WIN32
+        !machine_active &&
+#endif
+        !args.opts.no_terminal_title) {
+        sc_term_title_begin();
+    }
+
 #ifdef HAVE_USB
     ret = args.opts.otg ? scrcpy_otg(&args.opts, &dispatcher) :
 #ifdef _WIN32
@@ -171,6 +180,8 @@ main_scrcpy(int argc, char *argv[]) {
 #endif
           scrcpy(&args.opts, &dispatcher);
 #endif
+
+    sc_term_title_end();
 
 #ifdef _WIN32
     if (machine_active) {

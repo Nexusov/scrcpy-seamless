@@ -1,5 +1,7 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using ScrcpySeamless.Desktop.Presentation;
 using ScrcpySeamless.Desktop.Views;
 using ScrcpySeamless.Infrastructure.Configuration;
@@ -32,6 +34,59 @@ public sealed class ProfilesViewModelTests
         finally
         {
             window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task ProfileButtonsDiscardOnlyTheirOwnScopeAndKeepGlobalOptions()
+    {
+        string root = Directory.CreateTempSubdirectory("seamless-profile-actions-").FullName;
+        DesktopLaunchOptions options = new(false, AppTheme.System, null, false,
+            StorageMode: DesktopStorageMode.Development, DevelopmentDataDirectory: root);
+        var composition = NormalDesktopFactory.Create(options, _ => { }, _ => { }, requested => requested);
+        await composition.InitializeAsync(TestContext.Current.CancellationToken);
+        ProfilesViewModel editor = composition.Profiles;
+        editor.BeginNewProfile();
+        editor.Alias = "Original";
+        Assert.Equal(ConfigurationSessionApplyStatus.Applied,
+            (await editor.ApplyAsync(TestContext.Current.CancellationToken))?.Status);
+        string? revision = composition.Configuration.Revision;
+        composition.Settings.SearchText = "max-size";
+        var size = Assert.Single(composition.Settings.VisibleRows);
+        size.TextValue = "1024";
+        bool reconnect = !composition.Configuration.Reconnect;
+        composition.Configuration.Reconnect = reconnect;
+        editor.Alias = "Staged";
+        Assert.True(editor.TrySaveToDraft());
+        editor.Alias = "Unstaged";
+        ProfilesView view = new() { DataContext = editor };
+        Window window = new() { Width = 450, Height = 500, Content = view };
+
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            Button FindButton(string id) => view.GetVisualDescendants().OfType<Button>()
+                .Single(button => AutomationProperties.GetAutomationId(button) == id);
+            var current = FindButton("profiles.cancelEditor");
+            var all = FindButton("profiles.cancelConfiguration");
+            current.Command!.Execute(null);
+            Assert.Equal("Staged", editor.Alias);
+            Assert.True(all.IsEffectivelyEnabled);
+            all.Command!.Execute(null);
+            Assert.Equal("Original", editor.Alias);
+            Assert.Equal("1024", size.TextValue);
+            Assert.Equal("1024", composition.Configuration.Draft!.Mirroring.Options["max-size"].GetString());
+            Assert.Equal(reconnect, composition.Configuration.Reconnect);
+            Assert.True(composition.Configuration.IsDirty);
+            Assert.Equal(revision, composition.Configuration.Revision);
+            Assert.False(all.IsEffectivelyEnabled);
+            Assert.NotEqual(current.Content, all.Content);
+        }
+        finally
+        {
+            window.Close();
+            Directory.Delete(root, recursive: true);
         }
     }
 

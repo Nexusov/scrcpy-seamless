@@ -109,9 +109,36 @@ public sealed record NativeExit
     }
 }
 
+/// <summary>Classifies a Stop that did not end with an observed clean native lifecycle.</summary>
+public enum NativeStopFailure { Escalated, TerminalFailure, SettlementFailed }
+
+/// <summary>Reports a failed Stop and the exact native exit result, if one was obtained.</summary>
+public sealed class NativeStopException(
+    NativeStopFailure failure, NativeExit? exit, Exception? cause = null)
+    : Exception($"Native Stop failed: {failure}.", cause)
+{
+    public NativeStopFailure Failure { get; } = failure;
+    public NativeExit? Exit { get; } = exit;
+
+    /// <summary>Only a matching terminal failure describes the session outcome alone.</summary>
+    public bool MatchesTerminalFailure(SessionId sessionId, NativeExit completion) =>
+        Failure == NativeStopFailure.TerminalFailure &&
+        Exit is { Reason: NativeTerminationReason.NativeFailure } &&
+        Exit.SessionId == sessionId && Exit == completion;
+}
+
+/// <summary>Confirms exact child exit independently of the completion result and resource cleanup.</summary>
+public interface INativeExitEvidence
+{
+    bool ExactChildExitObserved { get; }
+}
+
 /// <summary>Starts one independently owned native child per requested session.</summary>
 public interface INativeHost
 {
+    /// <summary>Identifies machine mode before launch without making a readiness claim.</summary>
+    bool UsesMachineProtocol => false;
+
     /// <summary>Starts and transfers lifetime ownership of exactly one native child.</summary>
     Task<INativeSession> StartAsync(
         NativeStartRequest request,

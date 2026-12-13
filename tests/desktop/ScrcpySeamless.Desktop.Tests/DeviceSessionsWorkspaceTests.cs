@@ -54,9 +54,58 @@ public sealed partial class DeviceSessionViewModelTests
         await duplicate.MirrorAsync();
         Assert.Equal(0, scenario.Hosts[1].Starts);
         Assert.Contains("already owns", duplicate.Status);
+        var devices = scenario.Composition.Devices;
+        devices.AttachSessionsWorkspace(scenario.Workspace, scenario.Composition.Shell.ShowProfilesCommand);
+        devices.AttachSessionActions(duplicate);
+        devices.DoctorOpen = true;
+        Assert.Contains(devices.DoctorRows, row => row.Value.Contains("already owns", StringComparison.Ordinal));
+        var refreshed = false;
+        devices.PropertyChanged += (_, change) => refreshed |= change.PropertyName == nameof(DevicesViewModel.DoctorRows);
         Assert.True(first.HasOwnedSession);
         retained.AllowDisposal = true;
         Assert.True(await first.StopAsync());
+        Assert.True(refreshed);
+        Assert.DoesNotContain(devices.DoctorRows, row => row.Value.Contains("already owns", StringComparison.Ordinal));
+        await duplicate.MirrorAsync();
+        Assert.Equal(1, scenario.Hosts[1].Starts);
+        Assert.True(await scenario.Workspace.ShutdownAsync());
+    }
+
+    [AvaloniaFact]
+    public async Task WorkspaceRetriesFailedJoinOnlyAfterConfirmedExitAndKeepsStopFailure()
+    {
+        using Fixture fixture = new();
+        WorkspaceScenario scenario = await CreateWorkspaceAsync(fixture);
+        DeviceSessionViewModel first = scenario.Workspace.Entries[0];
+        FailedJoinSession child = new(scenario.Hosts[0].Session);
+        scenario.Hosts[0].OnStart = (_, _) => Task.FromResult<INativeSession>(child);
+        await first.MirrorAsync();
+
+        Assert.False(await first.StopAsync());
+        Assert.True(first.HasOwnedSession);
+        Assert.Equal(0, child.DisposeCalls);
+
+        child.ExactChildExitObserved = true;
+        Assert.False(await first.StopAsync());
+        Assert.Equal(1, child.DisposeCalls);
+        SessionEvidenceSnapshot failed = first.CaptureSessionEvidence();
+        Assert.True(failed.Cleanup.ExactChildExitObserved);
+        Assert.Equal(SessionCleanupState.Failed, failed.Cleanup.State);
+        Assert.False(failed.Cleanup.OwnershipReleased);
+        DeviceSessionViewModel duplicate = scenario.Workspace.AddSession()!;
+        await duplicate.MirrorAsync();
+        Assert.Equal(0, scenario.Hosts[1].Starts);
+
+        child.IoSettled = true;
+        Assert.False(await first.StopAsync());
+        Assert.Equal(2, child.DisposeCalls);
+        Assert.False(first.HasOwnedSession);
+        SessionEvidenceSnapshot released = first.CaptureSessionEvidence();
+        Assert.Equal(SessionCompletionState.Failed, released.CompletionState);
+        Assert.Null(released.TerminalResult);
+        Assert.Equal(NativeStopFailure.SettlementFailed, released.Cleanup.StopFailure);
+        Assert.Equal(SessionCleanupState.Succeeded, released.Cleanup.State);
+        Assert.True(released.Cleanup.OwnershipReleased);
         await duplicate.MirrorAsync();
         Assert.Equal(1, scenario.Hosts[1].Starts);
         Assert.True(await scenario.Workspace.ShutdownAsync());
@@ -126,6 +175,59 @@ public sealed partial class DeviceSessionViewModelTests
     }
 
     [AvaloniaFact]
+    public async Task MirrorButtonsFollowSelectionAndExactSessionLifetime()
+    {
+        using Fixture fixture = new();
+        var (composition, actions, host) = await fixture.CreatePreparedSessionAsync();
+        composition.Devices.AttachSessionActions(actions);
+        InteractiveSession native = new();
+        host.OnStart = (request, _) =>
+        {
+            native.SessionId = request.SessionId;
+            return Task.FromResult<INativeSession>(native);
+        };
+
+        MainWindow window = new(composition.Shell);
+        window.Show();
+        try
+        {
+            Button Action(string id) => Assert.Single(window.GetVisualDescendants().OfType<Button>(),
+                button => AutomationProperties.GetAutomationId(button) == id);
+            var mirror = Action("devices.mirror");
+            var stop = Action("devices.stop");
+            var focus = Action("devices.focusMirror");
+            Assert.True(mirror.IsEffectivelyEnabled);
+            Assert.False(stop.IsEffectivelyEnabled);
+            Assert.False(focus.IsEffectivelyEnabled);
+            actions.SelectedLaunchProfile = null;
+            Assert.False(mirror.IsEffectivelyEnabled);
+            actions.SelectedLaunchProfile = Assert.Single(actions.ProfileChoices);
+            Assert.True(mirror.IsEffectivelyEnabled);
+            composition.Devices.SelectedDeviceChoice = null;
+            Assert.False(mirror.IsEffectivelyEnabled);
+            composition.Devices.SelectedDeviceChoice = Assert.Single(composition.Devices.ObservedDevices);
+            Assert.True(mirror.IsEffectivelyEnabled);
+            Task starting = actions.MirrorAsync();
+            Assert.False(mirror.IsEffectivelyEnabled);
+            Assert.True(stop.IsEffectivelyEnabled);
+            Assert.False(focus.IsEffectivelyEnabled);
+            await starting;
+            Assert.True(focus.IsEffectivelyEnabled);
+            Task<bool> stopping = actions.StopAsync();
+            Assert.False(focus.IsEffectivelyEnabled);
+            Assert.False(stop.IsEffectivelyEnabled);
+            Assert.True(await stopping);
+            Assert.True(mirror.IsEffectivelyEnabled);
+            Assert.False(stop.IsEffectivelyEnabled);
+            Assert.False(focus.IsEffectivelyEnabled);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task WorkspacePagesAndDiagnosticsUseExistingOwnersWithoutStartingDevices()
     {
         using Fixture fixture = new();
@@ -137,6 +239,10 @@ public sealed partial class DeviceSessionViewModelTests
 
         try
         {
+            composition.Devices.DoctorOpen = true;
+            window.UpdateLayout();
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), control =>
+                control.IsEffectivelyVisible && control.Text?.Contains("Refresh", StringComparison.Ordinal) == true);
             Button sessionsNavigation = window.FindControl<Button>("SessionsNavigation")!;
             Assert.True(sessionsNavigation.IsVisible);
             sessionsNavigation.Command!.Execute(null);
@@ -146,7 +252,11 @@ public sealed partial class DeviceSessionViewModelTests
                 .OfType<ScrcpySeamless.Desktop.Views.SessionsView>());
             Assert.Single(sessions.GetVisualDescendants().OfType<ComboBox>(), control =>
                 AutomationProperties.GetAutomationId(control) == "sessions.selection");
-            Assert.Single(sessions.GetVisualDescendants().OfType<ScrcpySeamless.Desktop.Views.DeviceSessionView>());
+            var session = Assert.Single(sessions.GetVisualDescendants().OfType<ScrcpySeamless.Desktop.Views.DeviceSessionView>());
+            Assert.All(sessions.GetVisualDescendants().OfType<ComboBox>(), control =>
+                Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(control))));
+            Assert.All(session.GetVisualDescendants().OfType<Button>().Where(control => control.IsEffectivelyVisible),
+                control => Assert.False(control.IsEffectivelyEnabled));
             window.FindControl<Button>("DiagnosticsNavigation")!.Command!.Execute(null);
             window.UpdateLayout();
             DiagnosticsWorkspaceViewModel diagnostics = Assert.IsType<DiagnosticsWorkspaceViewModel>(composition.Shell.CurrentPage);
@@ -210,6 +320,24 @@ public sealed partial class DeviceSessionViewModelTests
 
     private sealed record WorkspaceScenario(NormalDesktopComposition Composition,
         SessionsWorkspaceViewModel Workspace, List<FakeHost> Hosts, List<InteractiveSession> Interactive);
+
+    private sealed class FailedJoinSession(FakeSession inner) : INativeSession, INativeExitEvidence
+    {
+        public SessionId SessionId => inner.SessionId;
+        public Task<NativeExit> Completion { get; } = Task.FromException<NativeExit>(new TimeoutException());
+        public bool ExactChildExitObserved { get; set; }
+        public bool IoSettled { get; set; }
+        public int DisposeCalls { get; private set; }
+
+        public Task StopAsync(NativeTerminationReason reason, CancellationToken cancellationToken) =>
+            Task.FromException(new NativeStopException(NativeStopFailure.SettlementFailed, null));
+
+        public ValueTask DisposeAsync()
+        {
+            DisposeCalls++;
+            return IoSettled ? ValueTask.CompletedTask : ValueTask.FromException(new TimeoutException());
+        }
+    }
 
     private sealed class RetainedDisposalSession(FakeSession inner) : INativeSession
     {

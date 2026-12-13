@@ -19,15 +19,16 @@ if ($releaseManifest.Upstream -notmatch '^scrcpy (?<Version>\d+\.\d+)$') {
     throw 'The reviewed runtime manifest has no parseable scrcpy baseline.'
 }
 
-$baselineVersion = $Matches.Version
-$mesonVersion = [regex]::Match($mesonBuild, "version:\s*'(?<Version>\d+\.\d+)'" ).Groups['Version'].Value
-$serverVersion = [regex]::Match($serverBuild, 'versionName\s+"(?<Version>\d+\.\d+)"').Groups['Version'].Value
-$versionSources = @($mesonVersion, $serverVersion, $nativeToolchain.packages.scrcpyRuntime.version)
+$legacyVersion = $Matches.Version
+$baselineVersion = $nativeToolchain.packages.scrcpyRuntime.version
+$mesonVersion = [regex]::Match($mesonBuild, "version:\s*'(?<Version>\d+\.\d+(?:\.\d+)?)'" ).Groups['Version'].Value
+$serverVersion = [regex]::Match($serverBuild, 'versionName\s+"(?<Version>\d+\.\d+(?:\.\d+)?)"').Groups['Version'].Value
+$versionSources = @($mesonVersion, $serverVersion)
 
 foreach ($sourceVersion in $versionSources) {
 
-    if ($sourceVersion -ne $baselineVersion) {
-        throw "scrcpy source/runtime baseline differs from release-manifest.json: $sourceVersion versus $baselineVersion"
+    if (-not $sourceVersion -or $sourceVersion -ne $baselineVersion) {
+        throw "scrcpy source/runtime baseline differs from scripts/native-toolchain.json: $sourceVersion versus $baselineVersion"
     }
 }
 
@@ -59,4 +60,4 @@ if (-not $avaloniaVersions.Count -or $uniqueAvaloniaVersions.Count -ne 1 -or
     throw 'Avalonia packages must share one exact stable 12.x version.'
 }
 
-Write-Host "Build metadata agrees: scrcpy $baselineVersion; .NET SDK $($sdkPolicy.sdk.version); Avalonia $($uniqueAvaloniaVersions[0])."
+Write-Host "Build metadata agrees: scrcpy $baselineVersion; .NET SDK $($sdkPolicy.sdk.version); Avalonia $($uniqueAvaloniaVersions[0]). Legacy release baseline: scrcpy $legacyVersion."

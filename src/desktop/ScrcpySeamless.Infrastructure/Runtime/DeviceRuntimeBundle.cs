@@ -53,12 +53,31 @@ public sealed class DeviceRuntimeBundle
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     public const int RequiredConnectionPlanVersion = 1;
     public const int RequiredShortcutBindingsVersion = 1;
-    private static readonly string[] RequiredFiles =
-    [
-        "scrcpy.exe", "scrcpy-server", "adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll",
-        "SDL3.dll", "avcodec-62.dll", "avformat-62.dll", "avutil-60.dll",
-        "swresample-6.dll", "scrcpy.png", "disconnected.png",
-    ];
+    // A null digest denotes one of the source-built artifacts, verified against this build's manifest.
+    private static readonly IReadOnlyDictionary<string, string?> RequiredFiles = LoadCatalog();
+
+    private static IReadOnlyDictionary<string, string?> LoadCatalog()
+    {
+        using Stream catalog = typeof(DeviceRuntimeBundle).Assembly.GetManifestResourceStream(
+            "ScrcpySeamless.Infrastructure.Runtime.portable-runtime.json")
+            ?? throw new InvalidDataException("Missing runtime catalog.");
+        using JsonDocument document = JsonDocument.Parse(catalog);
+        var files = new Dictionary<string, string?>(StringComparer.Ordinal);
+
+        foreach (var name in document.RootElement.GetProperty("SourceBinaries").EnumerateArray())
+        {
+            files.Add(name.GetString()!, null);
+        }
+
+        foreach (var entry in document.RootElement.GetProperty("Imports").EnumerateObject())
+        {
+            files.Add(entry.Name, entry.Value.GetProperty("Sha256").GetString()
+                ?? throw new InvalidDataException("Missing reviewed import digest."));
+        }
+
+        return files;
+    }
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -78,13 +97,14 @@ public sealed class DeviceRuntimeBundle
 
     /// <summary>Reads only a caller-selected directory and checks every required component before ADB or native launch.</summary>
     public static RuntimeBundleResult Validate(string directory, CancellationToken cancellationToken = default) =>
-        Validate(directory, ManifestFileName, cancellationToken);
+        Validate(directory, ManifestFileName, RequiredFiles, cancellationToken);
 
     /// <summary>Requires the canonical product manifest at the adjacent runtime root.</summary>
     public static RuntimeBundleResult ValidateProduction(string directory, CancellationToken cancellationToken = default) =>
-        Validate(directory, ProductionManifestFileName, cancellationToken);
+        Validate(directory, ProductionManifestFileName, RequiredFiles, cancellationToken);
 
-    private static RuntimeBundleResult Validate(string directory, string manifestFileName, CancellationToken cancellationToken)
+    internal static RuntimeBundleResult Validate(string directory, string manifestFileName,
+        IReadOnlyDictionary<string, string?> requiredFiles, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -137,6 +157,11 @@ public sealed class DeviceRuntimeBundle
             return new RuntimeBundleResult(null, RuntimeBundleStatus.InvalidManifest, manifestFileName);
         }
 
+        if (manifest?.Files?.ContainsKey("avcodec-62.dll") == true)
+        {
+            return new RuntimeBundleResult(null, RuntimeBundleStatus.IncompatibleMachineContract, manifestFileName);
+        }
+
         bool invalidManifest = manifest is null || manifest.SchemaVersion != 1 ||
             manifest.SourceSha is not { Length: 40 } || !manifest.SourceSha.All(Uri.IsHexDigit) ||
             manifest.NativeSourceFingerprint is not { Length: 64 } ||
@@ -144,11 +169,11 @@ public sealed class DeviceRuntimeBundle
             manifest.ServerSourceFingerprint is not { Length: 64 } ||
             !manifest.ServerSourceFingerprint.All(Uri.IsHexDigit) ||
             manifest.Files is null || manifest.Origins is null ||
-            manifest.Files.Count != RequiredFiles.Length || manifest.Origins.Count != RequiredFiles.Length ||
-            RequiredFiles.Any(name => !manifest.Files.TryGetValue(name, out string? hash) ||
+            manifest.Files.Count != requiredFiles.Count || manifest.Origins.Count != requiredFiles.Count ||
+            requiredFiles.Any(file => !manifest.Files.TryGetValue(file.Key, out string? hash) ||
                 hash is null || hash.Length != 64 || !hash.All(Uri.IsHexDigit) ||
-                !manifest.Origins.TryGetValue(name, out string? origin) ||
-                origin != (name is "scrcpy.exe" or "scrcpy-server" ? "source-built" : "reviewed-import"));
+                !manifest.Origins.TryGetValue(file.Key, out string? origin) ||
+                origin != (file.Value is null ? "source-built" : "reviewed-import"));
 
         if (invalidManifest)
         {
@@ -156,7 +181,7 @@ public sealed class DeviceRuntimeBundle
         }
 
         byte[] hashBuffer = new byte[HashReadBytes];
-        foreach (string name in RequiredFiles)
+        foreach (var (name, reviewedHash) in requiredFiles)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string path = Path.Combine(fullDirectory, name);
@@ -179,7 +204,10 @@ public sealed class DeviceRuntimeBundle
 
                 string actual = Convert.ToHexString(hash.GetHashAndReset());
 
-                if (!string.Equals(actual, manifest!.Files![name], StringComparison.OrdinalIgnoreCase))
+                bool unreviewedImport = manifestFileName == ProductionManifestFileName && reviewedHash is not null &&
+                    !string.Equals(actual, reviewedHash, StringComparison.OrdinalIgnoreCase);
+
+                if (unreviewedImport || !string.Equals(actual, manifest!.Files![name], StringComparison.OrdinalIgnoreCase))
                 {
                     return new RuntimeBundleResult(null, RuntimeBundleStatus.HashMismatch, name);
                 }

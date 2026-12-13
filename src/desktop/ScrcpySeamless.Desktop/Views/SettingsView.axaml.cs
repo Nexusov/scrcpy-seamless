@@ -4,7 +4,6 @@ using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using Avalonia.Input;
 using ScrcpySeamless.Desktop.Presentation;
 
 namespace ScrcpySeamless.Desktop.Views;
@@ -13,7 +12,9 @@ namespace ScrcpySeamless.Desktop.Views;
 public partial class SettingsView : UserControl
 {
     private const double CompactCategoryWidth = 720;
-    private const double StackedCategoryWidth = 500;
+    private const double FullHeaderHeight = 550;
+    private const double NarrowHeaderAllowance = 100;
+    private const double DefaultBodyFontSize = 13;
     private SettingsViewModel? observedViewModel;
 
     /// <summary>Loads the typed Settings preview.</summary>
@@ -24,6 +25,13 @@ public partial class SettingsView : UserControl
         AttachedToVisualTree += (_, _) => BindResults();
         DetachedFromVisualTree += (_, _) => UnbindResults();
         SizeChanged += (_, _) => UpdateLayoutMode();
+        this.FindControl<TextBox>("OptionSearch")!.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == TextBox.FontSizeProperty)
+            {
+                UpdateLayoutMode();
+            }
+        };
     }
 
     /// <summary>Subscribes only while this view is mounted.</summary>
@@ -36,18 +44,6 @@ public partial class SettingsView : UserControl
         {
             observedViewModel.ResultsChanged += OnResultsChanged;
             observedViewModel.PropertyChanged += OnSettingsPropertyChanged;
-
-            // Preview retains the accepted local gesture; normal mode activates only saved bindings.
-            KeyBindings.Clear();
-
-            if (observedViewModel.IsPreview)
-            {
-                KeyBindings.Add(new KeyBinding
-                {
-                    Gesture = SettingsShortcuts.FocusSearch,
-                    Command = new ActionCommand(() => this.FindControl<TextBox>("OptionSearch")!.Focus()),
-                });
-            }
 
             UpdateLayoutMode();
         }
@@ -66,11 +62,12 @@ public partial class SettingsView : UserControl
         observedViewModel = null;
     }
 
-    /// <summary>Reclaims the configuration toolbar space when the reference tab opens.</summary>
+    /// <summary>Reclaims the configuration toolbar space for the reference and update sections.</summary>
     private void OnSettingsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs eventArgs)
     {
-        if (eventArgs.PropertyName == nameof(SettingsViewModel.IsShortcutsSection))
+        if (eventArgs.PropertyName == nameof(SettingsViewModel.SelectedSection))
         {
+            this.FindControl<Expander>("CompactSettingsMoreActions")!.IsExpanded = false;
             UpdateLayoutMode();
         }
     }
@@ -98,32 +95,25 @@ public partial class SettingsView : UserControl
         ComboBox picker = this.FindControl<ComboBox>("CompactCategoryPicker")!;
         Grid results = this.FindControl<Grid>("SettingsResults")!;
         bool compact = Bounds.Width < CompactCategoryWidth;
-        // Once categories use the compact picker, results span the full content width below it.
-        bool stacked = compact;
-        bool shortWindow = Bounds.Height < 500;
-        bool compactPersistent = shortWindow && observedViewModel?.IsPersistent == true;
-        // Reflow the preview title only where the adjacent Reset action would clip it.
-        this.FindControl<TextBlock>("SettingsTitle")!.TextWrapping = Bounds.Width < StackedCategoryWidth
-            ? Avalonia.Media.TextWrapping.Wrap
-            : Avalonia.Media.TextWrapping.NoWrap;
+        // Reserve room for editing when scaled metrics or wrapped section buttons increase the header.
+        double scale = this.FindControl<TextBox>("OptionSearch")!.FontSize / DefaultBodyFontSize;
+        bool shortWindow = Bounds.Height < FullHeaderHeight * scale + (compact ? NarrowHeaderAllowance : 0);
+        bool showToolbar = observedViewModel is { IsPersistent: true, IsMirroringSection: true };
+        this.FindControl<Grid>("SettingsRoot")!.Classes.Set("compact", shortWindow);
+        this.FindControl<Grid>("SettingsHeader")!.IsVisible = !shortWindow || observedViewModel?.IsPreview == true;
         this.FindControl<TextBlock>("SettingsEyebrow")!.IsVisible = !shortWindow;
         this.FindControl<TextBlock>("SettingsSubtitle")!.IsVisible = !shortWindow;
-        this.FindControl<TextBlock>("SettingsGlobalLabel")!.IsVisible = !shortWindow;
-        this.FindControl<TextBlock>("SettingsUnsavedLabel")!.IsVisible = !shortWindow;
         this.FindControl<TextBlock>("SettingsShortcutHelp")!.IsVisible = !shortWindow;
-        // Preview keeps its section navigation in place of persistence actions.
-        bool showConfigurationToolbar = observedViewModel?.IsPersistent == true &&
-            observedViewModel.IsShortcutsSection != true;
-        this.FindControl<Border>("SettingsStatusBlock")!.IsVisible = showConfigurationToolbar && !compactPersistent;
-        this.FindControl<Border>("CompactSettingsToolbar")!.IsVisible = showConfigurationToolbar && compactPersistent;
+        this.FindControl<Border>("SettingsStatusBlock")!.IsVisible = showToolbar && !shortWindow;
+        this.FindControl<Border>("CompactSettingsToolbar")!.IsVisible = showToolbar && shortWindow;
         navigation.IsVisible = !compact;
         picker.IsVisible = compact;
-        columns.ColumnDefinitions = stacked ? new ColumnDefinitions("*") : new ColumnDefinitions("160,*");
-        columns.RowDefinitions = stacked ? new RowDefinitions("Auto,*") : new RowDefinitions("*");
-        columns.ColumnSpacing = stacked ? 0 : 12;
-        columns.RowSpacing = stacked ? 8 : 0;
-        Grid.SetColumn(results, stacked ? 0 : 1);
-        Grid.SetRow(results, stacked ? 1 : 0);
+        columns.ColumnDefinitions = compact ? new ColumnDefinitions("*") : new ColumnDefinitions("160,*");
+        columns.RowDefinitions = compact ? new RowDefinitions("Auto,*") : new RowDefinitions("*");
+        columns.ColumnSpacing = compact ? 0 : 12;
+        columns.RowSpacing = compact ? 8 : 0;
+        Grid.SetColumn(results, compact ? 0 : 1);
+        Grid.SetRow(results, compact ? 1 : 0);
         results.RowSpacing = shortWindow ? 6 : 12;
     }
 }

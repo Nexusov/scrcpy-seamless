@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ScrcpySeamless.Core.Application.Updates;
@@ -13,6 +14,41 @@ public sealed class GitHubReleaseCheckerTests
     private static readonly TimeSpan TestBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private const string Release = "[{\"tag_name\":\"v2.0.1\",\"draft\":false,\"prerelease\":false}]";
+    private const string PackageName = "scrcpy-seamless-2.0.1-win-x64.zip";
+    private const string AssetUrl = "https://api.github.com/repos/Nexusov/scrcpy-seamless/releases/assets/42";
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CancellingUnusedStagingPreservesInstallationAndBackups(bool backupPresent)
+    {
+        string root = Directory.CreateTempSubdirectory("seamless-test-").FullName;
+
+        try
+        {
+            string install = Directory.CreateDirectory(Path.Combine(root, "portable")).FullName;
+            var update = new PortableUpdateOperation(install, "2.0.1", new(new Uri(AssetUrl), 1, Digest));
+            string work = update.StagingDirectory;
+            Directory.CreateDirectory(Path.Combine(work, "staged"));
+            File.WriteAllText(Path.Combine(work, "staged", "test.txt"), "test");
+
+            if (backupPresent)
+            {
+                Directory.CreateDirectory(Path.Combine(work, "backup"));
+            }
+
+            update.Cancel();
+            Assert.Equal(backupPresent, Directory.Exists(work));
+            Assert.True(Directory.Exists(install));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private const string CdnUrl = "https://release-assets.githubusercontent.com/github-production-release-asset/test?token=fixture";
+    private static readonly byte[] Payload = "synthetic ZIP"u8.ToArray();
+    private static readonly string Digest = Convert.ToHexString(SHA256.HashData(Payload));
 
     [Fact]
     public async Task RequestsOnlyExplicitFixedOfficialMetadataAndConstructsTrustedLink()
@@ -39,6 +75,172 @@ public sealed class GitHubReleaseCheckerTests
         Assert.Equal("2.0.1+build.7", result.Version);
         Assert.Equal("https://github.com/Nexusov/scrcpy-seamless/releases/tag/v2.0.1%2Bbuild.7", result.ReleaseUri!.AbsoluteUri);
         Assert.Equal("github.com", result.ReleaseUri.Host);
+    }
+
+    [Fact]
+    public async Task NewImmutableReleaseUsesTheExactPortableAssetFromTheRepositoryApi()
+    {
+        using Handler handler = Respond(PortableRelease(assets: [Asset()]));
+        using GitHubReleaseChecker checker = Checker(handler);
+
+        ReleaseCheckResult result = await checker.CheckAsync(new("2.0.0", ReleaseChannel.Stable), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ReleaseCheckStatus.UpdateAvailable, result.Status);
+        Assert.Equal(new PortableReleaseAsset(new(AssetUrl), Payload.Length, Digest), result.PortableAsset);
+    }
+
+    [Theory]
+    [InlineData("mutable")]
+    [InlineData("duplicate")]
+    [InlineData("invalid hash")]
+    [InlineData("missing hash")]
+    [InlineData("wrong name")]
+    [InlineData("large")]
+    [InlineData("not uploaded")]
+    [InlineData("invalid id")]
+    public async Task IneligibleAssetStillOffersNotificationWithoutInstallation(string reason)
+    {
+        object asset = reason switch
+        {
+            "invalid hash" => Asset(digest: "sha256:not-a-hash"),
+            "missing hash" => new { name = PackageName, id = 42, size = Payload.Length, state = "uploaded" },
+            "wrong name" => Asset(name: "scrcpy-seamless-2.0.1-win-x64-g00000000.zip"),
+            "large" => Asset(size: 512L * 1024 * 1024 + 1),
+            "not uploaded" => Asset(state: "starter"),
+            "invalid id" => Asset(id: -1),
+            _ => Asset(),
+        };
+        object[] assets = reason == "duplicate" ? [asset, asset] : [asset];
+        using Handler handler = Respond(PortableRelease(assets, immutable: reason != "mutable"));
+        using GitHubReleaseChecker checker = Checker(handler);
+
+        ReleaseCheckResult result = await checker.CheckAsync(new("2.0.0", ReleaseChannel.Stable), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ReleaseCheckStatus.UpdateAvailable, result.Status);
+        Assert.NotNull(result.ReleaseUri);
+        Assert.Null(result.PortableAsset);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DownloadsOnlyFromRepositoryAndApprovedRedirectWithMatchingDigest(bool redirect)
+    {
+        List<string> destinations = [];
+        using Handler handler = new((request, _) =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            destinations.Add(url);
+            Assert.Null(request.Headers.Authorization);
+            Assert.False(request.Headers.Contains("Cookie"));
+
+            if (url == AssetUrl)
+            {
+                Assert.Equal("application/octet-stream", Assert.Single(request.Headers.Accept).MediaType);
+
+                if (redirect)
+                {
+                    return Task.FromResult(Redirect(CdnUrl));
+                }
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Payload) });
+        });
+        using GitHubReleaseChecker checker = Checker(handler);
+        using MemoryStream target = new();
+
+        await checker.DownloadAsync(new(new(AssetUrl), Payload.Length, Digest), target, TestContext.Current.CancellationToken);
+
+        Assert.Equal(Payload, target.ToArray());
+        Assert.Equal(redirect ? [AssetUrl, CdnUrl] : new[] { AssetUrl }, destinations);
+    }
+
+    [Theory]
+    [InlineData("https://example.invalid/github-production-release-asset/test")]
+    [InlineData("http://release-assets.githubusercontent.com/github-production-release-asset/test")]
+    [InlineData("https://fake@release-assets.githubusercontent.com/github-production-release-asset/test")]
+    [InlineData("https://release-assets.githubusercontent.com:1234/github-production-release-asset/test")]
+    [InlineData("https://release-assets.githubusercontent.com/other/test")]
+    public async Task UnexpectedRedirectNeverContactsItsDestination(string location)
+    {
+        using Handler handler = new((_, _) => Task.FromResult(Redirect(location)));
+        using GitHubReleaseChecker checker = Checker(handler);
+        using MemoryStream target = new();
+
+        await Assert.ThrowsAsync<IOException>(() => checker.DownloadAsync(new(new(AssetUrl), Payload.Length, Digest), target,
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, handler.Calls);
+        Assert.Equal(0, target.Length);
+    }
+
+    [Theory]
+    [InlineData("larger")]
+    [InlineData("smaller")]
+    [InlineData("same length tampered")]
+    public async Task UntrustedDownloadSizeOrSha256CannotComplete(string mismatch)
+    {
+        byte[] body = mismatch switch
+        {
+            "larger" => [.. Payload, byte.MaxValue, byte.MaxValue],
+            "smaller" => Payload[..^1],
+            _ => Enumerable.Repeat(byte.MaxValue, Payload.Length).ToArray(),
+        };
+        using TrackingStream source = new(body);
+        using Handler handler = new((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(source),
+        }));
+        using GitHubReleaseChecker checker = Checker(handler);
+        using MemoryStream target = new();
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => checker.DownloadAsync(new(new(AssetUrl), Payload.Length, Digest), target,
+            TestContext.Current.CancellationToken));
+
+        Assert.InRange(source.BytesRead, 1, Payload.Length + 1);
+        Assert.InRange(target.Length, 0, Payload.Length);
+        Assert.True(source.Disposed);
+    }
+
+    [Fact]
+    public async Task CancellationReleasesAWaitingAssetBody()
+    {
+        TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using BlockingReadStream source = new(entered);
+        using Handler handler = new((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(source),
+        }));
+        using GitHubReleaseChecker checker = Checker(handler);
+        using MemoryStream target = new();
+        using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        Task download = checker.DownloadAsync(new(new(AssetUrl), Payload.Length, Digest), target, cancellation.Token);
+        await entered.Task.WaitAsync(TestBudget, TestContext.Current.CancellationToken);
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download.WaitAsync(TestBudget, TestContext.Current.CancellationToken));
+        Assert.True(source.Disposed);
+        Assert.Equal(0, target.Length);
+    }
+
+    private static object Asset(string name = PackageName, long? size = null, string? digest = null, long id = 42,
+        string state = "uploaded") => new
+    {
+        name, size = size ?? Payload.Length, digest = digest ?? "sha256:" + Digest, id, state,
+        browser_download_url = "https://untrusted.invalid/fixture",
+    };
+
+    private static string PortableRelease(object[] assets, bool immutable = true) => JsonSerializer.Serialize(new[]
+    {
+        new { tag_name = "v2.0.1", draft = false, prerelease = false, immutable, assets },
+    });
+
+    private static HttpResponseMessage Redirect(string location)
+    {
+        HttpResponseMessage response = new(HttpStatusCode.Found);
+        response.Headers.Location = new Uri(location);
+        return response;
     }
 
     [Theory]

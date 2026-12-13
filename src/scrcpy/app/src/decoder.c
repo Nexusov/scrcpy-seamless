@@ -4,6 +4,11 @@
 #include <libavcodec/packet.h>
 #include <libavutil/avutil.h>
 
+#ifdef HAVE_D3D11VA
+#include <libavutil/hwcontext.h>
+#include "hwdec.h"
+#endif
+
 #include "util/log.h"
 
 /** Downcast packet_sink to decoder */
@@ -24,6 +29,10 @@ sc_decoder_open(struct sc_decoder *decoder, AVCodecContext *ctx,
     }
 
     decoder->ctx = ctx;
+#ifdef HAVE_D3D11VA
+    decoder->downloaded = NULL;
+    decoder->planar = NULL;
+#endif
 
     // A video stream must have a session
     assert(session || ctx->codec_type != AVMEDIA_TYPE_VIDEO);
@@ -41,7 +50,53 @@ static void
 sc_decoder_close(struct sc_decoder *decoder) {
     sc_frame_source_sinks_close(&decoder->frame_source);
     av_frame_free(&decoder->frame);
+#ifdef HAVE_D3D11VA
+    av_frame_free(&decoder->downloaded);
+    av_frame_free(&decoder->planar);
+#endif
 }
+
+#ifdef HAVE_D3D11VA
+static const AVFrame *
+sc_decoder_download_frame(struct sc_decoder *decoder) {
+    if (!decoder->downloaded) {
+        decoder->downloaded = av_frame_alloc();
+        decoder->planar = av_frame_alloc();
+
+        if (!decoder->downloaded || !decoder->planar) {
+            av_frame_free(&decoder->downloaded);
+            av_frame_free(&decoder->planar);
+            LOG_OOM();
+            return NULL;
+        }
+    }
+
+    int result = av_hwframe_transfer_data(decoder->downloaded, decoder->frame, 0);
+
+    if (result < 0) {
+        LOGE("Could not download D3D11VA video frame: %s", av_err2str(result));
+        return NULL;
+    }
+
+    if (av_frame_copy_props(decoder->downloaded, decoder->frame) < 0) {
+        LOGE("Could not copy D3D11VA video frame metadata");
+        return NULL;
+    }
+
+    const AVFrame *planar = sc_hwdec_to_planar(decoder->downloaded, decoder->planar);
+
+    if (!planar) {
+        LOGE("Could not convert the D3D11VA video frame to planar YUV420");
+        return NULL;
+    }
+
+    if (decoder->frames_decoded == 1) {
+        LOGI("Video decoding: D3D11VA with CPU frame transfer");
+    }
+
+    return planar;
+}
+#endif
 
 static bool
 sc_decoder_push(struct sc_decoder *decoder, const AVPacket *packet) {
@@ -97,8 +152,21 @@ sc_decoder_push(struct sc_decoder *decoder, const AVPacket *packet) {
             decoder->frame_size = frame_size;
         }
 
-        bool ok = sc_frame_source_sinks_push(&decoder->frame_source,
-                                             decoder->frame);
+        const AVFrame *publishable = decoder->frame;
+#ifdef HAVE_D3D11VA
+        if (decoder->ctx->codec_type == AVMEDIA_TYPE_VIDEO
+                && decoder->frame->format == AV_PIX_FMT_D3D11) {
+            publishable = sc_decoder_download_frame(decoder);
+        }
+#endif
+        bool ok = publishable && sc_frame_source_sinks_push(&decoder->frame_source,
+                                                            publishable);
+#ifdef HAVE_D3D11VA
+        if (decoder->downloaded) {
+            av_frame_unref(decoder->planar);
+            av_frame_unref(decoder->downloaded);
+        }
+#endif
         av_frame_unref(decoder->frame);
         if (!ok) {
             // Error already logged

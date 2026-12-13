@@ -12,7 +12,7 @@ Startup displays its loading window while same-root activation and runtime
 validation settle. Component hashing uses fixed-size reads off the UI thread.
 Closing during startup requests cancellation and releases the activation lease
 before closing the loading window. Normal close waits for owned device and
-application operations, including activation and explicit release checks.
+application operations, including activation and release checks.
 The canonical source-built package must carry the compatible runtime manifest,
 full inventories and source/build evidence; no-argument startup is not proof
 of a successful device handshake.
@@ -171,6 +171,14 @@ before admission, terminal rejection, startup, Stop and ShowControlCenter do not
 grant permission. Native raising stays on the SDL main thread. This supported
 handoff neither guarantees foreground ownership nor changes `Applied` semantics;
 another input event or Windows policy may still prevent activation.
+
+Core exposes host mode through `INativeHost.UsesMachineProtocol`, process
+identity through `INativeHandshakeEvidence`, and observed exit through
+`INativeExitEvidence`. Presentation handles `NativeStopException` and
+`NativeStopFailure` without testing the concrete host or child class. An
+observed exit allows a disposal retry after a failed Completion. Losing the
+process alone never frees the profile. The adapter must settle its original
+I/O and deadlines, then Desktop joins its own pending observations.
 
 Automatic terminal cleanup is distinct from an explicit Stop request. The
 machine adapter retains its typed `TerminalFailure` when the session result is

@@ -201,6 +201,10 @@ test_outcome(enum test_case selected, enum sc_demuxer_status expected) {
     struct sc_packet_sink sink = {.ops = &operations};
     struct sc_demuxer demuxer;
     sc_demuxer_init(&demuxer, "synthetic", (sc_socket) (uintptr_t) 1, &callbacks, &demuxer);
+#ifdef AV_CODEC_FLAG_COPY_OPAQUE
+    demuxer.timestamp_packets = selected == VALID_PACKET;
+    sc_tick before_receive = sc_tick_now();
+#endif
     sc_packet_source_add_sink(&demuxer.packet_source, &sink);
     retained_packet = av_packet_alloc();
     assert(retained_packet);
@@ -232,6 +236,18 @@ test_outcome(enum test_case selected, enum sc_demuxer_status expected) {
         assert(av_buffer_get_ref_count(retained_packet->buf) == 1);
         assert(retained_packet->data[0] == 1 && retained_packet->data[2] == 3);
     }
+
+#ifdef AV_CODEC_FLAG_COPY_OPAQUE
+    if (selected == VALID_PACKET) {
+        sc_tick received;
+        assert(retained_packet->opaque_ref);
+        assert(retained_packet->opaque_ref->size == sizeof(received));
+        memcpy(&received, retained_packet->opaque_ref->data, sizeof(received));
+        assert(received >= before_receive && received <= sc_tick_now());
+    } else {
+        assert(!retained_packet->opaque_ref);
+    }
+#endif
 
     av_packet_free(&retained_packet);
     assert(!retained_packet);

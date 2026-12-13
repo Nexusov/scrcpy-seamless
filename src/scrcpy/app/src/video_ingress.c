@@ -147,6 +147,12 @@ sc_video_ingress_consume(struct sc_video_ingress *ingress,
     return available;
 }
 
+static bool
+sc_video_bridge_supports_format(enum AVPixelFormat format) {
+    // YUVJ420P has the same planes as YUV420P with a full-range default.
+    return format == AV_PIX_FMT_YUV420P || format == AV_PIX_FMT_YUVJ420P;
+}
+
 /** Publish the latest reference, then admit at most one pending notification. */
 static bool
 sc_video_bridge_push(struct sc_frame_sink *sink, const AVFrame *frame) {
@@ -154,7 +160,7 @@ sc_video_bridge_push(struct sc_frame_sink *sink, const AVFrame *frame) {
         container_of(sink, struct sc_video_bridge, frame_sink);
     struct sc_video_ingress *ingress = bridge->ingress;
 
-    if (!frame->buf[0] || frame->format != AV_PIX_FMT_YUV420P ||
+    if (!frame->buf[0] || !sc_video_bridge_supports_format(frame->format) ||
             frame->width <= 0 || frame->width > UINT16_MAX ||
             frame->height <= 0 || frame->height > UINT16_MAX) {
         return false;
@@ -258,7 +264,7 @@ sc_video_bridge_open(struct sc_frame_sink *sink, const AVCodecContext *context,
                  metadata->video.width <= UINT16_MAX &&
                  metadata->video.height > 0 &&
                  metadata->video.height <= UINT16_MAX &&
-                 context->pix_fmt == AV_PIX_FMT_YUV420P &&
+                 sc_video_bridge_supports_format(context->pix_fmt) &&
                  context->width > 0 && context->width <= UINT16_MAX &&
                  context->height > 0 && context->height <= UINT16_MAX;
 

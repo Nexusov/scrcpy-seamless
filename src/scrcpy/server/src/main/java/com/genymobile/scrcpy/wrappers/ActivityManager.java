@@ -25,6 +25,26 @@ public final class ActivityManager {
     private Method removeContentProviderExternalMethod;
     private Method startActivityAsUserMethod;
     private Method forceStopPackageMethod;
+    private Method broadcastIntentMethod;
+
+    private Method getBroadcastIntentMethod() throws ReflectiveOperationException {
+        if (broadcastIntentMethod == null) {
+            Class<?> applicationThread = Class.forName("android.app.IApplicationThread");
+            Class<?> intentReceiver = Class.forName("android.content.IIntentReceiver");
+            broadcastIntentMethod = manager.getClass().getMethod("broadcastIntent", applicationThread, Intent.class, String.class, intentReceiver,
+                    int.class, String.class, Bundle.class, String[].class, int.class, Bundle.class, boolean.class, boolean.class, int.class);
+        }
+        return broadcastIntentMethod;
+    }
+
+    public void sendBroadcast(Intent intent) {
+        try {
+            // Request an ordinary Android broadcast as the current user.
+            getBroadcastIntentMethod().invoke(manager, null, intent, null, null, 0, null, null, null, -1, null, true, false, -2);
+        } catch (ReflectiveOperationException | SecurityException e) {
+            Ln.w("Could not request Android media scan", e);
+        }
+    }
 
     static ActivityManager create() {
         try {

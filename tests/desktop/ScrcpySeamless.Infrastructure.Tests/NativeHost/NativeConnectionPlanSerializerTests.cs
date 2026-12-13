@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ScrcpySeamless.Core;
+using ScrcpySeamless.Core.Adb;
 using ScrcpySeamless.Core.Application.Connection;
 using ScrcpySeamless.Core.Application.NativeHost;
 using ScrcpySeamless.Core.Configuration;
@@ -106,6 +107,31 @@ public sealed class NativeConnectionPlanSerializerTests
         string json = NativeConnectionPlanSerializer.Serialize(CreateRequest(serial: serial));
         using JsonDocument document = JsonDocument.Parse(json);
         Assert.Equal(serial, document.RootElement.GetProperty("candidates")[0].GetProperty("serial").GetString());
+    }
+
+    [Theory]
+    [InlineData(TransportPreference.Usb, "synthetic.example:37123", "network")]
+    [InlineData(TransportPreference.Automatic, "synthetic.example:37123", "network")]
+    [InlineData(TransportPreference.Network, "synthetic-usb", "usb")]
+    public void ExplicitRouteSurvivesPreflightWithFallbackDisabled(
+        TransportPreference preference, string selector, string transport)
+    {
+        DeviceProfile profile = new()
+        {
+            Id = ProfileId.New(),
+            UsbIdentity = new UsbSerial("synthetic-usb"),
+            ConnectionEndpoint = NetworkEndpoint.Parse("synthetic.example:37123"),
+            Connection = new ConnectionPreferences { PreferredTransport = preference, AllowFallback = false },
+        };
+        ConfigurationV2 configuration = new() { Profiles = [profile] };
+        var prepared = NativeLaunchPreflight.Prepare(configuration, "revision", profile.Id,
+            new AdbDevice(selector, AdbDeviceState.Device, null), SessionId.New());
+        Assert.True(prepared.IsReady);
+        using var document = JsonDocument.Parse(NativeConnectionPlanSerializer.Serialize(prepared.Request!));
+        var candidate = Assert.Single(document.RootElement.GetProperty("candidates").EnumerateArray());
+        Assert.Equal(transport, candidate.GetProperty("transport").GetString());
+        Assert.Equal(selector, candidate.GetProperty("serial").GetString());
+        Assert.Equal(preference, profile.Connection.PreferredTransport);
     }
 
     [Fact]

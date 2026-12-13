@@ -26,7 +26,7 @@ Assert-PlainPortablePath $zipPath
 Assert-PlainPortablePath $checksumPath
 
 function Assert-PortableZip {
-    param([string]$Path, [string]$ExpectedHash)
+    param([string]$Path, [string]$ExpectedHash, [switch]$AllowLegacyRuntime)
 
     Assert-PlainPortablePath $Path
     $stream = [IO.File]::OpenRead($Path)
@@ -126,7 +126,7 @@ function Assert-PortableZip {
             $archive.Dispose()
         }
 
-        $files = @(Assert-PortableContents -Directory $scratch -SourceSha $SourceSha)
+        $files = @(Assert-PortableContents -Directory $scratch -SourceSha $SourceSha -AllowLegacyRuntime:$AllowLegacyRuntime)
 
         if (-not $names.SetEquals([string[]]$files)) {
             throw 'Portable ZIP entries differ from the independently extracted package.'
@@ -170,7 +170,7 @@ if ($VerifyOnly) {
         throw 'Invalid portable ZIP SHA-256 sidecar.'
     }
 
-    Assert-PortableZip -Path $zipPath -ExpectedHash $Matches[1]
+    Assert-PortableZip -Path $zipPath -ExpectedHash $Matches[1] -AllowLegacyRuntime
     Write-Host "Verified Windows x64 portable ZIP: $zipPath"
     return
 }

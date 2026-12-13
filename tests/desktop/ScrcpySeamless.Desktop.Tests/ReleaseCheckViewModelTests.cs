@@ -16,6 +16,112 @@ public sealed class ReleaseCheckViewModelTests
         "2.0.0", new Uri("https://github.com/Nexusov/scrcpy-seamless/releases/tag/v2.0.0"));
 
     [Fact]
+    public async Task SwitchingChannelInvalidatesThePreviousUpdateWithoutRequestingAnother()
+    {
+        var checker = new FakeChecker { Response = Task.FromResult(new ReleaseCheckResult(
+            ReleaseCheckStatus.UpdateAvailable, "2.0.0-rc.2",
+            new Uri("https://github.com/Nexusov/scrcpy-seamless/releases/tag/v2.0.0-rc.2"))) };
+        var model = Create(checker);
+        await model.CheckAsync();
+        Assert.True(model.UpdateAvailable);
+        model.SelectedChannel = model.Channels[0];
+        Assert.False(model.UpdateAvailable);
+        Assert.False(model.CanOpenRelease);
+        Assert.False(model.UpdateCommand.CanExecute(null));
+        Assert.False(model.HasReleaseVersion);
+        Assert.Null(model.ResultStatus);
+        Assert.Equal(1, checker.Calls);
+        await model.CloseAsync();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PortableUpdateClickRoutesToTheApplicationAndNeverOpensTheBrowser(bool hasAsset)
+    {
+        PortableReleaseAsset? asset = hasAsset
+            ? new(new Uri("https://api.github.com/repos/Nexusov/scrcpy-seamless/releases/assets/1"), 10, new string('a', 64))
+            : null;
+        var checker = new FakeChecker { Response = Task.FromResult(NewRelease with { PortableAsset = asset }) };
+        int installs = 0;
+        int browserOpens = 0;
+        var releases = new ReleaseCheckViewModel(checker, CurrentVersion, new PresentationText(),
+            (_, _) => { browserOpens++; return Task.CompletedTask; },
+            (version, candidate, _) =>
+            {
+                Assert.Equal(NewRelease.Version, version);
+                Assert.Same(asset, candidate);
+                installs++;
+                return Task.CompletedTask;
+            });
+        await releases.CheckAsync();
+        Assert.Equal(0, installs);
+        Assert.True(releases.ShowInstall);
+
+        releases.UpdateCommand.Execute(null);
+
+        Assert.Equal(1, installs);
+        Assert.Equal(0, browserOpens);
+        await releases.CloseAsync();
+    }
+
+    [AvaloniaFact]
+    public async Task OpeningNormalShellChecksInBackgroundAndSharesTheResultWithSettings()
+    {
+        var pending = new TaskCompletionSource<ReleaseCheckResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var checker = new FakeChecker { Response = pending.Task };
+        var options = new DesktopLaunchOptions(false, AppTheme.System, null, false,
+            StorageMode: DesktopStorageMode.Development,
+            DevelopmentDataDirectory: Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        Uri? opened = null;
+        var composition = NormalDesktopFactory.Create(options, _ => { }, _ => { }, font => font,
+            releaseChecker: checker, openReleaseLink: (uri, _) => { opened = uri; return Task.CompletedTask; });
+        var window = new MainWindow(composition.Shell);
+        window.AttachNormalComposition(composition);
+        var releases = Assert.IsType<ReleaseCheckViewModel>(composition.Releases);
+
+        try
+        {
+            Assert.Equal(0, checker.Calls);
+            window.Show();
+            Assert.Equal(1, checker.Calls);
+            Assert.Equal(releases.CurrentVersion, checker.Request?.CurrentVersion);
+            Assert.Equal(releases.SelectedChannel.Channel, checker.Request?.Channel);
+            Assert.True(window.IsVisible);
+            var badge = Assert.IsType<Button>(window.FindControl<Button>("UpdateAvailableButton"));
+            Assert.False(badge.IsVisible);
+
+            Task check = releases.CheckAsync();
+            Assert.Equal(1, checker.Calls);
+            pending.SetResult(NewRelease);
+            await check;
+            Assert.True(badge.IsVisible);
+            Assert.Null(opened);
+            badge.Command!.Execute(null);
+            Assert.Equal(NewRelease.ReleaseUri, opened);
+
+            composition.Shell.ShowSettings();
+            window.UpdateLayout();
+            var updates = Assert.Single(window.GetVisualDescendants().OfType<Button>(), button =>
+                button.IsEffectivelyVisible && AutomationProperties.GetAutomationId(button) == "settings.section.updates");
+            updates.Command!.Execute(null);
+            window.UpdateLayout();
+            var manual = Assert.Single(window.GetVisualDescendants().OfType<Button>(), button =>
+                button.IsEffectivelyVisible && AutomationProperties.GetAutomationId(button) == "releaseCheck.check");
+            checker.Response = Task.FromResult(NewRelease with { Status = ReleaseCheckStatus.NoNewerRelease });
+            manual.Command!.Execute(null);
+            Assert.Equal(2, checker.Calls);
+            Assert.False(badge.IsVisible);
+        }
+        finally
+        {
+            pending.TrySetCanceled();
+            await releases.CloseAsync();
+            window.Close();
+        }
+    }
+
+    [Fact]
     public async Task ConstructionAndChannelChoiceAreInertAndVersionIsSupplied()
     {
         FakeChecker checker = new();
@@ -24,11 +130,12 @@ public sealed class ReleaseCheckViewModelTests
         Assert.Null(model.ResultStatus);
         Assert.False(model.CanOpenRelease);
         Assert.Contains(CurrentVersion, model.CurrentVersionLabel);
-        model.SelectedChannel = model.Channels[1];
+        Assert.Equal(ReleaseChannel.Prerelease, model.SelectedChannel.Channel);
+        model.SelectedChannel = model.Channels[0];
         Assert.Equal(0, checker.Calls);
         checker.Response = Task.FromResult(new ReleaseCheckResult(ReleaseCheckStatus.NoEligibleRelease));
         await model.CheckAsync();
-        Assert.Equal(new ReleaseCheckRequest(CurrentVersion, ReleaseChannel.Prerelease), checker.Request);
+        Assert.Equal(new ReleaseCheckRequest(CurrentVersion, ReleaseChannel.Stable), checker.Request);
         Assert.Contains("latest 30", model.Status);
         await model.CloseAsync();
     }
@@ -40,6 +147,7 @@ public sealed class ReleaseCheckViewModelTests
         TaskCompletionSource<ReleaseCheckResult> response = new(TaskCreationOptions.RunContinuationsAsynchronously);
         checker.Response = response.Task;
         ReleaseCheckViewModel model = Create(checker);
+        model.SelectedChannel = model.Channels[0];
         Task check = model.CheckAsync();
         Assert.Same(check, model.CheckAsync());
         Assert.Equal(1, checker.Calls);
@@ -128,6 +236,7 @@ public sealed class ReleaseCheckViewModelTests
         FakeChecker checker = new() { Response = Task.FromResult(NewRelease) };
         TaskCompletionSource navigation = new(TaskCreationOptions.RunContinuationsAsynchronously);
         ReleaseCheckViewModel model = new(checker, CurrentVersion, new PresentationText(), (_, _) => navigation.Task);
+        model.SelectedChannel = model.Channels[0];
         await model.CheckAsync();
         Task opening = model.OpenReleaseAsync();
         bool checkWasAvailable = model.CheckCommand.CanExecute(null);
@@ -238,19 +347,19 @@ public sealed class ReleaseCheckViewModelTests
     }
 
     [AvaloniaFact]
-    public void DiagnosticsWithoutARuntimeShowsTheInertAccessibleCheck()
+    public void SettingsWithoutARuntimeShowsTheInertAccessibleCheck()
     {
         FakeChecker checker = new();
         ReleaseCheckViewModel releases = Create(checker);
-        DiagnosticsWorkspaceViewModel diagnostics = new(null, new PresentationText(), releases);
-        diagnostics.Refresh();
-        Assert.Empty(diagnostics.Rows);
-        Window window = new() { Content = new DiagnosticsView { DataContext = diagnostics }, Width = 740, Height = 540 };
+        SettingsViewModel settings = new(new PresentationText(), new InMemoryOptionDraft(), isPreview: false);
+        settings.AttachReleases(releases);
+        settings.ShowUpdatesCommand.Execute(null);
+        Window window = new() { Content = new SettingsView { DataContext = settings }, Width = 740, Height = 540 };
         window.Show();
         window.UpdateLayout();
         Button check = Assert.Single(window.GetVisualDescendants().OfType<Button>(),
             button => AutomationProperties.GetAutomationId(button) == "releaseCheck.check");
-        Assert.Equal("Check for releases", AutomationProperties.GetName(check));
+        Assert.Equal("Check for updates", AutomationProperties.GetName(check));
         Assert.True(check.IsEnabled);
         Assert.Equal(0, checker.Calls);
         window.Close();

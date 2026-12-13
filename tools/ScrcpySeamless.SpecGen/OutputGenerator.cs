@@ -324,15 +324,15 @@ internal static class OutputGenerator
 
     private static string RenderLegacy(OptionSpecification specification)
     {
-        var legacy = specification.Options.Where(option => option.LongName is not null && !option.InternalOnly)
+        var legacy = specification.Options.Where(option => option.LongName is not null && !option.InternalOnly && !option.LegacyExcluded)
             .Select(option => new
             {
                 Name = option.LongName,
                 Label = option.Label ?? option.NativeHelp,
                 Group = option.Category,
                 Kind = option.ValueKind == "boolean" ? "switch" : "value",
-                Description = option.Description ?? option.NativeHelp,
-                Values = option.EnumValues,
+                Description = option.LegacyDescription ?? option.Description ?? option.NativeHelp,
+                Values = option.LegacyEnumValues ?? option.EnumValues,
                 Basic = option.LegacyBasic,
                 Availability = option.Classification,
                 Reason = option.LegacyReason ?? "",

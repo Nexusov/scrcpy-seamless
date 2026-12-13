@@ -19,6 +19,7 @@
 #include "usb/keyboard_aoa.h"
 #include "usb/mouse_aoa.h"
 #include "util/log.h"
+#include "util/term.h"
 
 struct scrcpy_otg {
     struct sc_usb usb;
@@ -106,6 +107,10 @@ scrcpy_otg(struct scrcpy_options *options, struct sc_dispatcher *dispatcher) {
 
     const char *serial = options->serial;
 
+    if (!serial) {
+        serial = getenv("ANDROID_SERIAL");
+    }
+
     sc_sdl_set_hints(options->render_driver, options->disable_screensaver);
 
     if (options->gamepad_input_mode != SC_GAMEPAD_INPUT_MODE_DISABLED) {
@@ -178,6 +183,7 @@ scrcpy_otg(struct scrcpy_options *options, struct sc_dispatcher *dispatcher) {
     }
 
     usb_device_initialized = true;
+    sc_term_title_set_device(usb_device.product ? usb_device.product : "OTG");
 
     ok = sc_usb_connect(&s->usb, usb_device.device, &cbs, s);
     if (!ok) {

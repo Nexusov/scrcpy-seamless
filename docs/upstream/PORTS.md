@@ -263,10 +263,21 @@ The hardware-decoder/interop subsystem and its DRM/VAAPI/EGL/AV1 follow-up
 repairs are not transplanted into the accepted software-decoder route. Adopting
 that subsystem later requires its complete correctness set and backend/driver
 validation, rather than isolated patches to code that is currently absent.
-VP8/VP9 and the new SCAN_FILE control type 22 likewise remain optional feature
-sets: current supported codecs are H264/H265/AV1 and control types are 0..21.
-Adding either requires coherent options, codecs, wire/controller, recording
-and container coverage. No VPx or media-indexing support is claimed here.
+VP8/VP9 and SCAN_FILE control type 22 remain outside the bundled compatibility
+contract. The approved FFmpeg import supports the existing H264/H265/AV1 video
+options. Adding VPx requires a decoder-enabled runtime, matching Android codec
+negotiation, CLI options, and recorder coverage. The current Android server
+wire defines control types 0..21. The
+[upstream media-scan port](https://github.com/Genymobile/scrcpy/commit/1b0fc0c0c821ab5b692ced5fe1aa5eaa38bf2f87)
+uses type 22 to request a scan of the push directory after transfer. ADB
+[determines the destination using remote stat](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/android15-qpr2-s8-release/client/file_sync_client.cpp),
+so a configured target alone may identify a directory or the actual file.
+[Current AOSP MediaProvider](https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/main/src/com/android/providers/media/MediaService.java)
+and its [modern scanner](https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/main/src/com/android/providers/media/scan/ModernMediaScanner.java)
+can walk a directory via the scan-file action. That does not establish
+equivalent shell-broadcast behavior across the supported Android versions and
+vendor providers. File transfer retains its existing behavior pending a
+compatible, validated media-scan path.
 
 Terminal-title OSC output is not needed by the framed Desktop machine route.
 Upstream decoder-worker/video-regulator restructuring overlaps the local
@@ -308,6 +319,23 @@ Desktop/native IPC and untested media/device effects. None of these source
 decisions establishes a historical hardware failure or explains the retained
 geometry and activation observations.
 
+## Additional Windows client ports from v5.0.1
+
+- [FFmpeg full-range planar frames](https://github.com/Genymobile/scrcpy/commit/c4d4aaf217e5781cabf043bacb7d71e299568f6e).
+  Video ingress accepts the YUVJ420P alias through the same generation-checked,
+  reference-counted mailbox as YUV420P. The renderer uses each consumed frame's
+  range, defaults unspecified YUVJ420P to full range, and rebuilds the texture
+  when the effective SDL colorspace changes even at the same dimensions.
+  Before the correction the linked ingress and texture cases reproduced the
+  rejection and stale colorspace respectively. These are software-frame tests.
+- [OTG device selection](https://github.com/Genymobile/scrcpy/commit/2bb8f65c0eea897bca07f8bfa3624702da8be3a0).
+  When no explicit serial was given, the OTG client honors `ANDROID_SERIAL`.
+  The Windows USB-enabled startup fixture checks both selection paths with
+  synthetic USB effects and existing teardown assertions.
+
+The Android server version, protocol, selected runtime libraries and hardware
+decoder support remain those of the Seamless compatibility baseline.
+
 ## Desktop renderer dependency servicing
 
 The SkiaSharp 3.119.4 component reproduction and bounded 4.155.2 dependency
@@ -318,3 +346,55 @@ The existing Avalonia/HarfBuzz route is retained and exercised against the new
 native software renderer. Package/native hashes, exact resolved companions and
 actual notices remain distinct from the limited API tests and from physical
 graphics/hardware acceptance.
+
+## Windows x64 adoption of scrcpy 5.0.1
+
+The native application and the source-built Android server now identify the
+paired invocation as **5.0.1**, based on Genymobile/scrcpy at
+[`a60891aea193d92e7e5c3942700eca63f9d19a5f`](https://github.com/Genymobile/scrcpy/tree/a60891aea193d92e7e5c3942700eca63f9d19a5f).
+Seamless Desktop keeps its product version and existing Desktop/native IPC
+version. The public v1.0.0 distribution and previously built local archives
+retain their original source and binary identities. The preceding entries are
+historical dispositions.
+
+- Ported [VP8 and VP9 encoder selection](https://github.com/Genymobile/scrcpy/commit/8ced1325),
+  [VPx recording](https://github.com/Genymobile/scrcpy/commit/58430b1c), and the
+  [VP8 MP4 restriction](https://github.com/Genymobile/scrcpy/commit/0bdd7504).
+  The Android encoder, native demux, recorder and Desktop option validation
+  use the same codec choices. Encoder availability still depends on the phone.
+- Ported [media scanning after file drop](https://github.com/Genymobile/scrcpy/commit/1b0fc0c0)
+  through the generation-owned controller and bounded `SCAN_FILE` control
+  message. A successful transfer remains successful if the scan request cannot
+  be queued or an Android media app does not index the file.
+- Ported [encoder constraint opt-out](https://github.com/Genymobile/scrcpy/commit/913141a0).
+  It bypasses device-declared sizing and alignment constraints while honoring
+  an explicit `--min-size-alignment` request.
+- Adapted [D3D11VA](https://github.com/Genymobile/scrcpy/commit/2e014375) including
+  the [5.0.1 HEVC profile correction](https://github.com/Genymobile/scrcpy/commit/f6dce15c).
+  FFmpeg owns a Windows decode device for the generation. The renderer still
+  receives software planar frames, with checked GPU download and conversion
+  for supported 8-bit output. Auto can select software during decoder/device
+  setup and format negotiation. Post-decode transfer failure retires the
+  generation through the existing error path. AV1 remains software because a
+  hardware AV1 context would need safe recreation on stream metadata changes.
+- Adapted [packet receive timestamps](https://github.com/Genymobile/scrcpy/commit/8e9d566e)
+  and [backpressure](https://github.com/Genymobile/scrcpy/commit/394ca01c).
+  FFmpeg carries the local receive instant through the matching decoded frame.
+  At retained capacity, the shortest active buffered output blocks admission
+  until a slot is released. A session stop wakes both the worker and the
+  producer before the demuxer is joined. The 256-item and 512-MiB retained
+  limits still account for an in-flight downstream call. A larger individual
+  frame is rejected. Seamless retains synchronous decoding and its own delay,
+  generation and presentation ownership.
+- Added console title save/restore, a sanitized device name and
+  `--no-terminal-title`, based on the [upstream title change](https://github.com/Genymobile/scrcpy/commit/5bcfbf6f)
+  and [restore change](https://github.com/Genymobile/scrcpy/commit/3615d64f).
+  Machine mode does not change the terminal title or send decoration over
+  framed stdout. The Linux desktop keywords and Bash completion correction
+  follow [63110168](https://github.com/Genymobile/scrcpy/commit/63110168)
+  and [9532d8af](https://github.com/Genymobile/scrcpy/commit/9532d8af).
+
+The project retains the Windows x64 packaging scope. ARM64 packaging, Linux
+VA-API, macOS VideoToolbox, AV1 hardware decoding, zero-copy D3D11 presentation
+and the upstream asynchronous decoder pipeline remain separate. These changes
+do not transfer hardware acceptance from earlier frozen packages.

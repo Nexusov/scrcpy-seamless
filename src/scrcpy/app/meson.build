@@ -27,6 +27,7 @@ src = [
     'src/file_pusher.c',
     'src/fps_counter.c',
     'src/frame_buffer.c',
+    'src/hwdec.c',
     'src/video_ingress.c',
     'src/input_manager.c',
     'src/shortcut_bindings.c',
@@ -203,6 +204,10 @@ conf.set('SERVER_DEBUGGER', get_option('server_debugger'))
 # enable V4L2 support (linux only)
 conf.set('HAVE_V4L2', v4l2_support)
 
+d3d11va_support = host_machine.system() == 'windows' and cc.has_header_symbol(
+    'libavcodec/avcodec.h', 'avcodec_get_hw_config', dependencies: dependencies)
+conf.set('HAVE_D3D11VA', d3d11va_support)
+
 # enable HID over AOA support (linux only)
 conf.set('HAVE_USB', usb_support)
 
@@ -243,6 +248,18 @@ endif
 
 # do not build tests in release (assertions would not be executed at all)
 if get_option('buildtype') == 'debug'
+    if d3d11va_support
+        hwdec_test = executable('test_hwdec', [
+            'tests/test_hwdec.c', 'src/hwdec.c', 'src/decoder.c',
+            'src/trait/frame_source.c', 'src/util/log.c',
+        ], include_directories: src_dir, dependencies: dependencies,
+           link_args: ['-Wl,--wrap=avcodec_get_hw_config',
+                       '-Wl,--wrap=av_hwdevice_ctx_create', '-Wl,--wrap=avcodec_open2',
+                       '-Wl,--wrap=avcodec_send_packet', '-Wl,--wrap=avcodec_receive_frame',
+                       '-Wl,--wrap=av_hwframe_transfer_data'])
+        test('test_hwdec', hwdec_test)
+    endif
+
     # Link shipping ownership and orchestration; only external effects are wrapped.
     # These Windows cases also cover the existing machine Stop intent boundary.
     if host_machine.system() == 'windows'
@@ -328,11 +345,13 @@ if get_option('buildtype') == 'debug'
             test('test_session_ack', ack_test)
             otg_test = executable('test_otg_lifetime', [
                 'tests/test_otg_lifetime.c', 'src/usb/scrcpy_otg.c',
+                'src/util/term.c',
                 'src/session_notifications.c', 'src/dispatcher.c', 'src/events.c',
                 'src/util/thread.c', 'src/util/tick.c', 'src/util/log.c',
                 'src/compat.c',
             ], include_directories: src_dir, dependencies: dependencies)
-            test('test_otg_lifetime', otg_test)
+            test('test_otg_lifetime', otg_test,
+                 env: ['ANDROID_SERIAL=synthetic-otg-environment'])
         endif
     endif
 
@@ -346,6 +365,7 @@ if get_option('buildtype') == 'debug'
         ]],
         ['test_demuxer_outcomes', [
             'tests/test_demuxer_outcomes.c', 'src/packet_merger.c',
+            'src/hwdec.c',
             'src/trait/packet_source.c', 'src/util/thread.c',
             'src/util/log.c', 'src/util/tick.c',
         ]],
@@ -383,13 +403,14 @@ if get_option('buildtype') == 'debug'
         ]],
         ['test_session_sink_graph', [
             'tests/test_session_sink_graph.c', 'src/decoder.c',
+            'src/hwdec.c',
             'src/trait/packet_source.c', 'src/trait/frame_source.c',
             'src/util/log.c',
         ]],
         ['test_file_pusher_lifetime', [
             'tests/test_file_pusher_lifetime.c', 'src/util/intr.c',
             'src/util/memory.c', 'src/util/thread.c', 'src/util/tick.c',
-            'src/util/log.c',
+            'src/util/log.c', 'src/util/utf8.c',
         ]],
         ['test_session_notifications', [
             'tests/test_session_notifications.c',
@@ -602,6 +623,7 @@ if get_option('buildtype') == 'debug'
        c_args: ['-DSC_TEST'],
        link_args: ['-Wl,--wrap=av_frame_alloc', '-Wl,--wrap=av_frame_free',
                    '-Wl,--wrap=sc_tick_now', '-Wl,--wrap=sc_cond_timedwait',
+                   '-Wl,--wrap=sc_cond_wait',
                    '-Wl,--wrap=sc_thread_join', '-Wl,--wrap=free',
                    '-Wl,--wrap=av_frame_ref', '-Wl,--wrap=reallocarray',
                    '-Wl,--wrap=sc_thread_create'])

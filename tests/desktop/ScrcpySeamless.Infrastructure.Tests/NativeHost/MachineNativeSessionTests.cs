@@ -327,9 +327,9 @@ public sealed class MachineNativeSessionTests
             session = await MachineNativeSession.StartAsync(sessionId,
                 CreateStartInfo(scriptPath, sessionId, "no-stop-result"),
                 TestContext.Current.CancellationToken);
-            MachineNativeSession.StopException failure = await Assert.ThrowsAsync<MachineNativeSession.StopException>(() =>
+            NativeStopException failure = await Assert.ThrowsAsync<NativeStopException>(() =>
                 session.StopAsync(NativeTerminationReason.UserStop, TestContext.Current.CancellationToken));
-            Assert.Equal(MachineNativeSession.StopFailure.Escalated, failure.Failure);
+            Assert.Equal(NativeStopFailure.Escalated, failure.Failure);
             Assert.Equal(NativeTerminationReason.NativeFailure, failure.Exit?.Reason);
             Assert.NotNull(failure.InnerException);
             Assert.Equal(NativeTerminationReason.NativeFailure, (await session.Completion).Reason);
@@ -361,9 +361,9 @@ public sealed class MachineNativeSessionTests
             session = await MachineNativeSession.StartAsync(sessionId,
                 CreateStartInfo(scriptPath, sessionId, "no-terminal"),
                 TestContext.Current.CancellationToken);
-            MachineNativeSession.StopException failure = await Assert.ThrowsAsync<MachineNativeSession.StopException>(() =>
+            NativeStopException failure = await Assert.ThrowsAsync<NativeStopException>(() =>
                 session.StopAsync(NativeTerminationReason.UserStop, TestContext.Current.CancellationToken));
-            Assert.Equal(MachineNativeSession.StopFailure.TerminalFailure, failure.Failure);
+            Assert.Equal(NativeStopFailure.TerminalFailure, failure.Failure);
             Assert.Equal(NativeTerminationReason.NativeFailure, failure.Exit?.Reason);
             Assert.False(IsAlive(session.ProcessId));
         }

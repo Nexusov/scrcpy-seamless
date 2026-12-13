@@ -1,5 +1,12 @@
 # Upstream baseline and early Phase 2 audit
 
+The current 2.0 Windows x64 source and dependency target is
+[scrcpy v5.0.1](https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1),
+peeled commit `a60891aea193d92e7e5c3942700eca63f9d19a5f`. The port keeps the
+Seamless application/session graph. See the [current port inventory](PORTS.md)
+for implemented capabilities and remaining differences. The audit below
+records the origin of the released 1.x line and the earlier Phase 2 work.
+
 Audit date: 2026-09-24. The native client and Android server in this repository
 derive from [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy) v4.0,
 whose tag resolves to commit

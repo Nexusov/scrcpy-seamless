@@ -46,6 +46,7 @@ public class SurfaceEncoder implements AsyncProcessor {
     private final float maxFps;
     private final boolean downsizeOnError;
     private final int minSizeAlignment;
+    private final boolean ignoreVideoEncoderConstraints;
 
     private boolean firstFrameSent;
     private int consecutiveErrors;
@@ -66,12 +67,15 @@ public class SurfaceEncoder implements AsyncProcessor {
         this.encoderName = options.getVideoEncoder();
         this.downsizeOnError = options.getDownsizeOnError();
         this.minSizeAlignment = options.getMinSizeAlignment();
+        this.ignoreVideoEncoderConstraints = options.getIgnoreVideoEncoderConstraints();
     }
 
     static VideoConstraints createVideoConstraints(int maxSize, int minSizeAlignment, VideoSizeCapabilities caps) {
-        assert caps != null;
-        int alignment = Math.max(caps.getWidthAlignment(), caps.getHeightAlignment());
-        Ln.d("Video codec size alignment requirement: " + alignment + "px");
+        int alignment = 1;
+        if (caps != null) {
+            alignment = Math.max(caps.getWidthAlignment(), caps.getHeightAlignment());
+            Ln.d("Video codec size alignment requirement: " + alignment + "px");
+        }
         if (alignment < minSizeAlignment) {
             alignment = minSizeAlignment;
             Ln.d("Actual video size alignment: " + alignment + "px");
@@ -86,9 +90,12 @@ public class SurfaceEncoder implements AsyncProcessor {
         MediaCodec mediaCodec = createMediaCodec(codec, encoderName);
         MediaFormat format = createFormat(codec.getMimeType(), videoBitRate, maxFps, codecOptions);
 
-        MediaCodecInfo.VideoCapabilities caps = mediaCodec.getCodecInfo().getCapabilitiesForType(codec.getMimeType()).getVideoCapabilities();
-        assert caps != null; // caps cannot be null for a video codec
-        VideoSizeCapabilities sizeCapabilities = new AndroidVideoSizeCapabilities(caps);
+        VideoSizeCapabilities sizeCapabilities = null;
+        if (!ignoreVideoEncoderConstraints) {
+            MediaCodecInfo.VideoCapabilities caps = mediaCodec.getCodecInfo().getCapabilitiesForType(codec.getMimeType()).getVideoCapabilities();
+            assert caps != null; // caps cannot be null for a video codec
+            sizeCapabilities = new AndroidVideoSizeCapabilities(caps);
+        }
         videoConstraints = createVideoConstraints(maxSize, minSizeAlignment, sizeCapabilities);
 
         capture.init(captureControl, videoConstraints);
@@ -199,7 +206,7 @@ public class SurfaceEncoder implements AsyncProcessor {
             return false;
         }
 
-        if (videoConstraints.getEncoderCapabilities() == null) {
+        if (capabilities != null && videoConstraints.getEncoderCapabilities() == null) {
             Ln.i("Applying video encoder constraints");
             videoConstraints = videoConstraints.withCapabilities(capabilities);
 

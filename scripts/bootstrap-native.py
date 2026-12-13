@@ -19,12 +19,15 @@ import zipfile
 
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[1]
 TOOLCHAIN = json.loads((REPOSITORY_DIRECTORY / "scripts/native-toolchain.json").read_text(encoding="utf-8"))
-RELEASE_MANIFEST = json.loads((REPOSITORY_DIRECTORY / "release-manifest.json").read_text(encoding="utf-8"))
+PORTABLE_CATALOG = json.loads((REPOSITORY_DIRECTORY / "scripts/portable-runtime.json").read_text(encoding="utf-8"))
+FFMPEG_VERSION = TOOLCHAIN["packages"]["ffmpegSource"]["version"]
+SDL_VERSION = TOOLCHAIN["packages"]["sdl"]["version"]
+RUNTIME_VERSION = TOOLCHAIN["packages"]["scrcpyRuntime"]["version"]
 FFMPEG_LIBRARIES = {
-    "libavformat": ("62.12.101", "avformat-62"),
-    "libavcodec": ("62.28.101", "avcodec-62"),
-    "libavutil": ("60.26.101", "avutil-60"),
-    "libswresample": ("6.3.101", "swresample-6"),
+    "libavformat": ("63.1.102", "avformat-63"),
+    "libavcodec": ("63.1.102", "avcodec-63"),
+    "libavutil": ("61.1.102", "avutil-61"),
+    "libswresample": ("7.1.102", "swresample-7"),
 }
 
 
@@ -105,7 +108,7 @@ def extract_zip(archive_path: Path, destination: Path, expected_hash: str) -> No
 
 def extract_ffmpeg(archive_path: Path, directory: Path, expected_hash: str) -> Path:
     """Extract FFmpeg source; its generated public headers are built below."""
-    destination = directory / "ffmpeg-8.1.1"
+    destination = directory / f"ffmpeg-{FFMPEG_VERSION}"
 
     if not ensure_clean_extraction(destination, expected_hash):
         return destination
@@ -167,28 +170,22 @@ def configure_ffmpeg_headers(source_directory: Path, toolchain_directory: Path) 
         "--disable-autodetect --disable-x86asm --disable-static --enable-shared"
     )
     subprocess.run([str(shell), "-c", command], cwd=source_directory, env=environment, check=True)
-    marker.write_text("FFmpeg 8.1.1 headers configured for MinGW x64\n", encoding="ascii")
+    marker.write_text(f"FFmpeg {FFMPEG_VERSION} headers configured for MinGW x64\n", encoding="ascii")
 
 
 def prepare_runtime(toolchain_directory: Path) -> Path:
-    """Overlay the exact reviewed ADB trio and verify every runtime file."""
-    runtime_directory = toolchain_directory / "scrcpy-release/scrcpy-win64-v4.0"
-    platform_tools = toolchain_directory / "platform-tools/platform-tools"
+    """Verify the runtime and its duplicate ADB files against the reviewed imports."""
+    runtime_directory = toolchain_directory / f"scrcpy-release/scrcpy-win64-v{RUNTIME_VERSION}"
 
-    for filename in ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll"):
-        source = platform_tools / filename
-        expected_hash = RELEASE_MANIFEST["RuntimeFiles"][filename]
+    for filename, entry in PORTABLE_CATALOG["Imports"].items():
+        if entry["Archive"] == "platformTools":
+            adb_source = toolchain_directory / "platform-tools" / entry["Entry"]
 
-        if file_sha256(source) != expected_hash:
-            raise RuntimeError(f"Platform Tools input differs from release manifest: {filename}")
+            if file_sha256(adb_source) != entry["Sha256"]:
+                raise RuntimeError(f"Platform Tools input differs from portable runtime catalog: {filename}")
 
-        shutil.copy2(source, runtime_directory / filename)
-
-    for filename, expected_hash in RELEASE_MANIFEST["RuntimeFiles"].items():
-        runtime_file = runtime_directory / filename
-
-        if file_sha256(runtime_file) != expected_hash:
-            raise RuntimeError(f"Runtime input differs from release manifest: {filename}")
+        if file_sha256(runtime_directory / filename) != entry["Sha256"]:
+            raise RuntimeError(f"Runtime input differs from portable runtime catalog: {filename}")
 
     return runtime_directory
 
@@ -202,18 +199,18 @@ def write_build_configuration(toolchain_directory: Path, runtime_directory: Path
     for name, (version, library) in FFMPEG_LIBRARIES.items():
         lines = [
             f"Name: {name}",
-            "Description: FFmpeg 8.1.1 headers linked to reviewed scrcpy runtime",
+            f"Description: FFmpeg {FFMPEG_VERSION} headers linked to reviewed scrcpy runtime",
             f"Version: {version}",
             f'Libs: -L"{runtime_directory.as_posix()}" -l{library}',
-            f'Cflags: -I"{(toolchain_directory / "ffmpeg-8.1.1").as_posix()}"',
+            f'Cflags: -I"{(toolchain_directory / f"ffmpeg-{FFMPEG_VERSION}").as_posix()}"',
         ]
         (pkg_config_directory / f"{name}.pc").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    sdl_headers = toolchain_directory / "sdl-release/SDL3-3.4.8/x86_64-w64-mingw32/include"
+    sdl_headers = toolchain_directory / f"sdl-release/SDL3-{SDL_VERSION}/x86_64-w64-mingw32/include"
     sdl_lines = [
         "Name: sdl3",
-        "Description: SDL 3.4.8 headers linked to reviewed scrcpy runtime",
-        "Version: 3.4.8",
+        f"Description: SDL {SDL_VERSION} headers linked to reviewed scrcpy runtime",
+        f"Version: {SDL_VERSION}",
         f'Libs: -L"{runtime_directory.as_posix()}" -lSDL3',
         f'Cflags: -I"{sdl_headers.as_posix()}"',
     ]
@@ -236,7 +233,8 @@ def write_build_configuration(toolchain_directory: Path, runtime_directory: Path
 def main() -> None:
     """Restore verified inputs and print the exact build paths to use."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cache-directory", type=Path, default=REPOSITORY_DIRECTORY / "work/native")
+    parser.add_argument("--cache-directory", type=Path,
+                        default=REPOSITORY_DIRECTORY / f"work/native-{RUNTIME_VERSION}")
     arguments = parser.parse_args()
 
     if sys.platform != "win32":

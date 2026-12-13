@@ -7,14 +7,99 @@ $portableCatalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'portable-r
 $portableRuntimeManifest = 'runtime/runtime-manifest.json'
 $portableInventory = 'package-manifest.json'
 $portableProject = 'ScrcpySeamless.Desktop'
-$portableSourceBinaries = @('scrcpy.exe', 'scrcpy-server')
+$portableSourceBinaries = @($portableCatalog.SourceBinaries)
 $portableRuntimeNames = $portableSourceBinaries + @($portableCatalog.Imports.PSObject.Properties.Name)
 $portableMetadata = @('LICENSE', 'README.md', 'NOTICE.md', 'build-provenance.json', 'sbom.json')
 $portableApplication = @("$portableProject.exe", "$portableProject.deps.json", "$portableProject.runtimeconfig.json")
 
+# Derive expectations from the build inputs independently of the files found on disk.
+function Get-PortableRuntimeRequirements {
+    param($Catalog, $MachineContract)
+
+    $imports = [ordered]@{}
+    foreach ($entry in $Catalog.Imports.PSObject.Properties) {
+        $imports[$entry.Name] = $entry.Value.Sha256
+    }
+
+    return [ordered]@{
+        SourceBinaries = @($Catalog.SourceBinaries)
+        Imports = $imports
+        MachineContract = $MachineContract
+    }
+}
+
 function Get-PortableHash {
     param([string]$Path)
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+function Copy-ReviewedPortableRuntime {
+    param([string]$ArchiveDirectory, [string]$RuntimeDirectory, [string]$LicenseDirectory)
+
+    $pins = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'native-toolchain.json') -Raw | ConvertFrom-Json).packages
+    [IO.Directory]::CreateDirectory($LicenseDirectory) | Out-Null
+
+    foreach ($notice in $portableCatalog.Notices.PSObject.Properties) {
+        if ($notice.Name -cne 'Android-Platform-Tools-NOTICE.txt') {
+            Copy-Item -LiteralPath (Join-Path $portableRepository $notice.Value) -Destination (Join-Path $LicenseDirectory $notice.Name)
+        }
+    }
+
+    foreach ($group in @($portableCatalog.Imports.PSObject.Properties | Group-Object { $_.Value.Archive })) {
+        $pin = $pins.PSObject.Properties[$group.Name].Value
+        $archivePath = [IO.Path]::GetFullPath((Join-Path $ArchiveDirectory $pin.filename))
+        Assert-PlainPortablePath $archivePath
+
+        if (-not [IO.File]::Exists($archivePath)) {
+            throw "Missing pinned runtime archive: $($pin.filename). Restore it with bootstrap-native.py."
+        }
+
+        $stream = [IO.File]::OpenRead($archivePath)
+
+        try {
+            if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash.ToLowerInvariant() -cne $pin.sha256) {
+                throw "Pinned runtime archive SHA-256 mismatch: $($pin.filename)"
+            }
+
+            $stream.Position = 0
+            $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read, $true)
+
+            try {
+                foreach ($import in $group.Group) {
+                    Copy-ReviewedPortableEntry $zip $import.Value (Join-Path $RuntimeDirectory $import.Name)
+                }
+
+                if ($group.Name -ceq 'platformTools') {
+                    Copy-ReviewedPortableEntry $zip $portableCatalog.PlatformToolsNotice `
+                        (Join-Path $LicenseDirectory 'Android-Platform-Tools-NOTICE.txt')
+                }
+            }
+            finally {
+                $zip.Dispose()
+            }
+        }
+        finally {
+            $stream.Dispose()
+        }
+
+        [pscustomobject]@{ Filename = $pin.filename; Url = $pin.url; Sha256 = $pin.sha256 }
+    }
+}
+
+function Copy-ReviewedPortableEntry {
+    param($Archive, $Import, [string]$Destination)
+
+    $entry = $Archive.GetEntry($Import.Entry)
+
+    if ($null -eq $entry) {
+        throw "Missing reviewed runtime archive entry: $($Import.Entry)"
+    }
+
+    [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $Destination, $false)
+
+    if ((Get-PortableHash $Destination) -cne $Import.Sha256) {
+        throw "Reviewed runtime file SHA-256 mismatch: $($Import.Entry)"
+    }
 }
 
 function Write-PortableJson {
@@ -134,15 +219,22 @@ function Get-PortablePublishAssets {
 }
 
 function Assert-PortableContents {
-    param([string]$Directory, [string]$SourceSha)
+    param([string]$Directory, [string]$SourceSha, [switch]$AllowLegacyRuntime)
 
     $files = @(Get-PortableFiles $Directory)
     $assets = @(Get-PortablePublishAssets $Directory)
+    $catalog = $portableCatalog
+
+    if ($AllowLegacyRuntime -and 'runtime/avcodec-62.dll' -cin $files) {
+        $catalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'portable-runtime-v4.json') -Raw | ConvertFrom-Json
+    }
+
+    $runtimeNames = $portableSourceBinaries + @($catalog.Imports.PSObject.Properties.Name)
     $required = $portableApplication + $portableMetadata + @(
         "$portableProject.dll", 'ScrcpySeamless.Core.dll', 'ScrcpySeamless.Infrastructure.dll',
         'coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll', $portableRuntimeManifest, $portableInventory
-    ) + @($portableRuntimeNames | ForEach-Object { "runtime/$_" }) +
-        @($portableCatalog.Notices.PSObject.Properties.Name | ForEach-Object { "licenses/$_" })
+    ) + @($runtimeNames | ForEach-Object { "runtime/$_" }) +
+        @($catalog.Notices.PSObject.Properties.Name | ForEach-Object { "licenses/$_" })
 
     $sbom = Get-Content -LiteralPath (Join-Path $Directory 'sbom.json') -Raw | ConvertFrom-Json
     $desktopNotices = @($sbom.components | ForEach-Object {
@@ -184,16 +276,16 @@ function Assert-PortableContents {
     if ($manifest.SchemaVersion -ne 1 -or $manifest.SourceSha -cne $SourceSha -or
         $manifest.NativeSourceFingerprint -cnotmatch '^[a-f0-9]{64}$' -or
         $manifest.ServerSourceFingerprint -cnotmatch '^[a-f0-9]{64}$' -or
-        @($manifest.Files.PSObject.Properties).Count -ne $portableRuntimeNames.Count -or
-        @($manifest.Origins.PSObject.Properties).Count -ne $portableRuntimeNames.Count -or
+        @($manifest.Files.PSObject.Properties).Count -ne $runtimeNames.Count -or
+        @($manifest.Origins.PSObject.Properties).Count -ne $runtimeNames.Count -or
         $actualContract -cne $canonicalContract) {
         throw 'Portable runtime manifest differs from the expected source or machine contract.'
     }
 
-    foreach ($name in $portableRuntimeNames) {
+    foreach ($name in $runtimeNames) {
         $origin = 'source-built'
         $hash = Get-PortableHash (Join-Path $Directory "runtime/$name")
-        $import = $portableCatalog.Imports.PSObject.Properties[$name]
+        $import = $catalog.Imports.PSObject.Properties[$name]
 
         if ($null -ne $import) {
             $origin = 'reviewed-import'
@@ -210,6 +302,15 @@ function Assert-PortableContents {
     }
 
     $provenance = Get-Content -LiteralPath (Join-Path $Directory 'build-provenance.json') -Raw | ConvertFrom-Json
+    # Verify-only also accepts historical archives produced before requirements were recorded.
+    if (!$AllowLegacyRuntime -or $provenance.PSObject.Properties['RuntimeRequirements']) {
+        $requirements = Get-PortableRuntimeRequirements $portableCatalog $expectedContract
+        if ((ConvertTo-Json $provenance.RuntimeRequirements -Depth 10 -Compress) -cne
+            (ConvertTo-Json $requirements -Depth 10 -Compress)) {
+            throw 'Portable runtime requirements differ from the build inputs.'
+        }
+    }
+
     $productVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $Directory "$portableProject.dll")).ProductVersion
 
     if ($provenance.SourceSha -cne $SourceSha -or $provenance.RuntimeIdentifier -cne 'win-x64' -or
@@ -222,7 +323,7 @@ function Assert-PortableContents {
     }
 
     $binaryNames = @("$portableProject.exe") + @($assets.Name | Select-Object -Unique) +
-        @($portableRuntimeNames | ForEach-Object { "runtime/$_" })
+        @($runtimeNames | ForEach-Object { "runtime/$_" })
     $binaryEntries = @($sbom.components | Where-Object type -CEQ 'file')
 
     if ($binaryEntries.Count -ne $binaryNames.Count) {

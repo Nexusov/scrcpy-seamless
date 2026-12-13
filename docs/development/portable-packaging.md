@@ -5,6 +5,59 @@ self-contained .NET runtime and bundled machine-capable native runtime. The
 archive includes the source-built Android server. Build and stage from the
 same clean Git commit. Device and interactive acceptance are separate checks.
 
+## Update a portable installation
+
+Choose **Update available**, then **Install and restart**. The app stages and
+verifies the complete new package. If there are unsaved edits, its usual close
+dialog asks whether to save them. After active sessions settle and the original
+Desktop process exits, a Windows helper copies `data/`, swaps the package into
+the original path, and starts the new Desktop. The previous folder and its
+original data remain in the update workspace beside the installation. The
+operation requires a dedicated writable portable folder and free space for the
+staged package and a second copy of `data/`. Close other Desktop instances from
+that folder, including preview windows, before installing.
+
+Automatic installation requires a newer immutable release in the official
+GitHub repository, with the uploaded `scrcpy-seamless-{SemVer}-win-x64.zip` asset
+and its exact GitHub SHA-256 digest and size. The helper also verifies the
+portable inventory, release version and provenance consistency. It compares
+the runtime entries and origins with the verified package files before
+replacement. New archives carry `RuntimeRequirements` in build provenance.
+Staging derives the source-built names and import hashes from
+`scripts/portable-runtime.json` and the machine claim from
+`spec/desktop-native/runtime-contract.json`. This list is independent of
+directory enumeration. The installer uses the candidate's requirements so
+a later release can change DLL versions. A previous installation can lack
+the new field. The new Desktop checks the protocol and production import
+hashes at startup using its own embedded catalog. DEV validation still checks
+component bytes against its explicit manifest. This uses the
+GitHub release API as its trust source. It does not independently verify an
+artifact attestation. Settings → Updates retains a manual release link if an
+older release format or a different installation cannot use the installer.
+
+If an interrupted update leaves the original path absent, locate the sibling
+`<installation>.update-<id>` folder, confirm the helper is no longer running,
+and move its complete `backup` folder back to the original path. Keep the
+backup's original `data/` with it when rolling back to avoid preferences from
+a newer version.
+
+### Manual update
+
+1. Close scrcpy Seamless after applying any edits you want to keep.
+2. Extract the complete new release ZIP to a fresh folder.
+3. Copy the entire `data/` folder from the old installation, if present, to
+   the new folder next to `ScrcpySeamless.Desktop.exe`. Keep the old folder as a
+   backup. To keep the same installation path, rename the old folder first
+   and extract the new package to the original path.
+4. Start the new executable and confirm the profiles, mirroring settings and
+   appearance were loaded.
+
+The ZIP contains only application files. The `data/` folder holds the local
+configuration, profiles, Desktop preferences and their backups. Keeping it
+whole also preserves the saved color palette. For rollback, open the old
+executable with its original `data/` folder. Earlier versions may reject
+preference fields saved by a newer build.
+
 ## Build the inputs
 
 Use the [native source-build procedure](native-build.md) and the
@@ -24,6 +77,12 @@ only the enumerated ADB libraries, SDL, FFmpeg and image assets. It verifies
 their individual hashes and the original archive pins in
 [scripts/native-toolchain.json](../../scripts/native-toolchain.json).
 The upstream client and server remain outside the 2.0 package.
+The scrcpy 5.0.1 runtime ships `SDL3.dll` and FFmpeg libraries with ABIs
+`avcodec-63`, `avformat-63`, `avutil-61` and `swresample-7`. The build verifies
+the native executable's DLL imports against that set before portable staging.
+The archive verifier also recognizes the exact historic v4 ABI and imports
+for verify-only inspection. Current Desktop device startup requires the current
+runtime. Keep historical applications with their own bundled runtimes.
 
 ## Stage and verify
 

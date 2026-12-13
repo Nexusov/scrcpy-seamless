@@ -34,6 +34,7 @@
 #include "session_retirement.h"
 
 #define SC_APP_STARTUP_TIMEOUT SC_TICK_FROM_SEC(30)
+#define SC_CLIPBOARD_POLL_INTERVAL SC_TICK_FROM_MS(100)
 
 enum sc_app_state {
     SC_APP_CONNECTING,
@@ -62,6 +63,7 @@ struct sc_app {
     bool retirement_quit_is_terminal;
 #ifdef _WIN32
     struct sc_session_metrics retired_metrics;
+    sc_tick next_clipboard_poll;
 #endif
 };
 
@@ -98,6 +100,53 @@ sdl_configure_ctrl_c_windows(void) {
     bool ok = SetConsoleCtrlHandler(windows_ctrl_handler, TRUE);
     if (!ok) {
         LOGW("Could not set Ctrl+C handler");
+    }
+}
+
+/** Discard a torn observation if another copy happened during the read. */
+static char *
+sc_app_read_clipboard(uint32_t revision) {
+    SDL_ClearError();
+    char *text = SDL_GetClipboardText();
+
+    if (GetClipboardSequenceNumber() != revision
+            || (text && !*text && *SDL_GetError())) {
+        SDL_free(text);
+        return NULL;
+    }
+
+    return text;
+}
+
+/** SDL's Windows clipboard event is checked on focus gain. */
+static void
+sc_app_poll_clipboard(struct sc_app *s) {
+    struct sc_input_manager *input = &s->screen.im;
+
+    if (!input->clipboard_sync_on_copy || !input->clipboard_autosync
+            || !sc_input_manager_is_ready(input)) {
+        return;
+    }
+
+    sc_tick now = sc_tick_now();
+
+    if (now < s->next_clipboard_poll) {
+        return;
+    }
+
+    s->next_clipboard_poll = now + SC_CLIPBOARD_POLL_INTERVAL;
+    DWORD revision = GetClipboardSequenceNumber();
+    HWND owner = GetClipboardOwner();
+    DWORD owner_pid = 0;
+
+    if (owner) {
+        GetWindowThreadProcessId(owner, &owner_pid);
+    }
+
+    if (revision == GetClipboardSequenceNumber()) {
+        sc_input_manager_observe_clipboard(input, revision,
+                                           owner_pid == GetCurrentProcessId(),
+                                           sc_app_read_clipboard);
     }
 }
 
@@ -336,6 +385,12 @@ sc_app_wait(struct sc_app *s, bool has_screen, bool reconnect,
         }
 #else
         (void) degraded;
+#endif
+
+#ifdef _WIN32
+        if (has_screen && s->state == SC_APP_STREAMING) {
+            sc_app_poll_clipboard(s);
+        }
 #endif
 
         if (!sc_app_next_event(s, dispatcher, &event)) {
@@ -709,6 +764,8 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
             .power_off_on_close = options->power_off_on_close,
             .clipboard_autosync = options->clipboard_autosync,
             .downsize_on_error = options->downsize_on_error,
+            .ignore_video_encoder_constraints =
+                options->ignore_video_encoder_constraints,
             .tcpip = target.tcpip,
             .tcpip_dst = target.tcpip_dst,
             .cleanup = options->cleanup,

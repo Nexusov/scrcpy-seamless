@@ -158,6 +158,11 @@ changes that do not alter product behavior.
 
 ## Supply-chain integrity
 
+The in-app portable installer recognizes the exact asset name
+`scrcpy-seamless-{SemVer}-win-x64.zip` on an immutable official GitHub release.
+The release API must expose the asset size and SHA-256 digest. Staged and local
+development ZIPs follow their separate provenance rules.
+
 Where GitHub Artifact Attestations are available for the public repository,
 use them for official distributable artifacts, not every transient test build.
 

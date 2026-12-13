@@ -8,6 +8,28 @@ namespace ScrcpySeamless.Infrastructure.Tests.Configuration;
 public sealed class VersionedDesktopPreferencesStoreTests
 {
     [Fact]
+    public async Task LoadsExistingAppearanceWithoutRewritingItOrRequiringNewPaletteFields()
+    {
+        using TemporaryDirectory directory = new();
+        string path = Path.Combine(directory.Path, "desktop-preferences.json");
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        const string saved = """
+            {"SchemaVersion":1,"Appearance":{"Theme":"Dark","AccentColor":"#1166AA","FontFamily":null,"ScalePercent":125},"Shortcuts":{"Bindings":{}}}
+            """;
+        await File.WriteAllTextAsync(path, saved, cancellationToken);
+        VersionedDesktopPreferencesStore store = new(path);
+
+        DesktopPreferencesReadResult result = await store.ReadAsync(cancellationToken);
+
+        Assert.Equal(DesktopPreferencesReadStatus.Loaded, result.Status);
+        Assert.Equal("#1166AA", result.Preferences!.Appearance.AccentColor);
+        Assert.Null(result.Preferences.Appearance.BackgroundColor);
+        Assert.Null(result.Preferences.Appearance.SurfaceColor);
+        Assert.Null(result.Preferences.Appearance.TextColor);
+        Assert.Equal(saved, await File.ReadAllTextAsync(path, cancellationToken));
+    }
+
+    [Fact]
     public async Task OversizedExistingPreferencesArePreserved()
     {
         using TemporaryDirectory directory = new();

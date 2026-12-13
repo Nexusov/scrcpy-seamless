@@ -10,83 +10,110 @@
         MinHeight="460"
         FontFamily="{DynamicResource UiFontFamily}"
         Background="{DynamicResource CanvasBrush}">
-  <Grid ColumnDefinitions="208,*">
-    <Border Name="SidebarPanel" Grid.Column="0" Background="{DynamicResource SidebarBrush}"
-            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0"
-            Padding="16,16">
-      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Spacing="24">
-        <StackPanel Spacing="4" Margin="8,0">
-          <!-- Wrap the complete product name within the sidebar at enlarged UI metrics. -->
+  <Grid ColumnDefinitions="Auto,*">
+    <Border Name="SidebarPanel" Classes="sidebar" Classes.compact="{Binding IsSidebarCompact}"
+            Background="{DynamicResource SidebarBrush}"
+            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
+        <StackPanel Spacing="4" Margin="7,2" IsVisible="{Binding IsSidebarExpanded}">
           <TextBlock Name="SidebarBrand" Text="{Binding ProductName}" TextWrapping="Wrap"
                      AutomationProperties.Name="{Binding ProductName}"
                      FontSize="{DynamicResource SectionFontSize}" FontWeight="Bold"
                      Foreground="{DynamicResource TextPrimaryBrush}" />
           <TextBlock Text="{Binding ProductSubtitle}" FontSize="{DynamicResource SmallFontSize}" Classes="muted" />
         </StackPanel>
-        <StackPanel Spacing="5">
+        <ScrollViewer Name="NavigationScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="4">
           <Button Name="DevicesNavigation" Classes="nav" Classes.active="{Binding IsDevicesSelected}"
-                  Content="{Binding DevicesLabel}" Command="{Binding ShowDevicesCommand}"
-                  AutomationProperties.AutomationId="nav.devices"
-                  AutomationProperties.Name="{Binding DevicesLabel}" />
+                  Command="{Binding ShowDevicesCommand}"
+                  ToolTip.Tip="{Binding DevicesLabel}" AutomationProperties.AutomationId="nav.devices"
+                  AutomationProperties.Name="{Binding DevicesLabel}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <PathIcon Width="16" Height="16" Data="M4,2 L12,2 L12,14 L4,14 Z M5,3 L5,11 L11,11 L11,3 Z M7,12 L9,12 L9,13 L7,13 Z" />
+              <TextBlock Text="{Binding DevicesLabel}" IsVisible="{Binding IsSidebarExpanded}" />
+            </StackPanel>
+          </Button>
           <Button Name="SessionsNavigation" Classes="nav" Classes.active="{Binding IsSessionsSelected}"
-                  Content="{Binding SessionsLabel}" Command="{Binding ShowSessionsCommand}"
-                  IsVisible="{Binding IsSessionsAvailable}"
-                  AutomationProperties.AutomationId="nav.sessions" AutomationProperties.Name="{Binding SessionsLabel}" />
-          <Border Padding="{DynamicResource NavPadding}" ToolTip.Tip="{Binding UnavailableHint}"
-                  IsVisible="{Binding IsSessionsUnavailable}"
-                  AutomationProperties.HelpText="{Binding UnavailableHint}"
-                  AutomationProperties.AutomationId="nav.sessions">
-            <TextBlock Text="{Binding SessionsLabel}" Classes="muted" Opacity="0.75" />
-          </Border>
+                  Command="{Binding ShowSessionsCommand}"
+                  IsEnabled="{Binding IsSessionsAvailable}"
+                  ToolTip.Tip="{Binding SessionsLabel}" AutomationProperties.AutomationId="nav.sessions"
+                  AutomationProperties.Name="{Binding SessionsLabel}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <PathIcon Width="16" Height="16" Data="M1,2 L15,2 L15,12 L1,12 Z M2,3 L2,11 L14,11 L14,3 Z M6,13 L10,13 L10,14 L6,14 Z M6,5 L10,7 L6,9 Z" />
+              <TextBlock Text="{Binding SessionsLabel}" IsVisible="{Binding IsSidebarExpanded}" />
+            </StackPanel>
+          </Button>
           <Button Name="ProfilesNavigation" Classes="nav" Classes.active="{Binding IsProfilesSelected}"
-                  Content="{Binding ProfilesLabel}" Command="{Binding ShowProfilesCommand}"
-                  IsVisible="{Binding IsProfilesAvailable}"
-                  AutomationProperties.AutomationId="nav.profiles"
-                  AutomationProperties.Name="{Binding ProfilesLabel}" />
-          <Border Padding="{DynamicResource NavPadding}" ToolTip.Tip="{Binding UnavailableHint}"
-                  IsVisible="{Binding IsProfilesUnavailable}"
-                  AutomationProperties.HelpText="{Binding UnavailableHint}"
-                  AutomationProperties.AutomationId="nav.profiles">
-            <TextBlock Text="{Binding ProfilesLabel}" Classes="muted" Opacity="0.75" />
-          </Border>
+                  Command="{Binding ShowProfilesCommand}"
+                  IsEnabled="{Binding IsProfilesAvailable}"
+                  ToolTip.Tip="{Binding ProfilesLabel}" AutomationProperties.AutomationId="nav.profiles"
+                  AutomationProperties.Name="{Binding ProfilesLabel}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <PathIcon Width="16" Height="16" Data="M3,2 L13,2 L13,14 L3,14 Z M4,3 L4,13 L12,13 L12,3 Z M6,5 L10,5 L10,6 L6,6 Z M6,8 L10,8 L10,9 L6,9 Z M6,11 L9,11 L9,12 L6,12 Z" />
+              <TextBlock Text="{Binding ProfilesLabel}" IsVisible="{Binding IsSidebarExpanded}" />
+            </StackPanel>
+          </Button>
           <Button Name="SettingsNavigation" Classes="nav" Classes.active="{Binding IsSettingsSelected}"
-                  Content="{Binding SettingsLabel}" Command="{Binding ShowSettingsCommand}"
-                  AutomationProperties.AutomationId="nav.settings"
-                  AutomationProperties.Name="{Binding SettingsLabel}" />
+                  Command="{Binding ShowSettingsCommand}"
+                  ToolTip.Tip="{Binding SettingsLabel}" AutomationProperties.AutomationId="nav.settings"
+                  AutomationProperties.Name="{Binding SettingsLabel}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <PathIcon Width="16" Height="16" Data="M2,3 L14,3 L14,4 L2,4 Z M5,2 L7,2 L7,5 L5,5 Z M2,7 L14,7 L14,8 L2,8 Z M9,6 L11,6 L11,9 L9,9 Z M2,11 L14,11 L14,12 L2,12 Z M5,10 L7,10 L7,13 L5,13 Z" />
+              <TextBlock Text="{Binding SettingsLabel}" IsVisible="{Binding IsSidebarExpanded}" />
+            </StackPanel>
+          </Button>
           <Button Name="DiagnosticsNavigation" Classes="nav" Classes.active="{Binding IsDiagnosticsSelected}"
-                  Content="{Binding DiagnosticsLabel}" Command="{Binding ShowDiagnosticsCommand}"
-                  IsVisible="{Binding IsDiagnosticsAvailable}"
-                  AutomationProperties.AutomationId="nav.diagnostics" AutomationProperties.Name="{Binding DiagnosticsLabel}" />
-          <Border Padding="{DynamicResource NavPadding}" ToolTip.Tip="{Binding UnavailableHint}"
-                  IsVisible="{Binding IsDiagnosticsUnavailable}"
-                  AutomationProperties.HelpText="{Binding UnavailableHint}"
-                  AutomationProperties.AutomationId="nav.diagnostics">
-            <TextBlock Text="{Binding DiagnosticsLabel}" Classes="muted" Opacity="0.75" />
-          </Border>
+                  Command="{Binding ShowDiagnosticsCommand}"
+                  IsEnabled="{Binding IsDiagnosticsAvailable}"
+                  ToolTip.Tip="{Binding DiagnosticsLabel}" AutomationProperties.AutomationId="nav.diagnostics"
+                  AutomationProperties.Name="{Binding DiagnosticsLabel}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <PathIcon Width="16" Height="16" Data="M2,2 L3,2 L3,13 L14,13 L14,14 L2,14 Z M5,9 L7,9 L7,12 L5,12 Z M8,6 L10,6 L10,12 L8,12 Z M11,3 L13,3 L13,12 L11,12 Z" />
+              <TextBlock Text="{Binding DiagnosticsLabel}" IsVisible="{Binding IsSidebarExpanded}" />
+            </StackPanel>
+          </Button>
+          </StackPanel>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Spacing="10">
+          <Button Name="UpdateAvailableButton" Classes="nav primary"
+                  IsVisible="{Binding Settings.Releases.UpdateAvailable, FallbackValue=False}"
+                  Command="{Binding Settings.Releases.UpdateCommand}"
+                  ToolTip.Tip="{Binding Settings.Releases.UpdateLabel}"
+                  AutomationProperties.Name="{Binding Settings.Releases.UpdateLabel}"
+                  AutomationProperties.AutomationId="nav.update">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <PathIcon Width="16" Height="16" Data="M7,1 L9,1 L9,8 L12,5 L13,6 L8,11 L3,6 L4,5 L7,8 Z M2,12 L4,12 L4,14 L12,14 L12,12 L14,12 L14,16 L2,16 Z" />
+              <TextBlock Grid.Column="1" Text="{Binding Settings.Releases.UpdateLabel}" TextWrapping="Wrap" IsVisible="{Binding IsSidebarExpanded}" />
+            </Grid>
+          </Button>
+          <StackPanel Spacing="4" Margin="7,0" IsVisible="{Binding IsSidebarExpanded}">
+            <TextBlock Text="{Binding ThemeLabel}" Classes="muted" />
+            <ComboBox Name="ThemePicker" ItemsSource="{Binding Themes}" IsEnabled="{Binding CanEditTheme}"
+                      SelectedItem="{Binding SelectedTheme, Mode=TwoWay}"
+                      AutomationProperties.AutomationId="theme.choice" AutomationProperties.Name="{Binding ThemeLabel}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="local:ThemeChoice">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+          <Button Name="ToggleSidebarButton" Classes="nav" Command="{Binding ToggleSidebarCommand}"
+                  ToolTip.Tip="{Binding ToggleSidebarLabel}" AutomationProperties.Name="{Binding ToggleSidebarLabel}"
+                  AutomationProperties.AutomationId="nav.toggle">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <PathIcon Width="16" Height="16" Data="M1,2 L15,2 L15,14 L1,14 Z M2,3 L2,13 L5,13 L5,3 Z M6,3 L6,13 L14,13 L14,3 Z" />
+              <TextBlock Grid.Column="1" Text="{Binding ToggleSidebarLabel}" TextWrapping="Wrap" IsVisible="{Binding IsSidebarExpanded}" />
+            </Grid>
+          </Button>
         </StackPanel>
-        <StackPanel Spacing="6">
-          <TextBlock Text="{Binding ThemeLabel}" Classes="muted" />
-          <ComboBox Name="ThemePicker" ItemsSource="{Binding Themes}" IsEnabled="{Binding CanEditTheme}"
-                    SelectedItem="{Binding SelectedTheme, Mode=TwoWay}"
-                    AutomationProperties.AutomationId="theme.choice"
-                    AutomationProperties.Name="{Binding ThemeLabel}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="local:ThemeChoice">
-                <TextBlock Text="{Binding Label}" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-        </StackPanel>
-      </StackPanel>
-      </ScrollViewer>
+      </Grid>
     </Border>
     <Grid Grid.Column="1" RowDefinitions="Auto,*">
       <Border Grid.Row="0" Background="{DynamicResource SurfaceSubtleBrush}"
-              BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
-              Padding="24,12">
+              BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="24,8">
         <TextBlock Text="{Binding ModeLabel}" FontSize="{DynamicResource SmallFontSize}" FontWeight="SemiBold"
-                   Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" />
+                   Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />
       </Border>
       <ContentControl Name="WorkspaceContent" Grid.Row="1" Content="{Binding CurrentPage}"
                       AutomationProperties.AutomationId="workspace.content" />

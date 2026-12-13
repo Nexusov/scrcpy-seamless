@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 $repository = Split-Path -Parent $PSScriptRoot
 $configuration = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
 $toolchain = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'server-toolchain.json') -Raw | ConvertFrom-Json
-$release = Get-Content -LiteralPath (Join-Path $repository 'release-manifest.json') -Raw | ConvertFrom-Json
+$runtimeCatalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'portable-runtime.json') -Raw | ConvertFrom-Json
 
 if (-not $NativeSourceRoot) {
     $NativeSourceRoot = $repository
@@ -43,8 +43,8 @@ if (-not $GradleUserHome) {
 
 $sdl = Join-Path $runtime 'SDL3.dll'
 
-if ((Get-FileHash -LiteralPath $sdl -Algorithm SHA256).Hash.ToLowerInvariant() -ne $release.RuntimeFiles.'SDL3.dll') {
-    throw 'SDL runtime bytes do not match the reviewed manifest.'
+if ((Get-FileHash -LiteralPath $sdl -Algorithm SHA256).Hash.ToLowerInvariant() -cne $runtimeCatalog.Imports.'SDL3.dll'.Sha256) {
+    throw 'SDL runtime bytes do not match the reviewed portable runtime catalog.'
 }
 
 if (-not $OutputDirectory) {
@@ -230,10 +230,10 @@ try {
         throw 'A native or fixture input changed while validation was running.'
     }
     $manifest['JavaTests'] = $testCount
-    $manifest['ControlFrames'] = 30
+    $manifest['ControlFrames'] = 31
     $manifest['DeviceFrames'] = 10
     $manifest.Result = 'passed'
-    Write-Host "Device protocol passed: 30 actual C -> Java and 10 actual Java -> C frames; $testCount Java tests; 30 shared UTF-8 cases."
+    Write-Host "Device protocol passed: 31 actual C -> Java and 10 actual Java -> C frames; $testCount Java tests; 30 shared UTF-8 cases."
 
     if ($mixed) {
         Write-Host 'This was an explicitly mixed-source codec check, not a complete isolated or canonical production build.'

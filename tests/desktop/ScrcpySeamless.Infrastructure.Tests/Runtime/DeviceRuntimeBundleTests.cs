@@ -14,8 +14,8 @@ public sealed class DeviceRuntimeBundleTests
     private static readonly string[] FileNames =
     [
         "scrcpy.exe", "scrcpy-server", "adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll",
-        "SDL3.dll", "avcodec-62.dll", "avformat-62.dll", "avutil-60.dll",
-        "swresample-6.dll", "scrcpy.png", "disconnected.png",
+        "SDL3.dll", "avcodec-63.dll", "avformat-63.dll", "avutil-61.dll",
+        "swresample-7.dll", "scrcpy.png", "disconnected.png",
     ];
 
     /// <summary>An exact manifest resolves explicit native, server and ADB paths containing spaces.</summary>
@@ -33,6 +33,29 @@ public sealed class DeviceRuntimeBundleTests
     }
 
     [Fact]
+    public void RejectsOldFfmpegAbiEvenWithTheCurrentMachineContract()
+    {
+        using SyntheticBundle fixture = new();
+        string manifestPath = Path.Combine(fixture.Directory, DeviceRuntimeBundle.ManifestFileName);
+        string manifest = File.ReadAllText(manifestPath);
+
+        foreach ((string current, string legacy) in new[]
+        {
+            ("avcodec-63.dll", "avcodec-62.dll"), ("avformat-63.dll", "avformat-62.dll"),
+            ("avutil-61.dll", "avutil-60.dll"), ("swresample-7.dll", "swresample-6.dll"),
+        })
+        {
+            File.Move(Path.Combine(fixture.Directory, current), Path.Combine(fixture.Directory, legacy));
+            manifest = manifest.Replace(current, legacy, StringComparison.Ordinal);
+        }
+
+        File.WriteAllText(manifestPath, manifest);
+        RuntimeBundleResult result = DeviceRuntimeBundle.Validate(fixture.Directory, TestContext.Current.CancellationToken);
+        Assert.Equal(RuntimeBundleStatus.IncompatibleMachineContract, result.Status);
+        Assert.Null(result.Bundle);
+    }
+
+    [Fact]
     public void ProductValidationRequiresTheCanonicalManifest()
     {
         using SyntheticBundle fixture = new();
@@ -40,8 +63,25 @@ public sealed class DeviceRuntimeBundleTests
         string productionManifest = Path.Combine(fixture.Directory, DeviceRuntimeBundle.ProductionManifestFileName);
         File.Move(Path.Combine(fixture.Directory, DeviceRuntimeBundle.ManifestFileName), productionManifest);
 
-        Assert.Equal(RuntimeBundleStatus.Ready, DeviceRuntimeBundle.ValidateProduction(fixture.Directory, TestContext.Current.CancellationToken).Status);
+        var catalog = FileNames.ToDictionary(name => name, name =>
+            name is "scrcpy.exe" or "scrcpy-server" ? null : Convert.ToHexString(
+                SHA256.HashData(Encoding.UTF8.GetBytes("synthetic:" + name))), StringComparer.Ordinal);
+        Assert.Equal(RuntimeBundleStatus.Ready, DeviceRuntimeBundle.Validate(fixture.Directory,
+            DeviceRuntimeBundle.ProductionManifestFileName, catalog, TestContext.Current.CancellationToken).Status);
         Assert.Equal(RuntimeBundleStatus.Missing, DeviceRuntimeBundle.Validate(fixture.Directory, TestContext.Current.CancellationToken).Status);
+    }
+
+    [Fact]
+    public void ProductionRejectsUnreviewedImportsEvenWhenManifestMatchesThoseBytes()
+    {
+        using SyntheticBundle fixture = new();
+        File.Move(Path.Combine(fixture.Directory, DeviceRuntimeBundle.ManifestFileName),
+            Path.Combine(fixture.Directory, DeviceRuntimeBundle.ProductionManifestFileName));
+
+        var result = DeviceRuntimeBundle.ValidateProduction(fixture.Directory, TestContext.Current.CancellationToken);
+
+        Assert.Equal(RuntimeBundleStatus.HashMismatch, result.Status);
+        Assert.Equal("adb.exe", result.Component);
     }
 
     [Fact]

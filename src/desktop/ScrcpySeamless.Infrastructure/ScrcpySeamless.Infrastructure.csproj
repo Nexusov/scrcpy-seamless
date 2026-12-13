@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../ScrcpySeamless.Core/ScrcpySeamless.Core.csproj" />
+    <EmbeddedResource Include="../../../scripts/portable-runtime.json"
+                      LogicalName="ScrcpySeamless.Infrastructure.Runtime.portable-runtime.json" />
+    <EmbeddedResource Include="../../../scripts/install-portable-update.ps1"
+                      LogicalName="ScrcpySeamless.Infrastructure.Updates.install-portable-update.ps1" />
   </ItemGroup>
 </Project>

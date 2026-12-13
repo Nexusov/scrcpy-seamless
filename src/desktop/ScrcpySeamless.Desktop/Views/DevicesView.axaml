@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl Classes="workspace" xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
              xmlns:views="using:ScrcpySeamless.Desktop.Views"
@@ -8,8 +8,7 @@
     <StackPanel Margin="{DynamicResource PageInset}" Spacing="{DynamicResource SectionGap}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
         <StackPanel Spacing="5">
-          <TextBlock Classes="eyebrow" Text="{Binding Eyebrow}" />
-          <TextBlock Classes="pageTitle" Text="{Binding Title}" />
+          <TextBlock Classes="pageTitle" Text="{Binding Title}" TextWrapping="Wrap" />
           <TextBlock Classes="muted" Text="{Binding Subtitle}" />
         </StackPanel>
         <StackPanel Grid.Column="1" Spacing="5" IsVisible="{Binding IsPreview}"
@@ -21,19 +20,40 @@
                     AutomationProperties.Name="{Binding ScenarioLabel}">
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="vm:DeviceScenarioChoice">
-                <TextBlock Text="{Binding Label}" />
+                <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
               </DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>
         </StackPanel>
       </Grid>
+      <StackPanel IsVisible="{Binding !IsPreview}" Spacing="8">
+        <ToggleButton Name="ConnectionDoctor" Content="{Binding DoctorTitle}"
+                      IsChecked="{Binding DoctorOpen, Mode=TwoWay}" HorizontalAlignment="Left"
+                      AutomationProperties.AutomationId="devices.doctor" />
+        <StackPanel IsVisible="{Binding DoctorOpen}" Spacing="10" Margin="4,8">
+          <TextBlock IsVisible="{Binding IsLiveEnabled}" Classes="muted" TextWrapping="Wrap" Text="{Binding DoctorHint}" />
+          <ItemsControl ItemsSource="{Binding DoctorRows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:StatusMetric">
+                <StackPanel Spacing="3" Margin="0,5">
+                  <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Value}" TextWrapping="Wrap"
+                             AutomationProperties.AutomationId="{Binding AutomationId}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}" IsEnabled="{Binding CanRefresh}"
+                  IsVisible="{Binding IsLiveEnabled}" AutomationProperties.AutomationId="doctor.refresh" />
+        </StackPanel>
+      </StackPanel>
       <!-- Live controls are visible only when composition explicitly attaches ADB services. -->
       <StackPanel IsVisible="{Binding IsLiveEnabled}" Spacing="12">
-        <Border Classes="card">
+        <Border Classes="card leadCard">
           <StackPanel Spacing="10">
             <TextBlock Classes="sectionTitle" Text="{Binding LiveDiscoveryTitle}" />
             <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-              <Button Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}"
+              <Button Classes="primary" Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}"
                       IsEnabled="{Binding CanRefresh}" AutomationProperties.AutomationId="devices.refresh" />
               <Button Content="{Binding CancelRefreshLabel}" Command="{Binding CancelRefreshCommand}"
                       IsEnabled="{Binding CanCancelRefresh}" AutomationProperties.AutomationId="devices.cancelRefresh" />
@@ -42,7 +62,8 @@
             <TextBlock Text="{Binding DiscoveryMessage}" TextWrapping="Wrap" Classes="muted" />
             <TextBlock Text="{Binding StaleMessage}"
                        Classes="muted" IsVisible="{Binding IsObservationStale}" />
-            <ComboBox ItemsSource="{Binding ObservedDevices}"
+            <TextBlock Text="{Binding TransportLabel}" />
+            <ComboBox ItemsSource="{Binding ObservedDevices}" AutomationProperties.Name="{Binding TransportLabel}"
                       SelectedItem="{Binding SelectedDeviceChoice, Mode=TwoWay}"
                       AutomationProperties.AutomationId="devices.observedSelection">
               <ComboBox.ItemTemplate>
@@ -104,7 +125,7 @@
               <TextBlock Text="{Binding PairEligibilityMessage}" TextWrapping="Wrap" Classes="muted"
                          AutomationProperties.Name="{Binding PairEligibilityMessage}" />
               <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-                <Button Content="{Binding PairLabel}" Command="{Binding PairCommand}" IsEnabled="{Binding CanPair}"
+                <Button Classes="primary" Content="{Binding PairLabel}" Command="{Binding PairCommand}" IsEnabled="{Binding CanPair}"
                         AutomationProperties.AutomationId="devices.pair" />
                 <Button Content="{Binding CancelPairLabel}" Command="{Binding CancelPairCommand}"
                         IsEnabled="{Binding CanCancelPair}" AutomationProperties.AutomationId="devices.cancelPair" />
@@ -134,7 +155,7 @@
                         AutomationProperties.AutomationId="devices.useDiscoveredConnection" />
               </StackPanel>
               <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-                <Button Content="{Binding ConnectLabel}" Command="{Binding ConnectCommand}"
+                <Button Classes="primary" Content="{Binding ConnectLabel}" Command="{Binding ConnectCommand}"
                         IsEnabled="{Binding CanConnect}" AutomationProperties.AutomationId="devices.connect" />
                 <Button Content="{Binding CancelConnectLabel}" Command="{Binding CancelConnectCommand}"
                         IsEnabled="{Binding CanCancelConnect}" AutomationProperties.AutomationId="devices.cancelConnect" />
@@ -145,7 +166,7 @@
           </StackPanel>
         </Border>
       </StackPanel>
-      <Border Classes="card" IsVisible="{Binding HasSessionsWorkspace}">
+      <Border Classes="card" IsVisible="{Binding ShowGuidedSetup}">
         <StackPanel Spacing="8">
           <TextBlock Classes="sectionTitle" Text="{Binding GuidedSetupTitle}" />
           <TextBlock Text="{Binding GuidedSetupDescription}" TextWrapping="Wrap" />

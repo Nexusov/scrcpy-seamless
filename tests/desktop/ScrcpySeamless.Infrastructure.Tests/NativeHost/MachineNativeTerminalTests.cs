@@ -124,11 +124,11 @@ public sealed class MachineNativeTerminalTests
                 }
             }
 
-            MachineNativeSession.StopException stopFailure =
-                await Assert.ThrowsAsync<MachineNativeSession.StopException>(() =>
+            NativeStopException stopFailure =
+                await Assert.ThrowsAsync<NativeStopException>(() =>
                     session.StopAsync(NativeTerminationReason.UserStop,
                         TestContext.Current.CancellationToken));
-            Assert.Equal(MachineNativeSession.StopFailure.Escalated, stopFailure.Failure);
+            Assert.Equal(NativeStopFailure.Escalated, stopFailure.Failure);
             Assert.Equal(NativeTerminationReason.NativeFailure, stopFailure.Exit?.Reason);
             await Assert.ThrowsAnyAsync<IOException>(() => focus);
             Assert.False(IsAlive(session.ProcessId));
@@ -162,9 +162,10 @@ public sealed class MachineNativeTerminalTests
 
     /// <summary>A queued command write failing after native termination cannot rewrite the observed exit.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task OutgoingWriteFailureAfterTerminalPreservesWindowClose(bool holdFixtureSetup)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task OutgoingWriteFailureAfterTerminalPreservesWindowClose(bool holdFixtureSetup, bool holdPastSettlement)
     {
         string directory = Path.Combine(Path.GetTempPath(), "scrcpy-machine-late-write-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -245,6 +246,22 @@ public sealed class MachineNativeTerminalTests
             }
 
             Assert.True(terminalObserved);
+
+            if (holdPastSettlement)
+            {
+                exitRelease.Set();
+                await Assert.ThrowsAsync<TimeoutException>(() => session.Completion.WaitAsync(cancellationToken));
+                writeRelease.Cancel();
+                await injectedWriteFailed.Task.WaitAsync(WriteFailureWatchdog, cancellationToken);
+                await Assert.ThrowsAnyAsync<IOException>(() => focus);
+                await session.DisposeAsync();
+                Assert.True(session.Completion.IsFaulted);
+                INativeExitEvidence evidence = session;
+                Assert.True(evidence.ExactChildExitObserved);
+                Assert.Equal((0, 0), session.OwnedCommandCounts);
+                return;
+            }
+
             writeRelease.Cancel();
             await injectedWriteFailed.Task.WaitAsync(WriteFailureWatchdog, cancellationToken);
             exitRelease.Set();

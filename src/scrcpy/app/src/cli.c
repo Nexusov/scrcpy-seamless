@@ -1031,6 +1031,32 @@ guess_record_format(const char *filename) {
 }
 
 static bool
+parse_hwdec(const char *optarg, enum sc_hwdec_mode *mode) {
+    if (!strcmp(optarg, "auto")) {
+        *mode = SC_HWDEC_AUTO;
+        return true;
+    }
+
+    if (!strcmp(optarg, "disabled")) {
+        *mode = SC_HWDEC_DISABLED;
+        return true;
+    }
+
+    if (!strcmp(optarg, "d3d11va")) {
+#ifdef HAVE_D3D11VA
+        *mode = SC_HWDEC_D3D11VA;
+        return true;
+#else
+        LOGE("D3D11VA video decoding is unavailable in this build");
+        return false;
+#endif
+    }
+
+    LOGE("Unsupported video decoder mode: %s (expected auto, disabled or d3d11va)", optarg);
+    return false;
+}
+
+static bool
 parse_video_codec(const char *optarg, enum sc_codec *codec) {
     if (!strcmp(optarg, "h264")) {
         *codec = SC_CODEC_H264;
@@ -1044,7 +1070,18 @@ parse_video_codec(const char *optarg, enum sc_codec *codec) {
         *codec = SC_CODEC_AV1;
         return true;
     }
-    LOGE("Unsupported video codec: %s (expected h264, h265 or av1)", optarg);
+    if (!strcmp(optarg, "vp8")) {
+        *codec = SC_CODEC_VP8;
+        return true;
+    }
+
+    if (!strcmp(optarg, "vp9")) {
+        *codec = SC_CODEC_VP9;
+        return true;
+    }
+
+    LOGE("Unsupported video codec: %s (expected h264, h265, av1, vp8 or vp9)",
+         optarg);
     return false;
 }
 
@@ -1699,6 +1736,9 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
             case OPT_NO_MIPMAPS:
                 opts->mipmaps = false;
                 break;
+            case OPT_NO_TERMINAL_TITLE:
+                opts->no_terminal_title = true;
+                break;
             case OPT_NO_KEY_REPEAT:
                 opts->forward_key_repeat = false;
                 break;
@@ -1737,6 +1777,11 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
             case OPT_POWER_OFF_ON_CLOSE:
                 opts->power_off_on_close = true;
                 break;
+            case OPT_HWDEC:
+                if (!parse_hwdec(optarg, &opts->hwdec)) {
+                    return false;
+                }
+                break;
             case OPT_VIDEO_BUFFER:
                 if (!parse_buffering_time(optarg, &opts->video_buffer)) {
                     return false;
@@ -1745,6 +1790,14 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
             case OPT_NO_CLIPBOARD_AUTOSYNC:
                 opts->clipboard_autosync = false;
                 break;
+            case OPT_CLIPBOARD_SYNC_ON_COPY:
+#ifdef _WIN32
+                opts->clipboard_sync_on_copy = true;
+                break;
+#else
+                LOGE("--clipboard-sync-on-copy is only available on Windows");
+                return false;
+#endif
             case OPT_TCPIP:
                 opts->tcpip = true;
                 opts->tcpip_dst = optarg;
@@ -1771,6 +1824,9 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 if (!parse_video_codec(optarg, &opts->video_codec)) {
                     return false;
                 }
+                break;
+            case OPT_IGNORE_VIDEO_ENCODER_CONSTRAINTS:
+                opts->ignore_video_encoder_constraints = true;
                 break;
             case OPT_AUDIO_CODEC:
                 if (!parse_audio_codec(optarg, &opts->audio_codec)) {
@@ -2047,6 +2103,13 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
         opts->video_playback = false;
         // Do not power on the device on start if video capture is disabled
         opts->power_on = false;
+    }
+
+    if ((opts->video_playback || v4l2) && opts->hwdec == SC_HWDEC_D3D11VA
+            && (opts->video_codec == SC_CODEC_AV1
+                || opts->video_codec == SC_CODEC_VP8)) {
+        LOGE("D3D11VA is unavailable for AV1 and VP8 in Seamless");
+        return false;
     }
 
     if (!opts->audio) {
@@ -2411,6 +2474,12 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
         if (opts->video
                 && sc_record_format_is_audio_only(opts->record_format)) {
             LOGE("Audio container does not support video stream");
+            return false;
+        }
+
+        if (opts->video && opts->record_format == SC_RECORD_FORMAT_MP4
+                && opts->video_codec == SC_CODEC_VP8) {
+            LOGE("Recording VP8 requires a Matroska container (use --record-format=mkv)");
             return false;
         }
 

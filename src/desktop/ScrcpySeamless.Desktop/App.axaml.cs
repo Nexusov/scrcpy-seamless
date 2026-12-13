@@ -9,10 +9,12 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using ScrcpySeamless.Core.Application.Activation;
 using ScrcpySeamless.Core.Application.NativeHost;
+using ScrcpySeamless.Core.Application.Updates;
 using ScrcpySeamless.Core.Configuration;
 using ScrcpySeamless.Infrastructure.Activation;
 using ScrcpySeamless.Infrastructure.Diagnostics;
 using ScrcpySeamless.Infrastructure.Updates;
+using ScrcpySeamless.Desktop.Presentation;
 using ControlCenterActivationKind = ScrcpySeamless.Core.Application.Activation.ActivationKind;
 
 namespace ScrcpySeamless.Desktop;
@@ -20,11 +22,16 @@ namespace ScrcpySeamless.Desktop;
 /// <summary>Provides the Desktop lifetime and explicit launch composition.</summary>
 public partial class App : Application
 {
+    private DesktopPalette lightPalette = null!;
+    private DesktopPalette darkPalette = null!;
+
     /// <summary>Loads the application theme.</summary>
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
         Resources["UiFontFamily"] = FontManager.Current.DefaultFontFamily;
+        lightPalette = new DesktopPalette((ResourceDictionary)Resources.ThemeDictionaries[ThemeVariant.Light], isDark: false);
+        darkPalette = new DesktopPalette((ResourceDictionary)Resources.ThemeDictionaries[ThemeVariant.Dark], isDark: true);
     }
 
     /// <summary>Creates one shell from normal or explicitly requested preview sources.</summary>
@@ -32,6 +39,24 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktopLifetime)
         {
+            if (Program.InstallationBusy)
+            {
+                desktopLifetime.MainWindow = new Window
+                {
+                    Title = "scrcpy Seamless",
+                    Width = 440,
+                    Height = 130,
+                    Content = new TextBlock
+                    {
+                        Text = new PresentationText().Get("releaseCheck.startupLocked"),
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(24),
+                    },
+                };
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
+
             DesktopLaunchOptions options;
 
             try
@@ -108,7 +133,10 @@ public partial class App : Application
 
             try
             {
+                bool isPortable = options.StorageMode == DesktopStorageMode.Portable;
+                string applicationDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
                 CancellationToken token = startupCancellation.Token;
+
                 activation = new WindowsControlCenterActivation(NormalDesktopFactory.ResolveDataPaths(options).Directory);
                 ActivationDisposition disposition = await activation.AcquireOrForwardAsync(
                     new ActivationRequest(ControlCenterActivationKind.ShowControlCenter), token);
@@ -138,7 +166,9 @@ public partial class App : Application
                             {
                                 throw new InvalidOperationException("The release link could not be opened.");
                             }
-                        });
+                        },
+                        installUpdate: isPortable ? (version, asset, cancellationToken) =>
+                            RequestPortableUpdateAsync(window!, checker, applicationDirectory, version, asset, cancellationToken) : null);
                     window = new MainWindow(composition.Shell);
                     var diagnostics = composition.Shell.Diagnostics;
                     diagnostics?.AttachExport(new LocalDiagnosticWriter(),
@@ -222,6 +252,44 @@ public partial class App : Application
             {
                 loading.Close();
             }
+        }
+    }
+
+    private static async Task RequestPortableUpdateAsync(MainWindow window, GitHubReleaseChecker checker,
+        string applicationDirectory, string version, PortableReleaseAsset? asset, CancellationToken cancellationToken)
+    {
+        var text = new PresentationText();
+
+        if (asset is null || !PortableUpdateOperation.IsSupportedInstallation(applicationDirectory))
+        {
+            await window.ShowUpdateDialogAsync(text.Get("releaseCheck.installUnavailable"));
+            return;
+        }
+
+        string confirmation = string.Format(System.Globalization.CultureInfo.CurrentCulture,
+            text.Get("releaseCheck.installConfirmation"), version);
+
+        if (!await window.ShowUpdateDialogAsync(confirmation, canInstall: true))
+        {
+            return;
+        }
+
+        try
+        {
+            PortableUpdateOperation update = await PortableUpdateOperation.PrepareAsync(checker,
+                applicationDirectory, version, asset, cancellationToken);
+            if (cancellationToken.IsCancellationRequested ||
+                !window.RequestPortableUpdate(new(update.ArmAsync, update.Authorize, update.Cancel)))
+            {
+                update.Cancel();
+                cancellationToken.ThrowIfCancellationRequested();
+                await window.ShowUpdateDialogAsync(text.Get("releaseCheck.installBusy"));
+            }
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            await window.ShowUpdateDialogAsync(text.Get("releaseCheck.installFailed"));
+            throw;
         }
     }
 
@@ -340,7 +408,8 @@ public partial class App : Application
         Resources["UiFontFamily"] = installedFont is null
             ? FontManager.Current.DefaultFontFamily
             : new FontFamily(installedFont);
-        ApplyAccent(appearance.AccentColor);
+        lightPalette.Apply(appearance);
+        darkPalette.Apply(appearance);
     }
 
     /// <summary>Uses a locally installed font or leaves the saved request intact with a safe fallback.</summary>
@@ -350,61 +419,6 @@ public partial class App : Application
             string.Equals(font.Name, requested, StringComparison.OrdinalIgnoreCase))
             ? requested
             : null;
-    }
-
-    /// <summary>Adjusts a custom accent separately for light and dark semantic surfaces.</summary>
-    private void ApplyAccent(string? requested)
-    {
-        if (Resources.ThemeDictionaries.TryGetValue(ThemeVariant.Light, out var light) &&
-            Resources.ThemeDictionaries.TryGetValue(ThemeVariant.Dark, out var dark) &&
-            light is ResourceDictionary lightResources && dark is ResourceDictionary darkResources)
-        {
-            Color lightColor = requested is null ? Color.Parse("#1459B5") :
-                EnsureContrast(Color.Parse(requested), Color.Parse("#F5F7FA"), false);
-            Color darkColor = requested is null ? Color.Parse("#A9C7FA") :
-                EnsureContrast(Color.Parse(requested), Color.Parse("#171819"), true);
-            lightResources["AccentBrush"] = new SolidColorBrush(lightColor);
-            darkResources["AccentBrush"] = new SolidColorBrush(darkColor);
-        }
-    }
-
-    /// <summary>Moves a custom accent toward a legible foreground for one fixed standard surface.</summary>
-    private static Color EnsureContrast(Color color, Color background, bool lighten)
-    {
-        const double minimumContrast = 4.5;
-        const double step = 0.05;
-        Color target = lighten ? Colors.White : Colors.Black;
-        Color candidate = color;
-
-        for (double blend = 0; Contrast(candidate, background) < minimumContrast && blend <= 1; blend += step)
-        {
-            candidate = Color.FromRgb(
-                (byte)Math.Round(color.R * (1 - blend) + target.R * blend),
-                (byte)Math.Round(color.G * (1 - blend) + target.G * blend),
-                (byte)Math.Round(color.B * (1 - blend) + target.B * blend));
-        }
-
-        return candidate;
-    }
-
-    /// <summary>Computes foreground/background contrast for the small supported accent palette.</summary>
-    private static double Contrast(Color first, Color second)
-    {
-        static double Luminance(Color value)
-        {
-            static double Channel(byte component)
-            {
-                double linear = component / 255d;
-                return linear <= 0.04045 ? linear / 12.92 : Math.Pow((linear + 0.055) / 1.055, 2.4);
-            }
-
-            return 0.2126 * Channel(value.R) + 0.7152 * Channel(value.G) + 0.0722 * Channel(value.B);
-        }
-
-        double firstLuminance = Luminance(first);
-        double secondLuminance = Luminance(second);
-        return (Math.Max(firstLuminance, secondLuminance) + 0.05) /
-            (Math.Min(firstLuminance, secondLuminance) + 0.05);
     }
 
     /// <summary>Applies preview-only layout metrics before constructing the window.</summary>
@@ -430,7 +444,6 @@ public partial class App : Application
         Resources["SpaceMedium"] = new Thickness(16 * scale);
         Resources["SpaceSmall"] = new Thickness(8 * scale);
         Resources["ControlPadding"] = new Thickness(10 * scale, 7 * scale);
-        Resources["NavPadding"] = new Thickness(14 * scale, 11 * scale);
         Resources["SpaceSection"] = new Thickness(32 * scale);
         Resources["IconSize"] = 18 * scale;
     }

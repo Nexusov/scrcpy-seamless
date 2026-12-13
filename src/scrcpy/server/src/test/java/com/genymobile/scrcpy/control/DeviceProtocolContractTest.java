@@ -25,7 +25,7 @@ import java.util.Map;
 public class DeviceProtocolContractTest {
     private static final int WIRE_MAX = 262144;
     private static final int CASE_LIMIT = 64;
-    private static final int CONTROL_CASES = 30;
+    private static final int CONTROL_CASES = 31;
     private static final int DEVICE_CASES = 10;
     private static final long SEQUENCE_BITS = 0xfedcba9876543210L;
 
@@ -239,6 +239,10 @@ public class DeviceProtocolContractTest {
                 Assert.assertEquals(2560, message.getWidth());
                 Assert.assertEquals(1440, message.getHeight());
                 return;
+            case "scan-file":
+                Assert.assertEquals(22, message.getType());
+                Assert.assertEquals("/sdcard/Download", message.getText());
+                return;
             default:
                 String[] emptyNames = {"expand-notifications", "expand-settings", "collapse-panels", "rotate",
                     "keyboard-settings", "reset-video", "camera-zoom-in", "camera-zoom-out"};
@@ -293,6 +297,16 @@ public class DeviceProtocolContractTest {
             Assert.fail("Truncated frame was accepted at " + length);
         } catch (EOFException expected) {
             // A finite prefix is incomplete, not a malformed declaration.
+        }
+    }
+
+    @Test
+    public void rejectsInvalidMediaScanLengthsAndText() {
+        String[] invalidPackets = {"1600000000", "1600000101", "160000000100", "1600000001ff"};
+        for (String packet : invalidPackets) {
+            byte[] bytes = hex(packet);
+            Assert.assertThrows(ControlProtocolException.class,
+                    () -> new ControlMessageReader(new ByteArrayInputStream(bytes)).read());
         }
     }
 

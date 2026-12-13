@@ -177,6 +177,8 @@ public sealed partial class DevicesViewModel
     public SessionsWorkspaceViewModel? SessionsWorkspace { get; private set; }
     public bool HasSessionsWorkspace => SessionsWorkspace is not null;
     public ICommand? SetupProfilesCommand { get; private set; }
+    public bool ShowGuidedSetup => IsLiveEnabled && HasSessionsWorkspace;
+    public string TransportLabel => text.Get("doctor.adb");
     public string GuidedSetupTitle => text.Get("setup.title");
     public string GuidedSetupDescription => text.Get("setup.description");
     public string SetupProfilesLabel => text.Get("setup.profiles");
@@ -211,9 +213,7 @@ public sealed partial class DevicesViewModel
             throw new InvalidOperationException("Session actions require an unattached normal Devices workspace.");
         }
 
-        SessionActions = actions;
-        OnPropertyChanged(nameof(SessionActions));
-        OnPropertyChanged(nameof(HasSessionActions));
+        BindDoctor(actions);
     }
 
     internal void SelectSessionActions(DeviceSessionViewModel? actions)
@@ -223,17 +223,17 @@ public sealed partial class DevicesViewModel
             throw new InvalidOperationException("Preview cannot attach live session ownership.");
         }
 
-        SessionActions = actions;
-        OnPropertyChanged(nameof(SessionActions));
-        OnPropertyChanged(nameof(HasSessionActions));
+        BindDoctor(actions);
     }
 
     internal void AttachSessionsWorkspace(SessionsWorkspaceViewModel workspace, ICommand showProfiles)
     {
         SessionsWorkspace = workspace;
+        workspace.OtherSessionOwnershipChanged += RefreshDoctor;
         SetupProfilesCommand = showProfiles;
         OnPropertyChanged(nameof(SessionsWorkspace));
         OnPropertyChanged(nameof(HasSessionsWorkspace));
+        OnPropertyChanged(nameof(ShowGuidedSetup));
         OnPropertyChanged(nameof(SetupProfilesCommand));
     }
 
@@ -244,7 +244,7 @@ public sealed partial class DevicesViewModel
             ? selectedObservedDevice.Device : null;
 
     /// <summary>Exposes only an explicitly selected or manually entered connection endpoint.</summary>
-    public NetworkEndpoint? SelectedConnectionEndpoint => ResolveConnectionEndpoint();
+    public NetworkEndpoint? SelectedConnectionEndpoint => isWirelessSetupOpen ? ResolveConnectionEndpoint() : null;
 
     public ObservedDeviceChoice? SelectedDeviceChoice
     {
@@ -379,6 +379,8 @@ public sealed partial class DevicesViewModel
         }
         OnPropertyChanged(nameof(IsWirelessSetupOpen));
         OnPropertyChanged(nameof(IsWirelessSetupClosed));
+        OnPropertyChanged(nameof(SelectedConnectionEndpoint));
+        OnPropertyChanged(nameof(CanConnect));
         NotifyPairEligibility();
     }
 
@@ -888,6 +890,8 @@ public sealed partial class DevicesViewModel
             return;
         }
 
+        deviceFailure = devices.Failure;
+
         if (devices.IsSuccess && devices.Value is not null)
         {
             string? selectedSerial = selectedObservedDevice?.Device.Serial;
@@ -961,6 +965,7 @@ public sealed partial class DevicesViewModel
             return;
         }
 
+        deviceFailure = AdbFailureKind.ProcessFailed;
         DiscoveryStateChanged(LiveDiscoveryState.Error, text.Get("devices.live.error"));
         pairingDiscoveryState = LiveDiscoveryState.Error;
         pairingServicesFresh = false;
@@ -978,7 +983,7 @@ public sealed partial class DevicesViewModel
             return;
         }
 
-        DiscoveryStateChanged(LiveDiscoveryState.Error, text.Get("devices.live.cancelled"));
+        DiscoveryStateChanged(LiveDiscoveryState.Cancelled, text.Get("devices.live.cancelled"));
         pairingDiscoveryState = LiveDiscoveryState.Cancelled;
         pairingServicesFresh = false;
         connectionServicesFresh = false;
@@ -1142,9 +1147,7 @@ public sealed partial class DevicesViewModel
 
             selectedConnectionService = previous is not null && ConnectionServices.Contains(previous)
                 ? previous
-                : previous is null && ConnectionServices.Count == 1 && !isManualConnection
-                    ? ConnectionServices[0]
-                    : null;
+                : null;
         }
         finally
         {

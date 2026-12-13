@@ -8,6 +8,22 @@ It is possible to capture the device camera instead.
 
 See the dedicated [camera](camera.md) page.
 
+## Hardware video decoding
+
+On compatible Windows systems, `--hwdec=auto` (the default) tries to decode
+the video stream on the computer with D3D11VA. It falls back to software when
+the hardware device, codec configuration or supported frame format is
+unavailable during decoder negotiation. `--hwdec=disabled` selects software
+decoding. `--hwdec=d3d11va` requires a usable D3D11VA decoder.
+
+Seamless transfers the resulting 8-bit video frames back into CPU memory.
+The renderer, frame buffering and reconnect continue to use their existing
+planar frame path. This incurs a copy and keeps hardware surfaces out of the
+frame retained across reconnect. A frame-transfer error during mirroring is
+reported as a session error. AV1 uses software decoding because the upstream
+hardware decoder needs to reopen between in-stream sessions. Other operating
+systems use software decoding.
+
 
 ## Size
 
@@ -41,6 +57,10 @@ and height to be multiples of 8:
 ```bash
 scrcpy --min-size-alignment=8
 ```
+
+If the encoder reports incorrect capabilities, use
+`--ignore-video-encoder-constraints`. An explicit `--min-size-alignment` still
+applies.
 
 
 ## Bit rate
@@ -79,16 +99,20 @@ your device, you should not get more than 24 frames per second in scrcpy.
 ## Codec
 
 The video codec can be selected. The possible values are `h264` (default),
-`h265` and `av1`:
+`h265`, `av1`, `vp8` and `vp9`:
 
 ```bash
 scrcpy --video-codec=h264  # default
 scrcpy --video-codec=h265
 scrcpy --video-codec=av1
+scrcpy --video-codec=vp8
+scrcpy --video-codec=vp9
 ```
 
 H265 may provide better quality, but H264 should provide lower latency.
 AV1 encoders are not common on current Android devices.
+VP8 and VP9 require a matching encoder on the device. Use Matroska (`.mkv`)
+when recording VP8.
 
 For advanced usage, to pass arbitrary parameters to the [`MediaFormat`],
 check `--video-codec-options` in the manpage or in `scrcpy --help`.

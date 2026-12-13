@@ -20,16 +20,20 @@
         </ComboBox.ItemTemplate>
       </ComboBox>
       <WrapPanel ItemSpacing="10" LineSpacing="8">
-        <Button Content="{Binding CheckLabel}" Command="{Binding CheckCommand}"
+        <Button Classes="primary" Content="{Binding CheckLabel}" Command="{Binding CheckCommand}"
                 AutomationProperties.AutomationId="releaseCheck.check"
                 AutomationProperties.Name="{Binding CheckLabel}" />
         <Button Content="{Binding CancelLabel}" Command="{Binding CancelCommand}"
+                IsVisible="{Binding IsChecking}"
                 AutomationProperties.AutomationId="releaseCheck.cancel"
                 AutomationProperties.Name="{Binding CancelLabel}" />
       </WrapPanel>
       <TextBlock Text="{Binding Status}" TextWrapping="Wrap"
                  AutomationProperties.AutomationId="releaseCheck.status" />
       <TextBlock Text="{Binding ReleaseVersion}" IsVisible="{Binding HasReleaseVersion}" />
+      <Button Classes="primary" Content="{Binding InstallLabel}" Command="{Binding UpdateCommand}"
+              IsVisible="{Binding ShowInstall}" HorizontalAlignment="Left"
+              AutomationProperties.AutomationId="releaseCheck.install" />
       <Button Content="{Binding OpenLabel}" Command="{Binding OpenReleaseCommand}"
               IsVisible="{Binding CanOpenRelease}" HorizontalAlignment="Left"
               AutomationProperties.AutomationId="releaseCheck.open"

@@ -13,6 +13,8 @@ public sealed class MachineNativeHost : INativeHost
     private readonly string adbExecutablePath;
     private readonly bool enableOpenScreenMdnsCompatibility;
 
+    public bool UsesMachineProtocol => true;
+
     /// <summary>Captures absolute, existing runtime components before any child is created.</summary>
     public MachineNativeHost(string nativeExecutablePath, string serverPath, string adbExecutablePath,
         bool enableOpenScreenMdnsCompatibility = false)
@@ -40,7 +42,7 @@ public sealed class MachineNativeHost : INativeHost
     /// <summary>Builds discrete, validated arguments from a committed launch snapshot.</summary>
     internal ProcessStartInfo CreateStartInfo(NativeStartRequest request)
     {
-        OptionSelectionResult selection = OptionSelectionValidator.Evaluate(request.Mirroring);
+        OptionSelectionResult selection = OptionSelectionValidator.EvaluateForDesktop(request.Mirroring);
 
         if (!selection.IsValid)
         {

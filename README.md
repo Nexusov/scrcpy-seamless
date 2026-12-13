@@ -1,12 +1,27 @@
 # scrcpy Seamless
 
-**scrcpy Seamless** is a portable Windows x64 GUI fork of [scrcpy 4.0](https://github.com/Genymobile/scrcpy/releases/tag/v4.0) with guided phone setup, graphical
-settings, and automatic USB-to-Wi-Fi fallback in USB + Wi-Fi mode.
+**scrcpy Seamless** is a portable Windows x64 GUI fork of scrcpy with guided phone
+setup, graphical settings, and automatic USB-to-Wi-Fi fallback in USB + Wi-Fi mode.
+The instructions below describe the published 1.x package based on scrcpy 4.0.
+The 2.0 development source uses scrcpy 5.0.1. See the [upstream baseline](docs/upstream/BASELINE.md)
+and [2.0 portable build instructions](docs/development/portable-packaging.md).
 
 Mirror and control your Android phone over USB, Wi-Fi, or both without terminal commands or manual
 configuration files. Root access and Android app installation are not required.
 
 scrcpy Seamless is an independent project and is not an official [Genymobile](https://github.com/Genymobile/scrcpy) release.
+
+## Desktop 2.0 development build
+
+Open **Devices → Connection Doctor** and select **Refresh** to check device
+authorization and wireless discovery. Select a transport and a saved profile
+to see launch guidance. The panel does not pair devices or change settings.
+
+On Windows, **Settings → Mirroring → Control → Sync clipboard when copying on PC**
+defaults to on. New text copied in any app can reach every active controllable
+mirror, even in the background. This includes sensitive text. To opt out,
+uncheck the setting, choose **Apply**, and start a new session. Explicitly
+saved off values are respected. These defaults apply to the Desktop 2.0 source.
 
 ## Features
 
@@ -300,7 +315,7 @@ through [Releases](https://github.com/Nexusov/scrcpy-seamless/releases).
 
 ## License and third-party software
 
-scrcpy Seamless is based on [Genymobile scrcpy 4.0](https://github.com/Genymobile/scrcpy/releases/tag/v4.0). The scrcpy code is licensed under Apache-2.0; bundled
+scrcpy Seamless is based on [Genymobile scrcpy](https://github.com/Genymobile/scrcpy). The scrcpy code is licensed under Apache-2.0; bundled
 third-party components retain their own licenses. scrcpy Seamless is an independent project and is
 not an official Genymobile release.
 

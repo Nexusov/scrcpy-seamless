@@ -5,7 +5,6 @@ using ScrcpySeamless.Core.Application.Diagnostics;
 using ScrcpySeamless.Core.Application.NativeHost;
 using ScrcpySeamless.Desktop.Presentation;
 using ScrcpySeamless.Infrastructure.Diagnostics;
-using ScrcpySeamless.Infrastructure.NativeHost;
 using Xunit;
 
 namespace ScrcpySeamless.Desktop.Tests;
@@ -206,6 +205,6 @@ internal static class DiagnosticSyntheticEvidence
             "abcdefabcdefabcdefabcdefabcdefabcdefabcd", new("scrcpy-seamless", 1, 0, ["stop", "PRIVATE_CAPABILITY_ENDPOINT"]), true,
             observations, 10, new NativeExit(session, NativeTerminationReason.NativeFailure, CoreErrorCode.InvalidConfiguration), SessionCompletionState.Completed,
             new(SessionCleanupIntent.AutomaticTerminal, SessionCleanupState.Succeeded, SessionStopCallState.Failed,
-                MachineNativeSession.StopFailure.TerminalFailure, SessionCleanupFailureCategory.StopOperation, true, true));
+                NativeStopFailure.TerminalFailure, SessionCleanupFailureCategory.StopOperation, true, true));
     }
 }

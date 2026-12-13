@@ -8,6 +8,7 @@ internal static class OptionRuleRegistry
 {
     private const string AudioDupRule = "audio-dup-requires-playback";
     private const string CameraRule = "camera-source-rules";
+    private const string DecoderRule = "hardware-decoder-codec";
     private const string RecordingRule = "recording-output-semantics";
     private const string VirtualDisplayRule = "virtual-display-rules";
     private const string SessionOutputRule = "session-output-required";
@@ -20,6 +21,9 @@ internal static class OptionRuleRegistry
             [AudioDupRule] = ValidateAudioDuplication,
             [CameraRule] = ValidateCameraSource,
             [RecordingRule] = ValidateRecording,
+            [DecoderRule] = context => context.Text("hwdec") == "d3d11va" &&
+                context.Text("video-codec") is "av1" or "vp8" && !context.Has("no-video") &&
+                !VideoPlaybackDisabled(context) ? Violation("hwdec", DecoderRule) : null,
             [VirtualDisplayRule] = ValidateVirtualDisplay,
             [SessionOutputRule] = ValidateSessionOutput,
             [MinSizeAlignmentRule] = ValidateMinSizeAlignment,
@@ -120,6 +124,16 @@ internal static class OptionRuleRegistry
             return Violation("record", RecordingRule);
         }
 
+        string? filename = context.Text("record");
+        if (filename is not null && !context.Has("no-video") && context.Text("video-codec") == "vp8")
+        {
+            string? format = context.Text("record-format");
+            if (format == "mp4" || (format is null && filename.EndsWith(".mp4", StringComparison.Ordinal)))
+            {
+                return Violation("record", RecordingRule);
+            }
+        }
+
         return null;
     }
 
@@ -143,11 +157,14 @@ internal static class OptionRuleRegistry
         return null;
     }
 
+    private static bool VideoPlaybackDisabled(OptionContext context) =>
+        context.Has("no-video-playback") || context.Has("no-playback") || context.Has("no-window");
+
     /// <summary>Rejects a session that has no video, audio, or control capability.</summary>
     private static OptionDiagnostic? ValidateSessionOutput(OptionContext context)
     {
         bool recording = context.Has("record");
-        bool videoPlaybackDisabled = context.Has("no-video-playback") || context.Has("no-playback") || context.Has("no-window");
+        bool videoPlaybackDisabled = VideoPlaybackDisabled(context);
         bool audioPlaybackDisabled = context.Has("no-audio-playback") || context.Has("no-playback");
         bool videoDisabled = context.Has("no-video") || (videoPlaybackDisabled && !recording);
         bool audioDisabled = context.Has("no-audio") || (audioPlaybackDisabled && !recording);

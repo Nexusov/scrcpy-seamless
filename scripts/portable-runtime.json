@@ -1,17 +1,19 @@
 {
   "SchemaVersion": 1,
+  "SourceBinaries": ["scrcpy.exe", "scrcpy-server"],
   "Imports": {
-    "adb.exe": { "Archive": "platformTools", "Entry": "platform-tools/adb.exe", "Sha256": "58765259a349cce392fbb2f15dab75fed3b7c0b40cc68a7653278b9850602a2f" },
-    "AdbWinApi.dll": { "Archive": "platformTools", "Entry": "platform-tools/AdbWinApi.dll", "Sha256": "689e4263252c734ee40d748f0e5a911801c6083a8e81b5040fd9c49dff3bfdce" },
-    "AdbWinUsbApi.dll": { "Archive": "platformTools", "Entry": "platform-tools/AdbWinUsbApi.dll", "Sha256": "e6141805bb19eeafac6ab2d0fb50aa098b8c27149dc8ed73739cc40436274748" },
-    "SDL3.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v4.0/SDL3.dll", "Sha256": "f8bb1698f618949498ac517a0766eaa91972ecc818d80deb00634e197ee923cf" },
-    "avcodec-62.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v4.0/avcodec-62.dll", "Sha256": "893237890f744ea1eb447f56e8ac9d803deb48170bb456a11a10edf8c08a1eaa" },
-    "avformat-62.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v4.0/avformat-62.dll", "Sha256": "d46e9b99b27c743b8ae73eacfd76004fba218b65eba5a1ce9cdf494a7030a4a4" },
-    "avutil-60.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v4.0/avutil-60.dll", "Sha256": "2933c61bd5c3f0c2bec22310de8b9a22969030fb1ee204eae1a4948e7599f59d" },
-    "swresample-6.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v4.0/swresample-6.dll", "Sha256": "91c2595781581c61144262fc596dcdbdca7f72b6315d28e31becc67d35b2cf59" },
-    "scrcpy.png": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v4.0/scrcpy.png", "Sha256": "8e8ca237898faa16014cdd118396af53405b423f3db0508c50cc3edce08eb313" },
-    "disconnected.png": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v4.0/disconnected.png", "Sha256": "e394873cd3e2cc3ab0cca6212b10ed2a8a0fad11a05675c8a9fa6f26f3ae12c0" }
+    "adb.exe": { "Archive": "platformTools", "Entry": "platform-tools/adb.exe", "Sha256": "b4a6b455702684652cccf7b46258b29e653538904359a58fd4931cf3ef286b3f" },
+    "AdbWinApi.dll": { "Archive": "platformTools", "Entry": "platform-tools/AdbWinApi.dll", "Sha256": "c1d653030b4bde65d3e07e4d0b0979e17be56df1436cdd15528630f27808050d" },
+    "AdbWinUsbApi.dll": { "Archive": "platformTools", "Entry": "platform-tools/AdbWinUsbApi.dll", "Sha256": "0710e894d9b40f71a670c13c694079d564c92c1279da382cfe4850983aaebe1b" },
+    "SDL3.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v5.0.1/SDL3.dll", "Sha256": "288aaf5b4f246bd84c276351867e3132cfcd9b0a9d25fb679c8d94b30cdf333e" },
+    "avcodec-63.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v5.0.1/avcodec-63.dll", "Sha256": "159928e3bbe7beaca046ccf831fdf44f1e5559c0e63417f007889a6bb2c5de88" },
+    "avformat-63.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v5.0.1/avformat-63.dll", "Sha256": "4dbb0c1c8262f7ae45e7edc4866e26f53b358bf4fc7a0b971f15d1f2d7baf22f" },
+    "avutil-61.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v5.0.1/avutil-61.dll", "Sha256": "52eb504ced0ea6d9e936d348df51c8aaeec1cae8fa4a7dba339fea87d7cce725" },
+    "swresample-7.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v5.0.1/swresample-7.dll", "Sha256": "7b57e891bf09c43422d79f98cf9d1830c4b1d48a251423ce5fb8c2048eb8fc1e" },
+    "scrcpy.png": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v5.0.1/scrcpy.png", "Sha256": "8e8ca237898faa16014cdd118396af53405b423f3db0508c50cc3edce08eb313" },
+    "disconnected.png": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v5.0.1/disconnected.png", "Sha256": "e394873cd3e2cc3ab0cca6212b10ed2a8a0fad11a05675c8a9fa6f26f3ae12c0" }
   },
+  "PlatformToolsNotice": { "Entry": "platform-tools/NOTICE.txt", "Sha256": "38ec8c6f5b7799c223ffeab1f9e81c2d5fc67b5e56d6424f649630ca1ee1a811" },
   "Notices": {
     "Android-Platform-Tools-NOTICE.txt": "licenses/Android-Platform-Tools-NOTICE.txt",
     "dav1d-COPYING.txt": "licenses/dav1d-COPYING.txt",

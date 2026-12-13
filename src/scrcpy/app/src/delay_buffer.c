@@ -92,19 +92,36 @@ sc_delay_buffer_frame_charge(const AVFrame *frame, size_t *charge) {
 }
 
 static bool
+sc_delay_buffer_has_capacity(const struct sc_delay_buffer *db, size_t charge) {
+    return db->retained_items < SC_DELAY_BUFFER_MAX_RETAINED_ITEMS
+        && charge <= SC_DELAY_BUFFER_MAX_RETAINED_BYTES - db->retained_bytes;
+}
+
+static void
+sc_delay_buffer_stop_locked(struct sc_delay_buffer *db) {
+    db->stopped = true;
+    sc_cond_signal(&db->queue_cond);
+    sc_cond_signal(&db->wait_cond);
+    sc_cond_signal(&db->capacity_cond);
+}
+
+static bool
 sc_delay_buffer_reserve(struct sc_delay_buffer *db, size_t charge) {
     sc_mutex_lock(&db->mutex);
+
+    while (!db->stopped && db->wait_for_capacity
+            && charge <= SC_DELAY_BUFFER_MAX_RETAINED_BYTES
+            && !sc_delay_buffer_has_capacity(db, charge)) {
+        sc_cond_wait(&db->capacity_cond, &db->mutex);
+    }
 
     if (db->stopped) {
         sc_mutex_unlock(&db->mutex);
         return false;
     }
 
-    if (db->retained_items == SC_DELAY_BUFFER_MAX_RETAINED_ITEMS
-            || charge > SC_DELAY_BUFFER_MAX_RETAINED_BYTES - db->retained_bytes) {
-        db->stopped = true;
-        sc_cond_signal(&db->queue_cond);
-        sc_cond_signal(&db->wait_cond);
+    if (!sc_delay_buffer_has_capacity(db, charge)) {
+        sc_delay_buffer_stop_locked(db);
         sc_mutex_unlock(&db->mutex);
         LOGE("Delay buffer retained-memory limit reached");
         return false;
@@ -122,6 +139,7 @@ sc_delay_buffer_release_charge(struct sc_delay_buffer *db, size_t charge) {
     assert(db->retained_items && db->retained_bytes >= charge);
     --db->retained_items;
     db->retained_bytes -= charge;
+    sc_cond_signal(&db->capacity_cond);
     sc_mutex_unlock(&db->mutex);
 }
 
@@ -227,13 +245,14 @@ run_buffering(void *data) {
                                                     &dpacket.session);
         }
 
-        sc_delay_buffer_release(db, &dpacket);
         if (!ok) {
             LOGE("Delayed packet could not be pushed, stopping");
-            sc_mutex_lock(&db->mutex);
-            // Prevent to push any new packet
-            db->stopped = true;
-            sc_mutex_unlock(&db->mutex);
+            sc_delay_buffer_stop(db);
+        }
+
+        sc_delay_buffer_release(db, &dpacket);
+
+        if (!ok) {
             goto stopped;
         }
     }
@@ -259,64 +278,26 @@ sc_delay_buffer_frame_sink_open(struct sc_frame_sink *sink,
                                 const AVCodecContext *ctx,
                                 const struct sc_stream_session *session) {
     struct sc_delay_buffer *db = DOWNCAST(sink);
-    (void) ctx;
-    (void) session;
+    sc_vecdeque_init(&db->queue);
 
-    bool ok = sc_mutex_init(&db->mutex);
-    if (!ok) {
+    if (!sc_frame_source_sinks_open(&db->frame_source, ctx, session)) {
         return false;
     }
 
-    ok = sc_cond_init(&db->queue_cond);
-    if (!ok) {
-        goto error_destroy_mutex;
-    }
-
-    ok = sc_cond_init(&db->wait_cond);
-    if (!ok) {
-        goto error_destroy_queue_cond;
-    }
-
-    sc_clock_init(&db->clock);
-    sc_vecdeque_init(&db->queue);
-    db->stopped = false;
-    db->retained_items = db->retained_bytes = 0;
-
-    if (!sc_frame_source_sinks_open(&db->frame_source, ctx, session)) {
-        goto error_destroy_wait_cond;
-    }
-
-    ok = sc_thread_create(&db->thread, run_buffering, "scrcpy-dbuf", db);
-    if (!ok) {
+    if (!sc_thread_create(&db->thread, run_buffering, "scrcpy-dbuf", db)) {
         LOGE("Could not start buffering thread");
-        goto error_close_sinks;
+        sc_frame_source_sinks_close(&db->frame_source);
+        return false;
     }
 
     return true;
-
-error_close_sinks:
-    sc_frame_source_sinks_close(&db->frame_source);
-error_destroy_wait_cond:
-    sc_vecdeque_destroy(&db->queue);
-    sc_cond_destroy(&db->wait_cond);
-error_destroy_queue_cond:
-    sc_cond_destroy(&db->queue_cond);
-error_destroy_mutex:
-    sc_mutex_destroy(&db->mutex);
-
-    return false;
 }
 
 static void
 sc_delay_buffer_frame_sink_close(struct sc_frame_sink *sink) {
     struct sc_delay_buffer *db = DOWNCAST(sink);
 
-    sc_mutex_lock(&db->mutex);
-    db->stopped = true;
-    sc_cond_signal(&db->queue_cond);
-    sc_cond_signal(&db->wait_cond);
-    sc_mutex_unlock(&db->mutex);
-
+    sc_delay_buffer_stop(db);
     sc_thread_join(&db->thread, NULL);
     assert(!db->retained_items && !db->retained_bytes);
 
@@ -324,9 +305,6 @@ sc_delay_buffer_frame_sink_close(struct sc_frame_sink *sink) {
     sc_vecdeque_destroy(&db->queue);
     sc_frame_source_sinks_close(&db->frame_source);
 
-    sc_cond_destroy(&db->wait_cond);
-    sc_cond_destroy(&db->queue_cond);
-    sc_mutex_destroy(&db->mutex);
 }
 
 static bool
@@ -374,7 +352,15 @@ sc_delay_buffer_frame_sink_push(struct sc_frame_sink *sink,
     }
 
     sc_tick pts = SC_TICK_FROM_US(frame->pts);
-    sc_clock_update(&db->clock, sc_tick_now(), pts);
+    sc_tick received;
+
+    if (frame->opaque_ref && frame->opaque_ref->size == sizeof(received)) {
+        memcpy(&received, frame->opaque_ref->data, sizeof(received));
+    } else {
+        received = sc_tick_now();
+    }
+
+    sc_clock_update(&db->clock, received, pts);
     sc_cond_signal(&db->wait_cond);
     candidate.asap = db->first_frame_asap && db->clock.range == 1;
     *dpacket = candidate; // ownership transfers only with a fully initialized slot
@@ -431,13 +417,34 @@ sc_delay_buffer_frame_sink_push_session(struct sc_frame_sink *sink,
     return true;
 }
 
-void
+bool
 sc_delay_buffer_init(struct sc_delay_buffer *db, sc_tick delay,
-                     bool first_frame_asap) {
+                     bool first_frame_asap, bool wait_for_capacity) {
     assert(delay > 0);
+
+    if (!sc_mutex_init(&db->mutex)) {
+        return false;
+    }
+
+    if (!sc_cond_init(&db->queue_cond)) {
+        goto error_mutex;
+    }
+
+    if (!sc_cond_init(&db->wait_cond)) {
+        goto error_queue_cond;
+    }
+
+    if (!sc_cond_init(&db->capacity_cond)) {
+        goto error_wait_cond;
+    }
 
     db->delay = delay;
     db->first_frame_asap = first_frame_asap;
+    db->wait_for_capacity = wait_for_capacity;
+    db->stopped = false;
+    db->retained_items = 0;
+    db->retained_bytes = 0;
+    sc_clock_init(&db->clock);
 
     sc_frame_source_init(&db->frame_source);
 
@@ -449,4 +456,29 @@ sc_delay_buffer_init(struct sc_delay_buffer *db, sc_tick delay,
     };
 
     db->frame_sink.ops = &ops;
+    return true;
+
+error_wait_cond:
+    sc_cond_destroy(&db->wait_cond);
+error_queue_cond:
+    sc_cond_destroy(&db->queue_cond);
+error_mutex:
+    sc_mutex_destroy(&db->mutex);
+    return false;
+}
+
+void
+sc_delay_buffer_stop(struct sc_delay_buffer *db) {
+    sc_mutex_lock(&db->mutex);
+    sc_delay_buffer_stop_locked(db);
+    sc_mutex_unlock(&db->mutex);
+}
+
+void
+sc_delay_buffer_destroy(struct sc_delay_buffer *db) {
+    assert(!db->retained_items && !db->retained_bytes);
+    sc_cond_destroy(&db->capacity_cond);
+    sc_cond_destroy(&db->wait_cond);
+    sc_cond_destroy(&db->queue_cond);
+    sc_mutex_destroy(&db->mutex);
 }

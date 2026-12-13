@@ -27,6 +27,8 @@ function New-PackageTestFixture {
 
         $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
         $null = New-Item -ItemType Directory -Path (Join-Path $directory 'src/scrcpy') -Force
+        $legacyVersion = $manifest.Upstream -replace '^scrcpy ', ''
+        Set-Content -LiteralPath (Join-Path $directory 'src/scrcpy/meson.build') -Value "project('scrcpy', 'c', version: '$legacyVersion')"
         $null = New-Item -ItemType Directory -Path (Join-Path $directory 'dist')
         Set-Content -LiteralPath (Join-Path $directory 'src/scrcpy/example.c') -Value 'fixture source'
         $executablePath = Join-Path $directory 'dist/scrcpy.exe'

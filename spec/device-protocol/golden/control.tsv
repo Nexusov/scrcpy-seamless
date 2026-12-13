@@ -21,6 +21,7 @@ camera-torch	1201
 camera-zoom-in	13
 camera-zoom-out	14
 resize-display	150a0005a0
+scan-file	16000000102f7364636172642f446f776e6c6f6164
 text-empty	0100000000
 set-clipboard-empty	0900000000000000000000000000
 display-power-off	0a00

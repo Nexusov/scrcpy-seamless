@@ -1,5 +1,7 @@
 using Avalonia.Headless.XUnit;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
+using Avalonia.Controls.Primitives;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using ScrcpySeamless.Core;
@@ -60,12 +62,132 @@ public sealed partial class DeviceSessionViewModelTests
         composition.Settings.SearchText = "max-size";
         Assert.Single(composition.Settings.VisibleRows).TextValue = "010";
 
+        composition.Devices.AttachSessionActions(actions);
+        composition.Devices.DoctorOpen = true;
+        Assert.Contains("Apply or Cancel", LaunchGuidance(composition.Devices));
         await actions.MirrorAsync();
 
         Assert.Equal(0, host.Starts);
         Assert.Contains("Apply or Cancel", actions.Status);
         Assert.Equal(committed, File.ReadAllBytes(composition.DataPaths.ConfigurationFile));
     }
+
+    [AvaloniaFact]
+    public async Task NearbyServiceDoesNotOverrideExplicitUsbSelection()
+    {
+        using Fixture fixture = new();
+        var (composition, actions, host) = await fixture.CreatePreparedSessionAsync();
+        fixture.Gateway.Advertised = new("other", AdbServiceKind.Connection, NetworkEndpoint.Parse("other.local:37123"));
+        await composition.Devices.RefreshAsync();
+        Assert.Single(composition.Devices.ConnectionServices);
+        await actions.MirrorAsync();
+        Assert.Equal(1, host.Starts);
+        Assert.Null(host.Request!.ReconnectEndpoint);
+        Assert.True(await actions.StopAsync());
+    }
+
+    [AvaloniaTheory]
+    [InlineData(800, 510)]
+    [InlineData(1280, 800)]
+    public async Task DoctorUsesCurrentSelectionAndDraftWithoutLaunchingOrSaving(int width, int height)
+    {
+        using Fixture fixture = new();
+        var (composition, actions, host) = await fixture.CreatePreparedSessionAsync();
+        var devices = composition.Devices;
+        devices.AttachSessionActions(actions);
+        var window = new MainWindow(composition.Shell) { Width = width, Height = height };
+        window.Show();
+        try
+        {
+            var doctor = Assert.Single(window.GetVisualDescendants()
+                .OfType<ToggleButton>(), view => view.Name == "ConnectionDoctor");
+            Assert.True(doctor.Focus());
+            doctor.IsChecked = true;
+            window.UpdateLayout();
+            Assert.True(devices.DoctorOpen);
+            Assert.InRange(doctor.Bounds.Width, 100, width);
+            Assert.Contains(devices.DoctorRows, row => row.Value.Contains("matches", StringComparison.Ordinal));
+
+            composition.Configuration.Reconnect = false;
+            Assert.True(composition.Configuration.IsDirty);
+            Assert.Contains(devices.DoctorRows, row => row.Value.Contains("Apply or Cancel", StringComparison.Ordinal));
+            composition.Configuration.CancelChanges();
+            Assert.True(composition.Configuration.Reconnect);
+            actions.SelectedLaunchProfile = Assert.Single(actions.ProfileChoices);
+            devices.OpenWirelessSetup();
+            devices.ShowManualConnection();
+            devices.ManualConnectionEndpoint = "other.local:37123";
+            Assert.Contains(devices.DoctorRows, row => row.Value.Contains("differs", StringComparison.Ordinal));
+            devices.CloseWirelessSetup();
+            Assert.Null(devices.SelectedConnectionEndpoint);
+            Assert.False(composition.HasDirtyGroups);
+            Assert.Equal(0, host.Starts);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task MirrorCannotSwitchToAnotherMatchingPairAfterTheClick()
+    {
+        using Fixture fixture = new();
+        WorkspaceScenario scenario = await CreateWorkspaceAsync(fixture);
+        var actions = scenario.Workspace.Entries[0];
+        var devices = scenario.Composition.Devices;
+        devices.AttachSessionActions(actions);
+        devices.DoctorOpen = true;
+        Assert.Contains("matches", LaunchGuidance(devices));
+
+        Task launch = actions.MirrorAsync();
+        devices.SelectedDeviceChoice = devices.ObservedDevices[1];
+        actions.SelectedLaunchProfile = actions.ProfileChoices[1];
+        await launch;
+
+        Assert.Equal(0, scenario.Hosts[0].Starts);
+        Assert.Contains("changed during launch", actions.Status);
+        Assert.Contains("matches", LaunchGuidance(devices));
+        await actions.MirrorAsync();
+        Assert.Equal("synthetic-b", scenario.Hosts[0].Request!.SelectedAdbSerial);
+        Assert.True(await scenario.Workspace.ShutdownAsync());
+    }
+
+    [AvaloniaFact]
+    public async Task DoctorAndMirrorRejectTheSameMismatchedTransport()
+    {
+        using Fixture fixture = new();
+        WorkspaceScenario scenario = await CreateWorkspaceAsync(fixture);
+        var actions = scenario.Workspace.Entries[0];
+        var devices = scenario.Composition.Devices;
+        devices.AttachSessionActions(actions);
+        devices.DoctorOpen = true;
+        devices.SelectedDeviceChoice = devices.ObservedDevices[1];
+
+        Assert.Contains("does not match", LaunchGuidance(devices));
+        await actions.MirrorAsync();
+        Assert.Contains(nameof(NativeLaunchFailure.TargetDoesNotMatchProfile), actions.Status);
+        Assert.Equal(0, scenario.Hosts[0].Starts);
+    }
+
+    [AvaloniaFact]
+    public async Task OnlyMirrorChecksForAChangedCommittedRevision()
+    {
+        using Fixture fixture = new();
+        var (composition, actions, host) = await fixture.CreatePreparedSessionAsync();
+        composition.Devices.AttachSessionActions(actions);
+        composition.Devices.DoctorOpen = true;
+        File.AppendAllText(composition.DataPaths.ConfigurationFile, Environment.NewLine);
+
+        Assert.Contains("matches", LaunchGuidance(composition.Devices));
+        await actions.MirrorAsync();
+        Assert.Contains("reload before Mirror", actions.Status);
+        Assert.Equal(0, host.Starts);
+        Assert.False(actions.HasOwnedSession);
+    }
+
+    private static string LaunchGuidance(DevicesViewModel devices) =>
+        Assert.Single(devices.DoctorRows, row => row.AutomationId == "doctor.launch").Value;
 
     /// <summary>A newly chosen Wi-Fi endpoint cannot silently override the saved reconnect target.</summary>
     [AvaloniaFact]
@@ -78,6 +200,9 @@ public sealed partial class DeviceSessionViewModelTests
         composition.Devices.ShowManualConnection();
         composition.Devices.ManualConnectionEndpoint = "phone.local:38211";
 
+        composition.Devices.AttachSessionActions(actions);
+        composition.Devices.DoctorOpen = true;
+        Assert.Contains("differs", LaunchGuidance(composition.Devices));
         await actions.MirrorAsync();
 
         Assert.Equal(0, host.Starts);
@@ -849,6 +974,7 @@ public sealed partial class DeviceSessionViewModelTests
     /// <summary>Returns one eligible synthetic transport without running ADB.</summary>
     private sealed class FakeGateway : IAdbGateway
     {
+        public AdbMdnsService? Advertised { get; set; }
         public TaskCompletionSource? ServicesRelease { get; set; }
         public TaskCompletionSource? ServicesEntered { get; set; }
 
@@ -864,7 +990,7 @@ public sealed partial class DeviceSessionViewModelTests
                 await ServicesRelease.Task;
             }
 
-            return AdbResult<IReadOnlyList<AdbMdnsService>>.Success([]);
+            return AdbResult<IReadOnlyList<AdbMdnsService>>.Success(Advertised is null ? [] : [Advertised]);
         }
         public Task<AdbResult<bool>> PairAsync(NetworkEndpoint endpoint, string code, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Pairing is not part of this fixture.");

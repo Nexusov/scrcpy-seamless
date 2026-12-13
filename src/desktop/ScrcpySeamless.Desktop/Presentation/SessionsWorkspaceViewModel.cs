@@ -31,6 +31,7 @@ public sealed class SessionsWorkspaceViewModel : ObservableViewModel
         AddSession();
     }
 
+    internal event Action? OtherSessionOwnershipChanged;
     public ReadOnlyObservableCollection<DeviceSessionViewModel> Entries { get; }
     public ICommand NewSessionCommand { get; }
     public ICommand RemoveSessionCommand { get; }
@@ -102,6 +103,10 @@ public sealed class SessionsWorkspaceViewModel : ObservableViewModel
         if (eventArgs.PropertyName == nameof(DeviceSessionViewModel.HasOwnedSession))
         {
             OnPropertyChanged(nameof(CanRemove));
+            if (!ReferenceEquals(sender, SelectedSession))
+            {
+                OtherSessionOwnershipChanged?.Invoke();
+            }
         }
     }
 

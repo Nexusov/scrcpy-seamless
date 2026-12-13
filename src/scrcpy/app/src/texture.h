@@ -22,6 +22,8 @@ struct sc_texture {
     // Only valid if texture != NULL
     struct sc_size texture_size;
     enum sc_texture_type texture_type;
+    // Only valid for a frame texture.
+    SDL_Colorspace frame_colorspace;
 
     struct sc_opengl gl;
 

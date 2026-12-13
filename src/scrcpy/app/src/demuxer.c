@@ -3,9 +3,11 @@
 #include <assert.h>
 #include <inttypes.h>
 #include <limits.h>
+#include <string.h>
 #include <libavcodec/avcodec.h>
 #include <libavutil/channel_layout.h>
 
+#include "hwdec.h"
 #include "packet_merger.h"
 #include "util/binary.h"
 #include "util/log.h"
@@ -30,6 +32,8 @@ sc_demuxer_to_avcodec_id(uint32_t codec_id) {
 #define SC_CODEC_ID_H264 UINT32_C(0x68323634) // "h264" in ASCII
 #define SC_CODEC_ID_H265 UINT32_C(0x68323635) // "h265" in ASCII
 #define SC_CODEC_ID_AV1 UINT32_C(0x00617631) // "av1" in ASCII
+#define SC_CODEC_ID_VP8 UINT32_C(0x00767038) // "vp8" in ASCII
+#define SC_CODEC_ID_VP9 UINT32_C(0x00767039) // "vp9" in ASCII
 #define SC_CODEC_ID_OPUS UINT32_C(0x6f707573) // "opus" in ASCII
 #define SC_CODEC_ID_AAC UINT32_C(0x00616163) // "aac" in ASCII
 #define SC_CODEC_ID_FLAC UINT32_C(0x666c6163) // "flac" in ASCII
@@ -46,6 +50,10 @@ sc_demuxer_to_avcodec_id(uint32_t codec_id) {
             LOGE("AV1 not supported by this FFmpeg version");
             return AV_CODEC_ID_NONE;
 #endif
+        case SC_CODEC_ID_VP8:
+            return AV_CODEC_ID_VP8;
+        case SC_CODEC_ID_VP9:
+            return AV_CODEC_ID_VP9;
         case SC_CODEC_ID_OPUS:
             return AV_CODEC_ID_OPUS;
         case SC_CODEC_ID_AAC:
@@ -164,6 +172,20 @@ sc_demuxer_recv_packet(struct sc_demuxer *demuxer, const uint8_t *header,
         packet->pts = AV_NOPTS_VALUE;
     } else {
         packet->pts = pts_flags & SC_PACKET_PTS_MASK;
+
+#ifdef AV_CODEC_FLAG_COPY_OPAQUE
+        if (demuxer->timestamp_packets) {
+            sc_tick received = sc_tick_now();
+            packet->opaque_ref = av_buffer_alloc(sizeof(received));
+            if (!packet->opaque_ref) {
+                LOG_OOM();
+                av_packet_unref(packet);
+                return SC_DEMUXER_PACKET_ERROR;
+            }
+
+            memcpy(packet->opaque_ref->data, &received, sizeof(received));
+        }
+#endif
     }
 
     if (pts_flags & SC_PACKET_FLAG_KEY_FRAME) {
@@ -283,7 +305,18 @@ run_demuxer(void *data) {
         }
     }
 
-    if (avcodec_open2(codec_ctx, codec, NULL) < 0) {
+#ifdef AV_CODEC_FLAG_COPY_OPAQUE
+    if (demuxer->timestamp_packets) {
+        codec_ctx->flags |= AV_CODEC_FLAG_COPY_OPAQUE;
+    }
+#endif
+
+    int open_result = demuxer->hwdec != SC_HWDEC_DISABLED
+                      && codec->type == AVMEDIA_TYPE_VIDEO
+                    ? sc_hwdec_open_video(&codec_ctx, codec, demuxer->hwdec)
+                    : avcodec_open2(codec_ctx, codec, NULL);
+
+    if (open_result < 0) {
         LOGE("Demuxer '%s': could not open codec", demuxer->name);
         goto finally_free_context;
     }
@@ -397,6 +430,8 @@ sc_demuxer_init(struct sc_demuxer *demuxer, const char *name, sc_socket socket,
     demuxer->name = name; // statically allocated
     demuxer->socket = socket;
     demuxer->packets_read = 0;
+    demuxer->hwdec = SC_HWDEC_DISABLED;
+    demuxer->timestamp_packets = false;
     sc_packet_source_init(&demuxer->packet_source);
 
     assert(cbs && cbs->on_ended);

@@ -35,6 +35,7 @@ sc_input_manager_reset_transient(struct sc_input_manager *im) {
     im->last_mod = 0;
     im->key_repeat = 0;
     im->next_sequence = 1; // zero is SC_SEQUENCE_INVALID
+    im->clipboard_revision = 0;
     for (unsigned index = 0; index < SC_SHORTCUT_MAX_PRESSED; ++index) {
         struct sc_shortcut_press *press = &im->shortcut_presses[index];
         press->paired_down = false;
@@ -92,6 +93,7 @@ sc_input_manager_init(struct sc_input_manager *im,
     im->mouse_bindings = params->mouse_bindings;
     im->legacy_paste = params->legacy_paste;
     im->clipboard_autosync = params->clipboard_autosync;
+    im->clipboard_sync_on_copy = params->clipboard_sync_on_copy;
 
     im->sdl_shortcut_mods = sc_shortcut_mods_to_sdl(params->shortcut_mods);
     sc_shortcut_map_init(&im->shortcuts, params->shortcut_bindings);
@@ -316,18 +318,10 @@ get_device_clipboard(struct sc_input_manager *im, enum sc_copy_key copy_key) {
 }
 
 static bool
-set_device_clipboard(struct sc_input_manager *im, bool paste,
-                     uint64_t sequence) {
-    assert(im->binding.controller && im->binding.kp && !im->camera);
-
-    char *text = SDL_GetClipboardText();
-    if (!text) {
-        LOGW("Could not get clipboard text: %s", SDL_GetError());
-        return false;
-    }
-
+push_device_clipboard(struct sc_input_manager *im, const char *text,
+                      bool paste, uint64_t sequence) {
     char *text_dup = strdup(text);
-    SDL_free(text);
+
     if (!text_dup) {
         LOGW("Could not strdup input text");
         return false;
@@ -346,6 +340,54 @@ set_device_clipboard(struct sc_input_manager *im, bool paste,
     }
 
     return true;
+}
+
+static bool
+set_device_clipboard(struct sc_input_manager *im, bool paste,
+                     uint64_t sequence) {
+    assert(im->binding.controller && im->binding.kp && !im->camera);
+    char *text = SDL_GetClipboardText();
+
+    if (!text) {
+        LOGW("Could not get clipboard text: %s", SDL_GetError());
+        return false;
+    }
+
+    bool ok = push_device_clipboard(im, text, paste, sequence);
+    SDL_free(text);
+    return ok;
+}
+
+void
+sc_input_manager_observe_clipboard(struct sc_input_manager *im,
+                                   uint32_t revision, bool owned_by_us,
+                                   char *(*read_text)(uint32_t revision)) {
+    if (!im->clipboard_sync_on_copy || !im->clipboard_autosync || !revision
+            || !sc_input_manager_is_ready(im) || !im->binding.controller
+            || im->camera) {
+        return;
+    }
+
+    uint32_t previous = im->clipboard_revision;
+    if (!previous || previous == revision || owned_by_us) {
+        // Establish a fresh baseline for each binding and never echo a write.
+        im->clipboard_revision = revision;
+        return;
+    }
+
+    char *text = read_text(revision);
+
+    if (!text) {
+        return;
+    }
+
+    // Leave transient failures eligible for the next poll of this revision.
+    if (!*text || strlen(text) > SC_CONTROL_MSG_CLIPBOARD_TEXT_MAX_LENGTH
+            || push_device_clipboard(im, text, false, SC_SEQUENCE_INVALID)) {
+        im->clipboard_revision = revision;
+    }
+
+    SDL_free(text);
 }
 
 static void

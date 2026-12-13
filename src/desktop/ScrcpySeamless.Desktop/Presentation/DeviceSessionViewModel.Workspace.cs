@@ -36,6 +36,7 @@ public sealed partial class DeviceSessionViewModel
         }
 
         OnPropertyChanged(nameof(SessionLabel));
+        OnPropertyChanged(nameof(HasOwnedSession));
         return true;
     }
 

@@ -9,22 +9,28 @@ adds device operations only for `--dev-data-dir=<absolute>` together with
 `--device-runtime=<absolute>`. Preview still constructs no persistent, ADB,
 activation or native adapters.
 
-## Explicit release metadata boundary
+## Release metadata and updates
 
 `IReleaseChecker` takes the actual current product SemVer and an explicit
-Stable/Prerelease channel. Constructing its GitHub adapter performs no request;
-only an explicit manual call reads the fixed official repository endpoint.
-There is no installer, startup poll, redirect, remote HTML display or automatic
-retry. The adapter owns and disposes request, response, body and cancellation
+Stable/Prerelease channel. Constructing its GitHub adapter performs no request.
+The primary normal window checks once after opening, without delaying startup.
+Changing the release channel clears the last offer until another check finishes.
+Stable builds check stable releases by default. Prerelease builds also check
+prereleases. Settings → Updates offers the channel and a manual check. Both
+paths share one in-flight request to the fixed official repository endpoint.
+The metadata request has no periodic poll, redirect, remote HTML display or
+automatic retry. The adapter owns and disposes request, response, body and cancellation
 timer; one call is bounded to ten seconds, 256 KiB, 30 entries and JSON depth 32.
 Returned links are constructed under the official release-tag URL after
 validation, rather than trusting remote `html_url`. NoNewerRelease describes
-the checked 30-entry window, not an exhaustive release-history search. The
-Diagnostics exposes Check, Cancel and the release channel. It compares the
-Desktop assembly's informational SemVer and opens a verified release link only
-on a separate click. Normal close cancels and joins outstanding checks and link
-operations before disposing the adapter. Controlled HTTP/time tests and headless
-UI tests cover these paths.
+the checked 30-entry window. A newer release adds an **Update available** button
+to the sidebar. In a portable installation it opens a local installation
+confirmation. Approved installations use the same close-time save decision and
+session shutdown as ordinary Close. Preview, secondary activation and
+navigation do not check for releases. Normal close cancels and joins outstanding
+checks, downloads and link operations before disposing the adapter. See
+[portable updates](portable-packaging.md#update-a-portable-installation) for the
+supported package and local rollback procedure.
 
 ## Storage and authority
 
@@ -40,6 +46,34 @@ or an explicit selected root, never the current working directory. A missing
 document stays absent until Apply. Malformed or ambiguous launch arguments are
 rejected. `--preview` accepts no storage selection and remains in memory even
 when a real configuration exists nearby.
+
+## Connection Doctor and mirroring settings
+
+Devices → Connection Doctor reads the current runtime result, latest device
+and wireless discovery snapshots, last pairing and connection actions, and
+the selected session entry. Opening it does no I/O. Refresh runs the existing
+explicit discovery operation. An unavailable mDNS service is distinct from
+an empty list. A nearby Wi-Fi service is never an implicit launch override.
+Only a selected connection service or a manual connection address in open
+wireless setup participates in the endpoint comparison.
+
+Doctor and Mirror share the selection checks in `CaptureLaunchTarget` and
+the profile, endpoint, option and reservation checks in `PrepareLaunch`.
+Doctor evaluates the loaded profile and cannot certify connectivity, handshake
+or recovery. Mirror captures the selection at click time, rechecks it after
+reading the committed revision and reserves the profile before starting. With fallback disabled the explicitly matched route is the only
+candidate, even if the preferred route differs. Profiles exposes global
+Reconnect separately from per-profile fallback. Unsupported option names
+appear under Settings → Mirroring for individual removal from the draft.
+Apply saves the change and Cancel restores the original values.
+
+On Windows the Desktop machine launch uses the generated default for
+`clipboard-sync-on-copy` when absent. Explicit false and
+`no-clipboard-autosync` suppress it. The CLI and legacy argument path remain
+opt-in. After each binding, the first observed clipboard revision is a
+baseline. New plain text may reach multiple active devices while unfocused.
+Transient read or queue failures leave the same revision eligible until the
+clipboard changes or the input binding is replaced.
 
 ## Phase 5C DEV device boundary
 
@@ -118,7 +152,9 @@ live work and stop the owned child. Superseded Pair/Connect operations remain
 tracked through actual command cleanup even after cancellation or a rejected
 replacement. A late native child remains owned if stopping it fails, and an
 explicit Stop can retry. A failed native stop keeps the window and live device
-actions available for a later Stop. If native stop succeeds but ADB work has
+actions available for a later Stop. If process exit was observed but the I/O
+join timed out, disposal can rejoin the original tasks. The failed completion
+stays failed and ownership is released only after cleanup settles. If native stop succeeds but ADB work has
 not settled, the window stays open in a restricted state: device actions remain
 disabled, drafts remain in memory, and Close can be retried after settlement.
 Abnormal parent death is not yet a proven orphan-prevention mechanism.
@@ -153,7 +189,10 @@ invalid input. A prepared proposal remains available while that edit is
 pending; after the edit is explicitly cancelled, confirmation may proceed.
 
 The separate profile editor keeps unstaged input across page navigation and
-blocks profile switching until that input is staged or cancelled. Settings
+blocks profile switching until that input is staged or cancelled. Cancelling
+the current editor preserves staged profiles. Discarding all profile edits
+also restores the saved profile list, while retaining pending reconnect and
+mirroring option edits. Apply configuration saves the shared group. Settings
 Apply cannot omit an unstaged profile edit, and Settings Reload is unavailable
 while either the configuration draft or profile editor has pending changes.
 After a failed authority reload, a clearly labelled "Discard edits and reload"
@@ -177,6 +216,14 @@ rendering; shortcut edits become active only after successful Apply. The
 requested font remains saved even when the local font is unavailable and a
 system font renders instead. Only implemented local command IDs can be bound;
 disabled shortcuts have an explicit empty binding.
+
+In Settings → Appearance, enter `#RRGGBB` colors for the accent,
+window background, cards, and text. The swatches show the effective colors
+in the active theme. Light and dark themes can adjust rendering for contrast
+while saving the requested RGB values. A blank field uses its theme default.
+Preference files written before the palette was added still load their
+existing accent, theme, and other settings.
+
 Settings → Shortcuts links to this existing Desktop editor and presents a
 read-only, offline [native mirror shortcut reference](desktop-shortcuts.md).
 The native modifier remains the generated `shortcut-mod` mirroring option;
@@ -312,3 +359,32 @@ start/stop/completion contract. Phase 5C wires the Windows same-user activation
 channel and an isolated legacy native process adapter. Phase 6 still owns the
 new Desktop/native machine protocol and crash-lifetime contract.
 No Win32, named-pipe, HWND or legacy environment-variable detail enters Core.
+
+### Wi-Fi mirroring when Wireless debugging is off
+
+Android's Wireless debugging switch controls the paired TLS ADB route.
+A saved pairing or connection endpoint does not start a listener when the
+device disables that route. The Android 17 ADB Wi-Fi improvements apply to
+trusted networks with Wireless debugging enabled.
+[Android ADB documentation](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi).
+
+Classic ADB TCP/IP is a distinct route. On compatible devices, an authorized
+USB debugging connection can enable it before the cable is removed. The
+native CLI already supports this through `scrcpy --tcpip`. The Desktop
+manual connection action can connect to an existing ADB TCP listener by
+address. It does not enable that listener, and an endpoint saved for TLS
+pairing is not interchangeable with the classic TCP/IP endpoint. Classic ADB
+TCP/IP does not encrypt the mirroring traffic. Device policy, OEM behavior
+and network isolation can prevent or end the route.
+[scrcpy connection guide](https://github.com/Genymobile/scrcpy/blob/v5.0.1/doc/connection.md#tcpip-wireless).
+[Android mirroring documentation](https://developer.android.com/studio/run/device#device-mirroring).
+
+Without ADB, a companion Android app could capture the screen using
+MediaProjection and send video to a desktop receiver over an authenticated,
+encrypted connection. The Android user approves every projection session.
+MediaProjection grants capture only. Playback audio needs a separate
+capture API and is subject to the source app's capture policy. Clipboard and
+remote input would need separate, permitted mechanisms. This would be a
+separate product path with its own permissions, pairing and recovery behavior.
+[Android MediaProjection guide](https://developer.android.com/media/grow/media-projection).
+[Android audio playback capture guide](https://developer.android.com/media/platform/av-capture).

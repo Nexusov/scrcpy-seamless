@@ -13,6 +13,12 @@ public sealed class ShellViewModel : ObservableViewModel
     private readonly object? profiles;
     private SessionsWorkspaceViewModel? sessions;
     private DiagnosticsWorkspaceViewModel? diagnostics;
+    private bool isSidebarCompact;
+    private bool narrowWindow;
+    private bool compactWideSidebar;
+    private bool compactNarrowSidebar = true;
+    private readonly string expandNavigationLabel;
+    private readonly string collapseNavigationLabel;
 
     public ShellViewModel(
         DevicesViewModel devices,
@@ -37,8 +43,9 @@ public sealed class ShellViewModel : ObservableViewModel
         ProfilesLabel = text.Get("nav.profiles");
         SettingsLabel = text.Get("nav.settings");
         DiagnosticsLabel = text.Get("nav.diagnostics");
-        UnavailableHint = text.Get("nav.unavailable");
         ThemeLabel = text.Get("app.theme.label");
+        expandNavigationLabel = text.Get("nav.expand");
+        collapseNavigationLabel = text.Get("nav.collapse");
         Themes = Enum.GetValues<AppTheme>()
             .Select(theme => new ThemeChoice(theme, text.Get($"app.theme.{theme.ToString().ToLowerInvariant()}")))
             .ToArray();
@@ -48,17 +55,15 @@ public sealed class ShellViewModel : ObservableViewModel
         ShowProfilesCommand = new ActionCommand(ShowProfiles);
         ShowSessionsCommand = new ActionCommand(ShowSessions);
         ShowDiagnosticsCommand = new ActionCommand(ShowDiagnostics);
+        ToggleSidebarCommand = new ActionCommand(ToggleSidebar);
     }
 
     public DevicesViewModel Devices { get; }
     public SettingsViewModel Settings { get; }
     public bool IsPreview { get; }
     public bool IsProfilesAvailable => profiles is not null;
-    public bool IsProfilesUnavailable => profiles is null;
     public bool IsSessionsAvailable => sessions is not null;
-    public bool IsSessionsUnavailable => sessions is null;
     public bool IsDiagnosticsAvailable => diagnostics is not null;
-    public bool IsDiagnosticsUnavailable => diagnostics is null;
     public string ProductName { get; }
     public string ProductSubtitle { get; }
     public string ModeLabel { get; }
@@ -67,8 +72,43 @@ public sealed class ShellViewModel : ObservableViewModel
     public string ProfilesLabel { get; }
     public string SettingsLabel { get; }
     public string DiagnosticsLabel { get; }
-    public string UnavailableHint { get; }
     public string ThemeLabel { get; }
+    public bool IsSidebarCompact
+    {
+        get => isSidebarCompact;
+        private set
+        {
+            if (SetProperty(ref isSidebarCompact, value))
+            {
+                OnPropertyChanged(nameof(IsSidebarExpanded));
+                OnPropertyChanged(nameof(ToggleSidebarLabel));
+            }
+        }
+    }
+    internal void UpdateSidebarWidth(double width)
+    {
+        const double compactWindowWidth = 780;
+        narrowWindow = width < compactWindowWidth;
+        IsSidebarCompact = narrowWindow ? compactNarrowSidebar : compactWideSidebar;
+    }
+
+    private void ToggleSidebar()
+    {
+        IsSidebarCompact = !IsSidebarCompact;
+
+        if (narrowWindow)
+        {
+            compactNarrowSidebar = IsSidebarCompact;
+        }
+        else
+        {
+            compactWideSidebar = IsSidebarCompact;
+        }
+    }
+
+    public bool IsSidebarExpanded => !IsSidebarCompact;
+    public string ToggleSidebarLabel => IsSidebarCompact ? expandNavigationLabel : collapseNavigationLabel;
+    public ICommand ToggleSidebarCommand { get; }
     public IReadOnlyList<ThemeChoice> Themes { get; }
     public bool CanEditTheme => canEditTheme?.Invoke() ?? true;
     public ThemeChoice SelectedTheme
@@ -136,9 +176,7 @@ public sealed class ShellViewModel : ObservableViewModel
         sessions = workspace;
         diagnostics = observations;
         OnPropertyChanged(nameof(IsSessionsAvailable));
-        OnPropertyChanged(nameof(IsSessionsUnavailable));
         OnPropertyChanged(nameof(IsDiagnosticsAvailable));
-        OnPropertyChanged(nameof(IsDiagnosticsUnavailable));
     }
 
     public void ShowSessions()

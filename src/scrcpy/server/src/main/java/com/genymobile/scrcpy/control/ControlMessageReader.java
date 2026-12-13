@@ -16,6 +16,7 @@ public class ControlMessageReader {
 
     public static final int CLIPBOARD_TEXT_MAX_LENGTH = MESSAGE_MAX_SIZE - 14; // type: 1 byte; sequence: 8 bytes; paste flag: 1 byte; length: 4 bytes
     public static final int INJECT_TEXT_MAX_LENGTH = 300;
+    public static final int SCAN_FILE_PATH_MAX_LENGTH = 256;
 
     private final DataInputStream dis;
 
@@ -63,6 +64,12 @@ public class ControlMessageReader {
                 return parseCameraSetTorch();
             case ControlMessage.TYPE_RESIZE_DISPLAY:
                 return parseResizeDisplay();
+            case ControlMessage.TYPE_SCAN_FILE:
+                String path = parseString(4, SCAN_FILE_PATH_MAX_LENGTH);
+                if (path.isEmpty()) {
+                    throw new ControlProtocolException("Empty scan file path");
+                }
+                return ControlMessage.createScanFile(path);
             default:
                 throw new ControlProtocolException("Unknown event type: " + type);
         }

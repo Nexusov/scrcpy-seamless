@@ -201,6 +201,43 @@ test_frame(const char *mode, enum AVColorSpace colorspace,
     assert(!borrowed_destroy_attempts);
 }
 
+/** Same-size frames may have different colorspace requirements. */
+static void
+test_same_size_range_change(void) {
+    created_textures = destroyed_textures = 0;
+    struct sc_texture texture;
+    assert(sc_texture_init(&texture, (SDL_Renderer *) &fake_renderer, false));
+    AVFrame *frame = av_frame_alloc();
+    assert(frame);
+    frame->format = AV_PIX_FMT_YUV420P;
+    frame->width = FRAME_WIDTH;
+    frame->height = FRAME_HEIGHT;
+    frame->colorspace = AVCOL_SPC_BT709;
+    frame->color_range = AVCOL_RANGE_MPEG;
+    assert(!av_frame_get_buffer(frame, 0));
+    assert(sc_texture_set_from_frame(&texture, frame));
+    assert(actual_colorspace == SDL_COLORSPACE_BT709_LIMITED);
+    assert(created_textures == 1);
+
+    frame->format = AV_PIX_FMT_YUVJ420P;
+    frame->color_range = AVCOL_RANGE_UNSPECIFIED;
+    assert(sc_texture_set_from_frame(&texture, frame));
+    assert(actual_colorspace == SDL_COLORSPACE_BT709_FULL);
+    assert(created_textures == 2);
+    assert(sc_texture_set_from_frame(&texture, frame));
+    assert(created_textures == 2);
+
+    frame->format = AV_PIX_FMT_YUV420P;
+    frame->color_range = AVCOL_RANGE_MPEG;
+    assert(sc_texture_set_from_frame(&texture, frame));
+    assert(actual_colorspace == SDL_COLORSPACE_BT709_LIMITED);
+    assert(created_textures == 3);
+
+    av_frame_free(&frame);
+    sc_texture_destroy(&texture);
+    assert(created_textures == destroyed_textures);
+}
+
 int
 main(int argument_count, char **arguments) {
     assert(SDL_Init(SDL_INIT_EVENTS));
@@ -218,6 +255,7 @@ main(int argument_count, char **arguments) {
         test_frame("colorspace", AVCOL_SPC_UNSPECIFIED, AVCOL_RANGE_MPEG, false);
         test_frame("colorspace", AVCOL_SPC_YCGCO, AVCOL_RANGE_JPEG, false);
         test_frame("colorspace", AVCOL_SPC_YCGCO, AVCOL_RANGE_MPEG, false);
+        test_same_size_range_change();
         fail_properties = true;
         test_frame("failure", AVCOL_SPC_BT709, AVCOL_RANGE_MPEG, true);
         fail_properties = false;
@@ -228,6 +266,6 @@ main(int argument_count, char **arguments) {
         test_frame("failure", AVCOL_SPC_BT709, AVCOL_RANGE_MPEG, true);
     }
     SDL_Quit();
-    puts("Texture ports: production-linked checks passed (10 cases in full mode)");
+    puts("Texture ports: production-linked checks passed (11 cases in full mode)");
     return 0;
 }

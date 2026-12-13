@@ -349,6 +349,24 @@ worker_push(void *context) {
     return 0;
 }
 
+static void
+test_jpeg_range_frame(void) {
+    struct test_fixture fixture;
+    fixture_init(&fixture);
+    unsigned releases = 0;
+    AVFrame *frame = create_frame(&releases);
+    frame->format = AV_PIX_FMT_YUVJ420P;
+    frame->color_range = AVCOL_RANGE_JPEG;
+    assert(push_frame(&fixture.bridge, frame));
+    deliver_events(&fixture);
+    assert(fixture.presentations == 1);
+    assert(fixture.displayed->format == AV_PIX_FMT_YUVJ420P);
+    assert(fixture.displayed->color_range == AVCOL_RANGE_JPEG);
+    fixture_destroy(&fixture);
+    __real_av_frame_free(&frame);
+    assert(releases == 1);
+}
+
 /** Coalescing retains one frame/record and consumes its own metadata snapshot. */
 static void
 test_latest_metadata_and_duplicate_wakeup(void) {
@@ -872,6 +890,7 @@ test_notification_ticket_exhaustion(void) {
 int
 main(void) {
     assert(SDL_Init(SDL_INIT_EVENTS));
+    test_jpeg_range_frame();
     test_latest_metadata_and_duplicate_wakeup();
     test_obsolete_bridge_and_wakeup();
     test_pressure_and_wakeup_failure();
@@ -883,7 +902,7 @@ main(void) {
     test_reentrant_final_buffer_release();
     test_failure_retirement_quiescence();
     test_notification_ticket_exhaustion();
-    puts("video ingress: 11 ownership/notification contract groups passed");
+    puts("video ingress: 12 ownership, format and notification groups passed");
     SDL_Quit();
     return 0;
 }

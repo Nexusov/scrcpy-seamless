@@ -614,7 +614,8 @@ sc_recorder_process_header(struct sc_recorder *recorder) {
     }
 
     AVPacket *video_pkt = NULL;
-    if (!sc_vecdeque_is_empty(&recorder->video_queue)) {
+    if (recorder->video_expects_config_packet
+            && !sc_vecdeque_is_empty(&recorder->video_queue)) {
         assert(recorder->video);
         video_pkt = sc_vecdeque_pop(&recorder->video_queue);
     }
@@ -736,7 +737,12 @@ sc_recorder_process_packets(struct sc_recorder *recorder) {
             audio_pkt = sc_vecdeque_pop(&recorder->audio_queue);
         }
 
-        if (recorder->stopped && !video_pkt && !audio_pkt) {
+        // Stop and queued packets must describe the same dequeue snapshot.
+        bool stopped = recorder->stopped;
+        bool more_video = !sc_vecdeque_is_empty(&recorder->video_queue);
+        bool more_audio = !sc_vecdeque_is_empty(&recorder->audio_queue);
+
+        if (stopped && !video_pkt && !audio_pkt) {
             assert(sc_vecdeque_is_empty(&recorder->video_queue));
             assert(sc_vecdeque_is_empty(&recorder->audio_queue));
             sc_mutex_unlock(&recorder->mutex);
@@ -768,7 +774,8 @@ sc_recorder_process_packets(struct sc_recorder *recorder) {
             } else if (recorder->video && recorder->audio && video_pkt
                     && audio_pkt) {
                 pts_origin = MIN(video_pkt->pts, audio_pkt->pts);
-            } else if (recorder->stopped) {
+            } else if (stopped && (video_pkt || !more_video)
+                       && (audio_pkt || !more_audio)) {
                 if (video_pkt) {
                     // The recorder is stopped without audio, record the video
                     // packets
@@ -986,6 +993,9 @@ sc_recorder_video_packet_sink_open(struct sc_packet_sink *sink,
              sc_orientation_get_name(recorder->orientation));
     }
 
+    // VP8/VP9 can start with a media packet instead of a config packet.
+    recorder->video_expects_config_packet = ctx->codec_id != AV_CODEC_ID_VP8
+                                         && ctx->codec_id != AV_CODEC_ID_VP9;
     recorder->video_init = true;
     sc_cond_signal(&recorder->cond);
     sc_mutex_unlock(&recorder->mutex);
@@ -1150,6 +1160,7 @@ sc_recorder_init(struct sc_recorder *recorder, const char *filename,
     recorder->video_init = false;
     recorder->audio_init = false;
 
+    recorder->video_expects_config_packet = false;
     recorder->audio_expects_config_packet = false;
 
     sc_recorder_stream_init(&recorder->video_stream);

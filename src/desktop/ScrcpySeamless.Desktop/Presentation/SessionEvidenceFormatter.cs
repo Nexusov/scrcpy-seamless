@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using ScrcpySeamless.Core.Application.NativeHost;
-using ScrcpySeamless.Infrastructure.NativeHost;
 
 namespace ScrcpySeamless.Desktop.Presentation;
 
@@ -99,7 +98,7 @@ public static class SessionEvidenceFormatter
                 FailureCategory = cleanup.FailureCategory.ToString(),
                 cleanup.ExactChildExitObserved,
                 cleanup.OwnershipReleased,
-                EscalationObserved = cleanup.StopFailure == MachineNativeSession.StopFailure.Escalated
+                EscalationObserved = cleanup.StopFailure == NativeStopFailure.Escalated
                     ? (bool?)true : null,
                 Scope = "ManagedAdapterDisposalAndOwnedDesktopWork",
                 PhoneSideCleanup = "NotRecorded",

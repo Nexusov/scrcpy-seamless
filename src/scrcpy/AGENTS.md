@@ -159,6 +159,14 @@ them available.
 
 ## Upstream ports
 
+The current Windows x64 client and Android server use the paired 5.0.1 launch
+version. Keep the Desktop IPC and portable preference versions distinct.
+D3D11VA downloads compatible frames into the existing CPU frame ingress;
+hardware resources do not outlive their connection generation. Preserve the
+packet receive instant across decoding and frame transfer. Interrupt the
+delay buffer's capacity wait before joining the upstream producer, and
+release synchronization only after the join.
+
 Do not wholesale-merge upstream architecture into Seamless merely for
 convenience.
 

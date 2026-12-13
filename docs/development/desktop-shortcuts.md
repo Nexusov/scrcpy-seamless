@@ -2,7 +2,7 @@
 
 Settings → Shortcuts separates two focus scopes. Control-center shortcuts use
 the existing `DesktopCommandIds` bindings and the `desktop-preferences.json`
-Apply/Cancel editor under Appearance & shortcuts. The new tab links to that
+Apply/Cancel editor under Appearance. The new tab links to that
 editor; it neither copies its command list nor owns another preference store.
 The native keyboard editor changes only a detached mirroring draft. Configuration
 Apply commits it for the next Mirror launch; Cancel restores the committed baseline.

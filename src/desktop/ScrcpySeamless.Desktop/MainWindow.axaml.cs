@@ -8,8 +8,11 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ScrcpySeamless.Core.Configuration;
 using ScrcpySeamless.Desktop.Presentation;
+using ScrcpySeamless.Infrastructure.Runtime;
 
 namespace ScrcpySeamless.Desktop;
+
+internal sealed record PortableUpdateHandoff(Func<Task> ArmAsync, Action Authorize, Action Cancel);
 
 /// <summary>Hosts the typed Desktop navigation shell.</summary>
 public partial class MainWindow : Window
@@ -18,6 +21,7 @@ public partial class MainWindow : Window
     private Func<Task>? settleApplication;
     private bool closeApproved;
     private bool closePromptOpen;
+    private PortableUpdateHandoff? pendingUpdate;
     private readonly PresentationText closeText = new();
 
     /// <summary>Provides a truthful empty design-time shell.</summary>
@@ -29,8 +33,39 @@ public partial class MainWindow : Window
     public MainWindow(ShellViewModel viewModel)
     {
         InitializeComponent();
+        Classes.Set("motion", DesktopMotionPreference.IsEnabled());
         DataContext = viewModel;
         Closing += OnClosing;
+        SizeChanged += (_, args) => viewModel.UpdateSidebarWidth(args.NewSize.Width);
+        viewModel.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName == nameof(ShellViewModel.CurrentPage))
+            {
+                RevealSelectedPage();
+            }
+        };
+        this.FindControl<ScrollViewer>("NavigationScroll")!.SizeChanged += (_, _) => RevealSelectedPage();
+
+        if (viewModel.IsPreview)
+        {
+            KeyBindings.Add(new KeyBinding
+            {
+                Gesture = SettingsShortcuts.FocusSearch,
+                Command = new ActionCommand(FocusSettingsSearch),
+            });
+        }
+    }
+
+    private void RevealSelectedPage()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (IsVisible)
+            {
+                this.FindControl<ScrollViewer>("NavigationScroll")!.GetVisualDescendants().OfType<Button>()
+                    .FirstOrDefault(button => button.Classes.Contains("active"))?.BringIntoView();
+            }
+        }, DispatcherPriority.Loaded);
     }
 
     /// <summary>Enables the normal-only dirty-draft close guard after composition.</summary>
@@ -38,6 +73,13 @@ public partial class MainWindow : Window
     {
         normalComposition = composition;
         this.settleApplication = settleApplication;
+        Opened += CheckForUpdatesOnOpened;
+    }
+
+    private void CheckForUpdatesOnOpened(object? sender, EventArgs eventArgs)
+    {
+        Opened -= CheckForUpdatesOnOpened;
+        normalComposition?.Releases?.CheckCommand.Execute(null);
     }
 
     /// <summary>Activates only committed Desktop command bindings in the local window.</summary>
@@ -86,8 +128,9 @@ public partial class MainWindow : Window
     /// <summary>Focuses the real Settings search through its visible control route.</summary>
     private void FocusSettingsSearch()
     {
-        ((ShellViewModel)DataContext!).ShowSettings();
-        normalComposition?.Settings.ShowMirroringCommand.Execute(null);
+        var shell = (ShellViewModel)DataContext!;
+        shell.ShowSettings();
+        shell.Settings.ShowMirroringCommand.Execute(null);
         Dispatcher.UIThread.Post(() => this.GetVisualDescendants().OfType<TextBox>()
             .FirstOrDefault(control => control.Name == "OptionSearch")?.Focus(), DispatcherPriority.Loaded);
     }
@@ -98,10 +141,24 @@ public partial class MainWindow : Window
         Title = $"scrcpy Seamless — startup failed ({errorKind})";
     }
 
+    internal bool RequestPortableUpdate(PortableUpdateHandoff update)
+    {
+        if (!IsVisible || closePromptOpen || pendingUpdate is not null || normalComposition is not { IsBusy: false, IsCloseSaveActive: false })
+        {
+            return false;
+        }
+
+        pendingUpdate = update;
+        Dispatcher.UIThread.Post(Close);
+        return true;
+    }
+
     /// <summary>Holds the window open until owned saves settle and dirty groups receive a decision.</summary>
     private async void OnClosing(object? sender, WindowClosingEventArgs eventArgs)
     {
         NormalDesktopComposition? composition = normalComposition;
+        PortableUpdateHandoff? update = pendingUpdate;
+        pendingUpdate = null;
 
         if (closeApproved || composition is null)
         {
@@ -111,11 +168,12 @@ public partial class MainWindow : Window
         if (composition.IsBusy || composition.IsCloseSaveActive)
         {
             eventArgs.Cancel = true;
+            update?.Cancel();
             Title = "scrcpy Seamless — save in progress; close again when complete";
             return;
         }
 
-        if (!composition.HasDirtyGroups && !composition.HasLiveOperations && settleApplication is null)
+        if (!composition.HasDirtyGroups && !composition.HasLiveOperations && settleApplication is null && update is null)
         {
             return;
         }
@@ -128,6 +186,7 @@ public partial class MainWindow : Window
         }
 
         closePromptOpen = true;
+        bool shutdownComplete = false;
 
         try
         {
@@ -158,11 +217,28 @@ public partial class MainWindow : Window
             }
             // Closing discards in-memory drafts without touching a stale or invalid authority.
 
+            if (update is not null)
+            {
+                // The close decision covers exactly the drafts visible at confirmation.
+                IsEnabled = false;
+
+                try
+                {
+                    await update.ArmAsync();
+                }
+                finally
+                {
+                    IsEnabled = true;
+                }
+            }
+
             if (!await composition.ShutdownLiveAsync())
             {
                 await ShowStopFailureAsync();
                 return;
             }
+
+            shutdownComplete = true;
 
             if (settleApplication is { } settle)
             {
@@ -170,22 +246,91 @@ public partial class MainWindow : Window
                 {
                     await settle();
                 }
-                catch (Exception exception)
+                catch (Exception exception) when (update is null)
                 {
                     System.Diagnostics.Trace.TraceError("Application shutdown settlement failed: {0}", exception.GetType().Name);
                 }
+            }
 
-                // An immediately completed application settlement must not reenter Closing.
+            // An immediately completed application settlement must not reenter Closing.
+            if (settleApplication is not null || update is not null)
+            {
                 await Task.Yield();
             }
 
+            update?.Authorize();
             closeApproved = true;
             Close();
         }
+        catch (Exception exception) when (update is not null)
+        {
+            System.Diagnostics.Trace.TraceError("Portable update handoff failed: {0}", exception.GetType().Name);
+            await ShowUpdateDialogAsync(closeText.Get("releaseCheck.installFailed"));
+
+            if (shutdownComplete)
+            {
+                // Closed activation and session owners cannot resume editing.
+                await Task.Yield();
+                closeApproved = true;
+                Close();
+            }
+        }
         finally
         {
+            if (update is not null)
+            {
+                try
+                {
+                    update.Cancel();
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // Without the commit receipt the helper leaves the installation in place.
+                    System.Diagnostics.Trace.TraceError("Portable update cancellation failed: {0}", exception.GetType().Name);
+                }
+            }
+
             closePromptOpen = false;
         }
+    }
+
+    internal virtual Task<bool> ShowUpdateDialogAsync(string message, bool canInstall = false)
+    {
+        var dialog = new Window
+        {
+            Title = closeText.Get("releaseCheck.install"),
+            Width = 470,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        };
+        var content = new StackPanel { Margin = new Avalonia.Thickness(20), Spacing = 14 };
+        content.Children.Add(new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        var dismiss = new Button { Content = closeText.Get(canInstall ? "releaseCheck.later" : "releaseCheck.dismiss") };
+        dismiss.Click += (_, _) => dialog.Close(false);
+        actions.Children.Add(dismiss);
+
+        if (canInstall)
+        {
+            var install = new Button { Content = closeText.Get("releaseCheck.installAndRestart") };
+            install.Classes.Add("primary");
+            AutomationProperties.SetAutomationId(install, "releaseCheck.confirmInstall");
+            install.Click += (_, _) => dialog.Close(true);
+            actions.Children.Add(install);
+        }
+
+        dialog.KeyDown += (_, eventArgs) =>
+        {
+            if (eventArgs.Key == Key.Escape)
+            {
+                eventArgs.Handled = true;
+                dialog.Close(false);
+            }
+        };
+        content.Children.Add(actions);
+        dialog.Content = content;
+        return dialog.ShowDialog<bool>(this);
     }
 
     /// <summary>Asks for the exact owned save groups without silently writing or discarding.</summary>

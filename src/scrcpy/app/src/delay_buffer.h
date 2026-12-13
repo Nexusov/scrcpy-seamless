@@ -48,11 +48,13 @@ struct sc_delay_buffer {
 
     sc_tick delay;
     bool first_frame_asap;
+    bool wait_for_capacity;
 
     sc_thread thread;
     sc_mutex mutex;
     sc_cond queue_cond;
     sc_cond wait_cond;
+    sc_cond capacity_cond;
 
     struct sc_clock clock;
     struct sc_delayed_packet_queue queue;
@@ -78,8 +80,16 @@ struct sc_delay_buffer_callbacks {
  * \param first_frame_asap if true, skip the first frame's timing wait after
  *                         preceding metadata is delivered (useful for video).
  */
-void
+bool
 sc_delay_buffer_init(struct sc_delay_buffer *db, sc_tick delay,
-                     bool first_frame_asap);
+                     bool first_frame_asap, bool wait_for_capacity);
+
+/** Interrupt the worker and any publisher waiting for capacity before join. */
+void
+sc_delay_buffer_stop(struct sc_delay_buffer *db);
+
+/** Release synchronization after the upstream publisher has joined. */
+void
+sc_delay_buffer_destroy(struct sc_delay_buffer *db);
 
 #endif

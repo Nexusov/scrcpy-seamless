@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl Classes="workspace" xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
              xmlns:views="using:ScrcpySeamless.Desktop.Views"
@@ -8,9 +8,6 @@
     <StackPanel Margin="{DynamicResource PageInset}" Spacing="{DynamicResource SectionGap}">
       <TextBlock Classes="pageTitle" Text="{Binding Title}" />
       <TextBlock Classes="muted" Text="{Binding Description}" TextWrapping="Wrap" />
-      <Border IsVisible="{Binding HasReleaseChecks}">
-        <views:ReleaseCheckView DataContext="{Binding Releases}" />
-      </Border>
       <Border IsVisible="{Binding HasExport}">
         <views:DiagnosticExportView DataContext="{Binding Export}" />
       </Border>

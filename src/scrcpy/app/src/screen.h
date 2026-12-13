@@ -124,6 +124,7 @@ struct sc_screen_params {
     struct sc_mouse_bindings mouse_bindings;
     bool legacy_paste;
     bool clipboard_autosync;
+    bool clipboard_sync_on_copy;
     uint8_t shortcut_mods; // OR of enum sc_shortcut_mod values
     const struct sc_shortcut_bindings *shortcut_bindings;
 

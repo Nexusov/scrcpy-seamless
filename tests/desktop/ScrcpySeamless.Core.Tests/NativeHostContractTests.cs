@@ -7,9 +7,26 @@ using Xunit;
 
 namespace ScrcpySeamless.Core.Tests;
 
-/// <summary>Protects the typed native launch snapshot without starting a process.</summary>
+/// <summary>Protects the typed native host contract without starting a process.</summary>
 public sealed class NativeHostContractTests
 {
+    [Fact]
+    public void TerminalFailureMustMatchTheOwnedSessionAndEntireCompletion()
+    {
+        SessionId owner = SessionId.New();
+        NativeExit exit = new(owner, NativeTerminationReason.NativeFailure);
+        NativeStopException failed = new(NativeStopFailure.TerminalFailure, exit);
+
+        Assert.True(failed.MatchesTerminalFailure(owner, new NativeExit(owner, NativeTerminationReason.NativeFailure)));
+        Assert.False(failed.MatchesTerminalFailure(SessionId.New(), exit));
+        Assert.False(failed.MatchesTerminalFailure(owner,
+            new NativeExit(owner, NativeTerminationReason.NativeFailure, CoreErrorCode.ConnectionFailed)));
+        Assert.False(new NativeStopException(NativeStopFailure.Escalated, exit).MatchesTerminalFailure(owner, exit));
+        NativeExit closed = new(owner, NativeTerminationReason.WindowClosed);
+        Assert.False(new NativeStopException(NativeStopFailure.TerminalFailure, closed)
+            .MatchesTerminalFailure(owner, closed));
+    }
+
     /// <summary>Launch input remains stable after caller preferences change or JSON is disposed.</summary>
     [Fact]
     public void StartRequestCapturesMirroringOptions()

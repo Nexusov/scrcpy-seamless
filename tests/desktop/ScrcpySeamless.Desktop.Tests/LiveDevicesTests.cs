@@ -11,6 +11,37 @@ namespace ScrcpySeamless.Desktop.Tests;
 /// <summary>Protects explicit device selection and secret-free pairing presentation.</summary>
 public sealed class LiveDevicesTests
 {
+    [Fact]
+    public async Task DoctorSeparatesWirelessDiscoveryFromAdbAndNeverPairsOrConnects()
+    {
+        FakeGateway gateway = new()
+        {
+            Devices = AdbResult<IReadOnlyList<AdbDevice>>.Success(
+                [new AdbDevice("synthetic-selector", AdbDeviceState.Unauthorized, "Test", AdbTransportKind.Usb)]),
+            Services = AdbResult<IReadOnlyList<AdbMdnsService>>.Error(AdbFailureKind.MdnsUnavailable),
+        };
+        var devices = CreateDevices(gateway);
+        devices.DoctorOpen = true;
+        Assert.Equal(0, gateway.DiscoveryCalls);
+        await devices.RefreshAsync(TestContext.Current.CancellationToken);
+        devices.SelectedDeviceChoice = Assert.Single(devices.ObservedDevices);
+        Assert.Contains(devices.DoctorRows, row => row.Value.Contains("authorization", StringComparison.Ordinal));
+        Assert.Contains(devices.DoctorRows, row => row.Value.Contains("mDNS is unavailable", StringComparison.Ordinal));
+        Assert.DoesNotContain(devices.DoctorRows, row => row.Value.Contains("synthetic-selector", StringComparison.Ordinal));
+
+        gateway.Devices = AdbResult<IReadOnlyList<AdbDevice>>.Error(AdbFailureKind.TimedOut);
+        gateway.Services = AdbResult<IReadOnlyList<AdbMdnsService>>.Success(
+            [new("private-pair", AdbServiceKind.Pairing, NetworkEndpoint.Parse("private.local:41000"))]);
+        await devices.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.Contains(devices.DoctorRows, row => row.Value.Contains("timed out", StringComparison.Ordinal));
+        Assert.Contains(devices.DoctorRows, row => row.Value.Contains("Pairing service found", StringComparison.Ordinal));
+        Assert.DoesNotContain(devices.DoctorRows, row => row.Value.Contains("private", StringComparison.Ordinal));
+        Assert.Null(devices.SelectedObservedDevice);
+        Assert.Equal(2, gateway.ServiceCalls);
+        Assert.Equal(0, gateway.PairingCalls);
+        Assert.Null(gateway.ConnectedEndpoint);
+    }
+
     /// <summary>A USB-scoped transport ID can recover a route omitted from Windows long listings.</summary>
     [Fact]
     public async Task MissingUsbPathUsesScopedEvidenceBeforeExplicitProfileAssociation()

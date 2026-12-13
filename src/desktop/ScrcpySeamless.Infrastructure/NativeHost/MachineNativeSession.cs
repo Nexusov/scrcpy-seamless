@@ -9,7 +9,7 @@ using ScrcpySeamless.Infrastructure.NativeProtocol;
 namespace ScrcpySeamless.Infrastructure.NativeHost;
 
 /// <summary>Owns exactly one native process and its bounded binary channel.</summary>
-public sealed class MachineNativeSession : INativeInteractiveSession, INativeHandshakeEvidence
+public sealed class MachineNativeSession : INativeInteractiveSession, INativeHandshakeEvidence, INativeExitEvidence
 {
     private const int MaximumQueuedFrames = 32;
     private const int MaximumQueuedBytes = 2_097_152;
@@ -56,6 +56,7 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
     private Task? stopTask;
     private Task? disposeTask;
     private Task? settleTask;
+    private volatile bool exitObserved;
     private Exception? channelFailure;
     private NativeTerminationReason? observedReason;
     private ulong nextRequestId = 1;
@@ -72,6 +73,8 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
     public SessionId SessionId { get; }
     public int ProcessId { get; }
     public Task<NativeExit> Completion => completion;
+    /// <summary>Confirms process exit only. Disposal still has to join the owned I/O and deadlines.</summary>
+    public bool ExactChildExitObserved => exitObserved;
     /// <summary>Returns retained accepted negotiation after readiness without reading the lifecycle stream.</summary>
     public NativeHandshakeObservation? AcceptedHandshake
     {
@@ -97,18 +100,6 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
         lifecycle.Reader.ReadAllAsync(cancellationToken);
     public string StandardError { get; private set; } = string.Empty;
     public bool StandardErrorTruncated { get; private set; }
-
-    /// <summary>Classifies a Stop that did not end with an observed clean native lifecycle.</summary>
-    public enum StopFailure { Escalated, TerminalFailure, SettlementFailed }
-
-    /// <summary>Reports failed graceful Stop while retaining the exact native exit observation.</summary>
-    public sealed class StopException(
-        StopFailure failure, NativeExit? exit, Exception? cause = null)
-        : Exception($"Native machine Stop failed: {failure}.", cause)
-    {
-        public StopFailure Failure { get; } = failure;
-        public NativeExit? Exit { get; } = exit;
-    }
 
     /// <summary>Identifies a command displaced by an already observed terminal lifecycle.</summary>
     private sealed class TerminalCommandException : IOException
@@ -323,17 +314,17 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
             Exception cause = gracefulFailure is null
                 ? settlementFailure
                 : new AggregateException(gracefulFailure, settlementFailure);
-            throw new StopException(StopFailure.SettlementFailed, null, cause);
+            throw new NativeStopException(NativeStopFailure.SettlementFailed, null, cause);
         }
 
         if (gracefulFailure is not null)
         {
-            throw new StopException(StopFailure.Escalated, exit, gracefulFailure);
+            throw new NativeStopException(NativeStopFailure.Escalated, exit, gracefulFailure);
         }
 
         if (exit.Reason == NativeTerminationReason.NativeFailure)
         {
-            throw new StopException(StopFailure.TerminalFailure, exit);
+            throw new NativeStopException(NativeStopFailure.TerminalFailure, exit);
         }
     }
 
@@ -401,13 +392,14 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
         {
             await StopAsync(NativeTerminationReason.ApplicationShutdown, CancellationToken.None);
         }
-        catch (StopException) when (process.HasExited)
+        catch (NativeStopException) when (process.HasExited)
         {
             // Stop already reported its failure; disposal can still release the settled exact child.
         }
 
         await SettleIoAsync();
         await SettleDeadlinesAsync();
+        lifecycle.Writer.TryComplete();
         process.Dispose();
         lifetimeCancellation.Dispose();
         disposed = true;
@@ -872,6 +864,7 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
         }
 
         await exit.WaitAsync(ForcedStopTimeout);
+        exitObserved = true;
         await SettleIoAsync();
         bool missingTerminal;
 
@@ -903,7 +896,12 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
     {
         lock (gate)
         {
-            settleTask ??= SettleIoCoreAsync();
+            // A timed-out join is not a permanent failure of the underlying reader or writer.
+            if (settleTask is null || settleTask.IsFaulted)
+            {
+                settleTask = SettleIoCoreAsync();
+            }
+
             return settleTask;
         }
     }

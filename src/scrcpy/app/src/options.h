@@ -44,6 +44,8 @@ enum sc_codec {
     SC_CODEC_H264,
     SC_CODEC_H265,
     SC_CODEC_AV1,
+    SC_CODEC_VP8,
+    SC_CODEC_VP9,
     SC_CODEC_OPUS,
     SC_CODEC_AAC,
     SC_CODEC_FLAC,
@@ -53,6 +55,12 @@ enum sc_codec {
 enum sc_video_source {
     SC_VIDEO_SOURCE_DISPLAY,
     SC_VIDEO_SOURCE_CAMERA,
+};
+
+enum sc_hwdec_mode {
+    SC_HWDEC_DISABLED,
+    SC_HWDEC_AUTO,
+    SC_HWDEC_D3D11VA,
 };
 
 enum sc_audio_source {
@@ -258,6 +266,7 @@ struct scrcpy_options {
     enum sc_log_level log_level;
     enum sc_codec video_codec;
     enum sc_codec audio_codec;
+    enum sc_hwdec_mode hwdec;
     enum sc_video_source video_source;
     enum sc_audio_source audio_source;
     enum sc_record_format record_format;
@@ -312,6 +321,7 @@ struct scrcpy_options {
     bool window_aspect_ratio_lock;
     bool window_borderless;
     bool mipmaps;
+    bool no_terminal_title;
     bool stay_awake;
     bool force_adb_forward;
     bool disable_screensaver;
@@ -319,6 +329,7 @@ struct scrcpy_options {
     bool legacy_paste;
     bool power_off_on_close;
     bool clipboard_autosync;
+    bool clipboard_sync_on_copy;
     bool downsize_on_error;
     bool tcpip;
     const char *tcpip_dst;
@@ -348,6 +359,7 @@ struct scrcpy_options {
     bool camera_torch;
     bool keep_active;
     bool flex_display;
+    bool ignore_video_encoder_constraints;
 };
 
 extern const struct scrcpy_options scrcpy_options_default;

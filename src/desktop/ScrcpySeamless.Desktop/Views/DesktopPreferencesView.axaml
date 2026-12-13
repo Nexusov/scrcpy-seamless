@@ -3,21 +3,30 @@
              xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
              x:Class="ScrcpySeamless.Desktop.Views.DesktopPreferencesView"
              x:DataType="vm:DesktopPreferencesViewModel">
-  <Grid RowDefinitions="Auto,*,Auto"
+  <UserControl.Styles>
+    <Style Selector="Border.colorSwatch">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TextMutedBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="*,Auto"
         RowSpacing="{DynamicResource SectionGap}">
-    <StackPanel Grid.Row="0" Spacing="5">
-      <TextBlock Classes="pageTitle" Text="{Binding Title}" TextWrapping="Wrap" />
-      <TextBlock Classes="muted" Text="{Binding Subtitle}" />
-      <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}"
-                 TextWrapping="Wrap" AutomationProperties.AutomationId="preferences.status" />
-      <TextBlock Text="{Binding ValidationMessage}" IsVisible="{Binding HasValidation}"
-                 Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap"
-                 AutomationProperties.AutomationId="preferences.validation" />
-    </StackPanel>
-
-    <ScrollViewer Name="PreferencesScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Spacing="18" IsEnabled="{Binding CanEdit}">
-        <Border Classes="card">
+    <ScrollViewer Name="PreferencesScroll" Grid.Row="0" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="18">
+        <StackPanel Spacing="5">
+          <TextBlock Classes="pageTitle" Text="{Binding Title}" TextWrapping="Wrap" />
+          <TextBlock Classes="muted" Text="{Binding Subtitle}" />
+          <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}"
+                     TextWrapping="Wrap" AutomationProperties.AutomationId="preferences.status" />
+          <TextBlock Text="{Binding ValidationMessage}" IsVisible="{Binding HasValidation}"
+                     Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap"
+                     AutomationProperties.AutomationId="preferences.validation" />
+        </StackPanel>
+        <Border Classes="card" IsEnabled="{Binding CanEdit}">
           <StackPanel Spacing="12">
             <TextBlock Classes="sectionTitle" Text="{Binding AppearanceLabel}" />
             <TextBlock Text="{Binding ThemeLabel}" />
@@ -25,9 +34,34 @@
                       AutomationProperties.AutomationId="preferences.theme"
                       AutomationProperties.Name="{Binding ThemeLabel}" />
             <TextBlock Text="{Binding AccentLabel}" />
-            <TextBox Text="{Binding AccentColor, Mode=TwoWay}" PlaceholderText="#RRGGBB"
-                     AutomationProperties.AutomationId="preferences.accent"
-                     AutomationProperties.Name="{Binding AccentLabel}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Text="{Binding AccentColor, Mode=TwoWay}" PlaceholderText="#RRGGBB"
+                       AutomationProperties.AutomationId="preferences.accent"
+                       AutomationProperties.Name="{Binding AccentLabel}" />
+              <Border Name="AccentSwatch" Grid.Column="1" Classes="colorSwatch" Background="{DynamicResource AccentBrush}" />
+            </Grid>
+            <TextBlock Text="{Binding BackgroundLabel}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Text="{Binding BackgroundColor, Mode=TwoWay}" PlaceholderText="#RRGGBB"
+                       AutomationProperties.AutomationId="preferences.background"
+                       AutomationProperties.Name="{Binding BackgroundLabel}" />
+              <Border Name="BackgroundSwatch" Grid.Column="1" Classes="colorSwatch" Background="{DynamicResource CanvasBrush}" />
+            </Grid>
+            <TextBlock Text="{Binding SurfaceLabel}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Text="{Binding SurfaceColor, Mode=TwoWay}" PlaceholderText="#RRGGBB"
+                       AutomationProperties.AutomationId="preferences.surface"
+                       AutomationProperties.Name="{Binding SurfaceLabel}" />
+              <Border Name="SurfaceSwatch" Grid.Column="1" Classes="colorSwatch" Background="{DynamicResource SurfaceBrush}" />
+            </Grid>
+            <TextBlock Text="{Binding TextColorLabel}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Text="{Binding TextColor, Mode=TwoWay}" PlaceholderText="#RRGGBB"
+                       AutomationProperties.AutomationId="preferences.textColor"
+                       AutomationProperties.Name="{Binding TextColorLabel}" />
+              <Border Name="TextSwatch" Grid.Column="1" Classes="colorSwatch" Background="{DynamicResource TextPrimaryBrush}" />
+            </Grid>
+            <TextBlock Text="{Binding PaletteHint}" Classes="muted" />
             <TextBlock Text="{Binding FontLabel}" />
             <TextBox Text="{Binding FontFamily, Mode=TwoWay}" PlaceholderText="System default"
                      AutomationProperties.AutomationId="preferences.font"
@@ -42,7 +76,7 @@
           </StackPanel>
         </Border>
 
-        <Border Classes="card">
+        <Border Classes="card" IsEnabled="{Binding CanEdit}">
           <StackPanel Spacing="12">
             <TextBlock Classes="sectionTitle" Text="{Binding ShortcutsLabel}" />
             <TextBlock Text="{Binding FocusSearchLabel}" />
@@ -60,22 +94,24 @@
             <TextBlock Text="{Binding UnboundHint}" Classes="muted" />
           </StackPanel>
         </Border>
+        <WrapPanel>
+          <Button Content="{Binding ResetLabel}" Command="{Binding ResetCommand}"
+                  IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="preferences.reset"
+                  AutomationProperties.Name="{Binding ResetLabel}" Margin="0,0,8,8" />
+          <Button Content="{Binding ReloadLabel}" Click="OnReloadClicked"
+                  IsEnabled="{Binding CanReload}" AutomationProperties.AutomationId="preferences.reload"
+                  AutomationProperties.Name="{Binding ReloadLabel}" Margin="0,0,8,8" />
+        </WrapPanel>
       </StackPanel>
     </ScrollViewer>
 
-    <WrapPanel Grid.Row="2" Orientation="Horizontal">
+    <WrapPanel Grid.Row="1" Orientation="Horizontal">
       <Button Name="PreferencesApply" Content="{Binding ApplyLabel}" Click="OnApplyClicked"
               IsEnabled="{Binding CanApply}" AutomationProperties.AutomationId="preferences.apply"
               AutomationProperties.Name="{Binding ApplyLabel}" Margin="0,0,8,8" />
       <Button Content="{Binding CancelLabel}" Command="{Binding CancelCommand}"
               IsEnabled="{Binding CanCancel}" AutomationProperties.AutomationId="preferences.cancel"
               AutomationProperties.Name="{Binding CancelLabel}" Margin="0,0,8,8" />
-      <Button Content="{Binding ResetLabel}" Command="{Binding ResetCommand}"
-              IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="preferences.reset"
-              AutomationProperties.Name="{Binding ResetLabel}" Margin="0,0,8,8" />
-      <Button Content="{Binding ReloadLabel}" Click="OnReloadClicked"
-              IsEnabled="{Binding CanReload}" AutomationProperties.AutomationId="preferences.reload"
-              AutomationProperties.Name="{Binding ReloadLabel}" Margin="0,0,8,8" />
     </WrapPanel>
   </Grid>
 </UserControl>

@@ -69,8 +69,9 @@ __wrap_sc_controller_join(struct sc_controller *controller);
 void
 __wrap_sc_controller_destroy(struct sc_controller *controller);
 bool
-__wrap_sc_file_pusher_init(struct sc_file_pusher *pusher, const char *serial,
-                           const char *target);
+__wrap_sc_file_pusher_init(struct sc_file_pusher *pusher,
+                           struct sc_controller *controller,
+                           const char *serial, const char *target);
 void
 __wrap_sc_file_pusher_destroy(struct sc_file_pusher *pusher);
 bool
@@ -241,8 +242,8 @@ bool __real_sc_mutex_init(sc_mutex *mutex);
 bool __real_sc_controller_init(struct sc_controller *, sc_socket,
                                 const struct sc_controller_callbacks *, void *);
 void __real_sc_controller_destroy(struct sc_controller *);
-bool __real_sc_file_pusher_init(struct sc_file_pusher *, const char *,
-                                 const char *);
+bool __real_sc_file_pusher_init(struct sc_file_pusher *, struct sc_controller *,
+                                const char *, const char *);
 void __real_sc_file_pusher_destroy(struct sc_file_pusher *);
 bool __real_sc_recorder_init(struct sc_recorder *, const char *,
                               enum sc_record_format, bool, bool,
@@ -539,12 +540,13 @@ __wrap_sc_controller_destroy(struct sc_controller *controller) {
 
 /** Exercise lazy file-pusher initialization without ever requesting a transfer. */
 bool
-__wrap_sc_file_pusher_init(struct sc_file_pusher *pusher, const char *serial,
-                           const char *target) {
+__wrap_sc_file_pusher_init(struct sc_file_pusher *pusher,
+                           struct sc_controller *controller,
+                           const char *serial, const char *target) {
     if (current_failure == FAIL_FILE_PUSHER_INIT) {
         return false;
     }
-    bool initialized = __real_sc_file_pusher_init(pusher, serial, target);
+    bool initialized = __real_sc_file_pusher_init(pusher, controller, serial, target);
 
     if (initialized) {
         ++resources[RESOURCE_FILE_PUSHER].acquired;

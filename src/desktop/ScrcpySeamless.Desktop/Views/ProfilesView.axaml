@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl Classes="workspace" xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
              x:Class="ScrcpySeamless.Desktop.Views.ProfilesView"
@@ -13,7 +13,7 @@
       <Border Classes="card">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-            <TextBlock Classes="sectionTitle" Text="{Binding ListLabel}" VerticalAlignment="Center" />
+            <TextBlock Classes="sectionTitle" Text="{Binding ListLabel}" TextWrapping="Wrap" VerticalAlignment="Center" />
             <Button Grid.Column="1" Content="{Binding AddLabel}" Command="{Binding NewCommand}"
                     IsEnabled="{Binding CanEdit}"
                     AutomationProperties.AutomationId="profiles.add" />
@@ -78,9 +78,12 @@
           <!-- The selected ADB route only edits this detached buffer; persistence stays explicit. -->
           <StackPanel Spacing="6" IsVisible="{Binding HasObservedTransportSource}">
             <TextBlock Text="{Binding ObservedTransportHint}" TextWrapping="Wrap" Classes="muted" />
-            <Button Content="{Binding UseObservedTransportLabel}" Command="{Binding UseObservedTransportCommand}"
+            <Button Command="{Binding UseObservedTransportCommand}"
                     IsEnabled="{Binding CanEdit}" HorizontalAlignment="Left"
-                    AutomationProperties.AutomationId="profiles.useObservedTransport" />
+                    AutomationProperties.Name="{Binding UseObservedTransportLabel}"
+                    AutomationProperties.AutomationId="profiles.useObservedTransport">
+              <TextBlock Text="{Binding UseObservedTransportLabel}" TextWrapping="Wrap" />
+            </Button>
           </StackPanel>
           <TextBlock Text="{Binding ValidationMessage}" IsVisible="{Binding HasValidation}"
                      TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -101,11 +104,17 @@
           </WrapPanel>
         </StackPanel>
       </Border>
+      <CheckBox IsVisible="{Binding !IsPreview}" AutomationProperties.Name="{Binding ReconnectLabel}"
+                IsEnabled="{Binding CanEdit}" IsChecked="{Binding Workspace.Reconnect, Mode=TwoWay}"
+                AutomationProperties.AutomationId="profiles.reconnect">
+        <TextBlock Text="{Binding ReconnectLabel}" TextWrapping="Wrap" />
+      </CheckBox>
       <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Classes="muted" />
       <WrapPanel IsVisible="{Binding !IsPreview}" Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
         <Button Content="{Binding ApplyLabel}" Click="OnApplyClicked" IsEnabled="{Binding CanApply}"
                 AutomationProperties.AutomationId="profiles.apply" />
-        <Button Content="{Binding CancelLabel}" Command="{Binding CancelCommand}" IsEnabled="{Binding CanCancel}"
+        <Button Content="{Binding DiscardProfilesLabel}" Command="{Binding DiscardProfilesCommand}"
+                IsEnabled="{Binding CanDiscardProfiles}"
                 AutomationProperties.AutomationId="profiles.cancelConfiguration" />
       </WrapPanel>
       <TextBlock Text="{Binding PreviewLabel}" IsVisible="{Binding IsPreview}" Classes="muted" />

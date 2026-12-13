@@ -47,8 +47,8 @@ if (-not [IO.Path]::IsPathRooted($BuildDirectory)) {
 
 $buildDirectory = [IO.Path]::GetFullPath($BuildDirectory)
 
-if ($NativeTests -and -not $RuntimeDirectory) {
-    throw 'Native tests require -RuntimeDirectory with the matching runtime DLLs.'
+if (($NativeTests -or $PortableRelease) -and -not $RuntimeDirectory) {
+    throw 'Native tests and portable release builds require -RuntimeDirectory with the matching runtime DLLs.'
 }
 $configuration = @{
     compiler = 'gcc'
@@ -119,6 +119,22 @@ try {
     if ($RuntimeDirectory) {
         $resolvedRuntimeDirectory = (Resolve-Path -LiteralPath $RuntimeDirectory -ErrorAction Stop).ProviderPath
         $env:PATH = $resolvedRuntimeDirectory + [IO.Path]::PathSeparator + $env:PATH
+    }
+
+    if ($PortableRelease) {
+        $portableImports = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'portable-runtime.json') -Raw |
+            ConvertFrom-Json).Imports
+        $linkedImports = @($portableImports.PSObject.Properties | Where-Object {
+            $_.Name -cmatch '^(SDL3|avcodec-\d+|avformat-\d+|avutil-\d+|swresample-\d+)\.dll$'
+        })
+
+        foreach ($entry in $linkedImports) {
+            $runtimeFile = Join-Path $resolvedRuntimeDirectory $entry.Name
+
+            if ((Get-FileHash -LiteralPath $runtimeFile).Hash.ToLowerInvariant() -cne $entry.Value.Sha256) {
+                throw "Portable release runtime differs from its reviewed import: $($entry.Name)"
+            }
+        }
     }
 
     $env:CC = ConvertTo-ToolCommand (Resolve-BuildTool $configuration.compiler)
@@ -216,6 +232,19 @@ try {
 
     if (!(Test-Path -LiteralPath $compiledExecutable -PathType Leaf)) {
         throw "The compiled executable was not found: $compiledExecutable"
+    }
+
+    if ($PortableRelease) {
+        $objdump = Resolve-BuildTool 'objdump.exe'
+        $imports = @(& $objdump '-p' $compiledExecutable | ForEach-Object {
+            if ($_ -match '^\s*DLL Name:\s+(.+)$') { $Matches[1] }
+        })
+
+        if ($LASTEXITCODE -or @($linkedImports.Name | Where-Object { $_ -notin $imports }).Count -or
+            @($imports | Where-Object { $_ -match '^(avcodec|avformat|avutil|swresample)-\d+\.dll$' -and
+                $_ -notin $linkedImports.Name }).Count) {
+            throw 'Native client imports do not match the selected portable FFmpeg and SDL ABI.'
+        }
     }
 
     New-Item -ItemType Directory -Path $distributionDirectory -Force | Out-Null

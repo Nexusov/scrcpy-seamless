@@ -182,7 +182,10 @@ public sealed class ConnectionPlan
         DeviceProfile profile,
         ConnectionPolicy policy,
         out ConnectionPlan? plan,
-        out ValidationIssue? issue)
+        out ValidationIssue? issue) => TryCreate(profile, policy, out plan, out issue, null);
+
+    internal static bool TryCreate(DeviceProfile profile, ConnectionPolicy policy,
+        out ConnectionPlan? plan, out ValidationIssue? issue, TransportKind? selected)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(policy);
@@ -208,6 +211,13 @@ public sealed class ConnectionPlan
             TransportPreference.Network => network,
             _ => null,
         };
+
+        // With fallback enabled, the serializer orders the two eligible routes.
+        // Otherwise the explicitly matched route must be the sole candidate.
+        if (!profile.Connection.AllowFallback && selected.HasValue)
+        {
+            preferred = selected == TransportKind.Usb ? usb : network;
+        }
 
         if (preferred is null)
         {

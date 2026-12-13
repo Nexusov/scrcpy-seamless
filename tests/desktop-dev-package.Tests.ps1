@@ -7,8 +7,8 @@ $packager = Join-Path $repositoryDirectory 'scripts\package-desktop-device-dev.p
 $sourceSha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 $runtimeNames = @(
     'scrcpy.exe', 'scrcpy-server', 'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll',
-    'SDL3.dll', 'avcodec-62.dll', 'avformat-62.dll', 'avutil-60.dll',
-    'swresample-6.dll', 'scrcpy.png', 'disconnected.png'
+    'SDL3.dll', 'avcodec-63.dll', 'avformat-63.dll', 'avutil-61.dll',
+    'swresample-7.dll', 'scrcpy.png', 'disconnected.png'
 )
 $noticeNames = @(
     'Android-Platform-Tools-NOTICE.txt', 'dav1d-COPYING.txt',
@@ -23,7 +23,7 @@ $fixtureRoot = Join-Path ([IO.Path]::GetTempPath()) ('scrcpy desktop package tes
 
 # Build only synthetic bytes; no test invokes ADB, native mirroring or a published Desktop executable.
 function New-SyntheticPackage {
-    param([string]$Directory)
+    param([string]$Directory, [switch]$LegacyAbi)
 
     New-Item -ItemType Directory -Path (Join-Path $Directory 'runtime'), (Join-Path $Directory 'licenses') -Force | Out-Null
     foreach ($name in @('ScrcpySeamless.Desktop.exe', 'ScrcpySeamless.Desktop.dll',
@@ -40,7 +40,14 @@ function New-SyntheticPackage {
     $hashes = [ordered]@{}
     $origins = [ordered]@{}
 
-    foreach ($name in $runtimeNames) {
+    $names = $runtimeNames
+
+    if ($LegacyAbi) {
+        $names = $runtimeNames -replace 'avcodec-63', 'avcodec-62' -replace 'avformat-63', 'avformat-62' `
+            -replace 'avutil-61', 'avutil-60' -replace 'swresample-7', 'swresample-6'
+    }
+
+    foreach ($name in $names) {
         $path = Join-Path $Directory ('runtime\' + $name)
         Set-Content -LiteralPath $path -Value ('synthetic:' + $name) -Encoding UTF8
         $hashes[$name] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -142,7 +149,7 @@ try {
     Assert-RejectedPackage -Directory $missingNotice -Archive (Join-Path $fixtureRoot 'notice.zip')
 
     $legacyRuntime = Join-Path $fixtureRoot 'legacy runtime'
-    New-SyntheticPackage -Directory $legacyRuntime
+    New-SyntheticPackage -Directory $legacyRuntime -LegacyAbi
     $legacyManifestPath = Join-Path $legacyRuntime 'runtime\runtime-dev-manifest.json'
     $legacyManifest = Get-Content -LiteralPath $legacyManifestPath -Raw | ConvertFrom-Json
     $legacyManifest.PSObject.Properties.Remove('MachineContract')

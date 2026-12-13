@@ -129,7 +129,7 @@ public sealed partial class DeviceSessionViewModelTests
                 NativeLifecycleEventType.SessionStopped }, final.Events.Select(item => item.EventType));
             Assert.Equal(SessionCleanupIntent.AutomaticTerminal, final.Cleanup.Intent);
             Assert.Equal(SessionStopCallState.Failed, final.Cleanup.StopCallState);
-            Assert.Equal(MachineNativeSession.StopFailure.TerminalFailure, final.Cleanup.StopFailure);
+            Assert.Equal(NativeStopFailure.TerminalFailure, final.Cleanup.StopFailure);
             Assert.Equal((0, 0), scenario.Native.OwnedCommandCounts);
             // The fixture never reads or acknowledges a Stop; managed queued/written state remains unknown.
             Assert.False(scenario.WireStopReceived.WaitOne(TimeSpan.Zero));
@@ -163,9 +163,9 @@ public sealed partial class DeviceSessionViewModelTests
             Assert.Null(scenario.Actions.ProcessId);
             Assert.Equal(new[] { NativeLifecycleEventType.NativeReady, NativeLifecycleEventType.FatalError,
                 NativeLifecycleEventType.SessionStopped }, scenario.Actions.RecentLifecycleEvents.Select(item => item.EventType));
-            MachineNativeSession.StopException terminalFailure = await Assert.ThrowsAsync<MachineNativeSession.StopException>(
+            NativeStopException terminalFailure = await Assert.ThrowsAsync<NativeStopException>(
                 () => scenario.Native.StopAsync(NativeTerminationReason.NativeFailure, CancellationToken.None));
-            Assert.Equal(MachineNativeSession.StopFailure.TerminalFailure, terminalFailure.Failure);
+            Assert.Equal(NativeStopFailure.TerminalFailure, terminalFailure.Failure);
             Assert.Equal(result, terminalFailure.Exit);
             // Repeated real disposal proves settlement and resource release, not just process disappearance.
             await scenario.Native.DisposeAsync();
@@ -176,7 +176,7 @@ public sealed partial class DeviceSessionViewModelTests
             Assert.Equal(result, final.TerminalResult);
             Assert.Equal(SessionCleanupIntent.AutomaticTerminal, final.Cleanup.Intent);
             Assert.Equal(SessionStopCallState.Failed, final.Cleanup.StopCallState);
-            Assert.Equal(MachineNativeSession.StopFailure.TerminalFailure, final.Cleanup.StopFailure);
+            Assert.Equal(NativeStopFailure.TerminalFailure, final.Cleanup.StopFailure);
             Assert.Equal(SessionCleanupState.NotStarted, initial.Cleanup.State);
             Assert.Equal(SessionCleanupState.InProgress, stopping.Cleanup.State);
             Assert.Single(initial.Events);
@@ -236,7 +236,7 @@ public sealed partial class DeviceSessionViewModelTests
             SessionEvidenceSnapshot final = scenario.Actions.CaptureSessionEvidence();
             Assert.Equal(SessionCleanupIntent.ExplicitStop, final.Cleanup.Intent);
             Assert.Equal(SessionStopCallState.Failed, final.Cleanup.StopCallState);
-            Assert.Equal(MachineNativeSession.StopFailure.TerminalFailure, final.Cleanup.StopFailure);
+            Assert.Equal(NativeStopFailure.TerminalFailure, final.Cleanup.StopFailure);
             Assert.Equal(NativeTerminationReason.NativeFailure, final.TerminalResult?.Reason);
             Assert.True(final.Cleanup.OwnershipReleased);
         });
@@ -302,9 +302,9 @@ public sealed partial class DeviceSessionViewModelTests
             scenario.TerminalTrigger.Set();
             await scenario.AwaitWireStopAsync();
             await AwaitReleasedMachineStatusAsync(scenario.Actions);
-            MachineNativeSession.StopException failure = await Assert.ThrowsAsync<MachineNativeSession.StopException>(
+            NativeStopException failure = await Assert.ThrowsAsync<NativeStopException>(
                 () => scenario.Native.StopAsync(NativeTerminationReason.NativeFailure, CancellationToken.None));
-            Assert.Equal(MachineNativeSession.StopFailure.Escalated, failure.Failure);
+            Assert.Equal(NativeStopFailure.Escalated, failure.Failure);
             Assert.Equal(NativeTerminationReason.NativeFailure, failure.Exit?.Reason);
             Assert.Equal("Native cleanup failed (Escalated); the exact child exited and was released.",
                 scenario.Actions.Status);
@@ -313,7 +313,7 @@ public sealed partial class DeviceSessionViewModelTests
             Assert.Equal(SessionCleanupIntent.AutomaticTerminal, final.Cleanup.Intent);
             Assert.Equal(SessionCleanupState.Succeeded, final.Cleanup.State);
             Assert.Equal(SessionStopCallState.Failed, final.Cleanup.StopCallState);
-            Assert.Equal(MachineNativeSession.StopFailure.Escalated, final.Cleanup.StopFailure);
+            Assert.Equal(NativeStopFailure.Escalated, final.Cleanup.StopFailure);
             Assert.Equal(SessionCleanupFailureCategory.StopOperation, final.Cleanup.FailureCategory);
             Assert.True(final.Cleanup.OwnershipReleased);
         });
@@ -332,6 +332,7 @@ public sealed partial class DeviceSessionViewModelTests
         Assert.Equal(["focus-window", "lifecycle-v1", "stop"], handshake.Capabilities);
         Assert.Equal(scenario.Native.SessionId.Value, snapshot.SessionId);
         Assert.Equal(scenario.Native.ProcessId, snapshot.ProcessId);
+        Assert.Equal(snapshot.ProcessId, scenario.Actions.ProcessId);
         Assert.True(snapshot.NativeReadyObserved);
         Assert.Equal(SessionCompletionState.InProgress, snapshot.CompletionState);
         Assert.Null(snapshot.TerminalResult);
@@ -548,9 +549,10 @@ public sealed partial class DeviceSessionViewModelTests
 
     /// <summary>Injects only a disposal fault while forwarding real process completion and lifecycle.</summary>
     private sealed class FailedDisposalSession(MachineNativeSession native) : INativeInteractiveSession,
-        INativeHandshakeEvidence
+        INativeHandshakeEvidence, INativeExitEvidence
     {
         public SessionId SessionId => native.SessionId;
+        public bool ExactChildExitObserved => native.ExactChildExitObserved;
         public int ProcessId => native.ProcessId;
         public NativeHandshakeObservation? AcceptedHandshake => native.AcceptedHandshake;
         public Task<NativeExit> Completion => native.Completion;
@@ -565,9 +567,10 @@ public sealed partial class DeviceSessionViewModelTests
 
     /// <summary>Orders real completion, consumer delivery and disposal without changing machine results.</summary>
     private sealed class CompletionFirstSession(MachineNativeSession native) : INativeInteractiveSession,
-        INativeHandshakeEvidence
+        INativeHandshakeEvidence, INativeExitEvidence
     {
         public SessionId SessionId => native.SessionId;
+        public bool ExactChildExitObserved => native.ExactChildExitObserved;
         public int ProcessId => native.ProcessId;
         public NativeHandshakeObservation? AcceptedHandshake => native.AcceptedHandshake;
         public Task<NativeExit> Completion => native.Completion;

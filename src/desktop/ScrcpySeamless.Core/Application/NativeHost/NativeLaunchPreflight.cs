@@ -68,12 +68,12 @@ public static class NativeLaunchPreflight
             return Failed(NativeLaunchFailure.TargetDoesNotMatchProfile);
         }
 
-        if (!ConnectionPlan.TryCreate(profile, ConnectionPolicy.Default, out ConnectionPlan? plan, out _))
+        if (!ConnectionPlan.TryCreate(profile, ConnectionPolicy.Default, out ConnectionPlan? plan, out _, transport))
         {
             return Failed(NativeLaunchFailure.InvalidConnectionPlan);
         }
 
-        OptionSelectionResult options = OptionSelectionValidator.Evaluate(configuration.Mirroring);
+        OptionSelectionResult options = OptionSelectionValidator.EvaluateForDesktop(configuration.Mirroring);
 
         if (!options.IsValid)
         {

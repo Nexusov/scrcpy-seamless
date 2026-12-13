@@ -11,11 +11,11 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$runtimeNames = @(
-    'scrcpy.exe', 'scrcpy-server', 'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll',
-    'SDL3.dll', 'avcodec-62.dll', 'avformat-62.dll', 'avutil-60.dll',
-    'swresample-6.dll', 'scrcpy.png', 'disconnected.png'
-)
+$catalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'portable-runtime.json') -Raw | ConvertFrom-Json
+$legacyCatalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'portable-runtime-v4.json') -Raw | ConvertFrom-Json
+$runtimeNames = @($catalog.SourceBinaries) + @($catalog.Imports.PSObject.Properties.Name)
+$legacyRuntimeNames = @($catalog.SourceBinaries) + @($legacyCatalog.Imports.PSObject.Properties.Name)
+$knownRuntimeFiles = @(($runtimeNames + $legacyRuntimeNames) | ForEach-Object { 'runtime/' + $_ })
 $noticeNames = @(
     'Android-Platform-Tools-NOTICE.txt', 'dav1d-COPYING.txt',
     'FFmpeg-LGPL-2.1.txt', 'FFmpeg-LICENSE.md', 'GCC-GPL-3.0.txt',
@@ -42,7 +42,7 @@ function Assert-AllowedPath {
         $RelativePath -cin @('ScrcpySeamless.Desktop.exe', 'createdump.exe',
             'ScrcpySeamless.Desktop.deps.json', 'ScrcpySeamless.Desktop.runtimeconfig.json')
     $rootNotice = $RelativePath -cin @('LICENSE', 'DEV-BUNDLE-NOTICES.md')
-    $runtimeFile = $RelativePath -cin @($runtimeNames | ForEach-Object { 'runtime/' + $_ }) -or
+    $runtimeFile = $RelativePath -cin $knownRuntimeFiles -or
         $RelativePath -ceq $runtimeManifestName
     $licenseFile = $RelativePath -cin @($noticeNames | ForEach-Object { 'licenses/' + $_ })
 
@@ -93,13 +93,19 @@ function Assert-RuntimeManifest {
     }
 
     $manifest = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+    $selectedNames = $runtimeNames
+
+    if (-not $RequireMachineContract -and $null -ne $manifest.Files -and
+        $null -ne $manifest.Files.PSObject.Properties['avcodec-62.dll']) {
+        $selectedNames = $legacyRuntimeNames
+    }
 
     if ($manifest.SchemaVersion -ne 1 -or $manifest.SourceSha -cne $SourceSha -or
         $manifest.NativeSourceFingerprint -cnotmatch '^[0-9a-f]{64}$' -or
         $manifest.ServerSourceFingerprint -cnotmatch '^[0-9a-f]{64}$' -or
         $null -eq $manifest.Files -or $null -eq $manifest.Origins -or
-        @($manifest.Files.PSObject.Properties).Count -ne $runtimeNames.Count -or
-        @($manifest.Origins.PSObject.Properties).Count -ne $runtimeNames.Count) {
+        @($manifest.Files.PSObject.Properties).Count -ne $selectedNames.Count -or
+        @($manifest.Origins.PSObject.Properties).Count -ne $selectedNames.Count) {
         throw 'Desktop DEV runtime manifest is invalid or has a different source SHA.'
     }
 
@@ -165,9 +171,9 @@ function Assert-RuntimeManifest {
         }
     }
 
-    foreach ($name in $runtimeNames) {
+    foreach ($name in $selectedNames) {
         $file = Join-Path $Directory ('runtime/' + $name)
-        $expectedOrigin = if ($name -in @('scrcpy.exe', 'scrcpy-server')) { 'source-built' } else { 'reviewed-import' }
+        $expectedOrigin = if ($name -cin $catalog.SourceBinaries) { 'source-built' } else { 'reviewed-import' }
         $hash = $manifest.Files.PSObject.Properties[$name].Value
         $origin = $manifest.Origins.PSObject.Properties[$name].Value
 
@@ -178,15 +184,15 @@ function Assert-RuntimeManifest {
         }
     }
 
-    return $null -ne $machineProperty
+    return @{ HasMachine = ($null -ne $machineProperty); Names = $selectedNames }
 }
 
 # Check the required public material and the exact sorted per-file inventory.
 function Assert-PackageContents {
     param([string]$Directory, [bool]$RequireInventory, [bool]$RequireMachineContract)
 
-    $isMachineBundle = Assert-RuntimeManifest -Directory $Directory -RequireMachineContract $RequireMachineContract
-    $requiredNotices = if ($isMachineBundle) {
+    $selection = Assert-RuntimeManifest -Directory $Directory -RequireMachineContract $RequireMachineContract
+    $requiredNotices = if ($selection.HasMachine) {
         $noticeNames
     }
     else {
@@ -196,9 +202,15 @@ function Assert-PackageContents {
         'ScrcpySeamless.Core.dll', 'ScrcpySeamless.Infrastructure.dll',
         'ScrcpySeamless.Desktop.deps.json', 'ScrcpySeamless.Desktop.runtimeconfig.json',
         'LICENSE', 'DEV-BUNDLE-NOTICES.md', $runtimeManifestName) +
-        @($runtimeNames | ForEach-Object { 'runtime/' + $_ }) +
+        @($selection.Names | ForEach-Object { 'runtime/' + $_ }) +
         @($requiredNotices | ForEach-Object { 'licenses/' + $_ })
     $files = @(Get-PackageFiles -Directory $Directory)
+
+    foreach ($name in $files) {
+        if ($name -clike 'runtime/*' -and $name -cnotin $required) {
+            throw "Unexpected runtime ABI component: $name"
+        }
+    }
 
     foreach ($name in $required) {
         if ($name -cnotin $files) {

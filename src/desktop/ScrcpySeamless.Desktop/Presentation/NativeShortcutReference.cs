@@ -11,7 +11,7 @@ public sealed record NativeShortcutRow(string Action, string Gesture, string Con
 /// <summary>A compact group of native gestures for the focused mirror window.</summary>
 public sealed record NativeShortcutGroup(string Title, IReadOnlyList<NativeShortcutRow> Rows);
 
-/// <summary>Presentation reference checked against the bundled scrcpy 4.0 input handler.</summary>
+/// <summary>Presentation reference checked against the bundled Seamless native input handler.</summary>
 public sealed class NativeShortcutReference
 {
     private sealed record ShortcutSpec(string Action, string Gesture, string? Condition = null);

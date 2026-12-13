@@ -108,6 +108,10 @@ sc_controller_push_msg(struct sc_controller *controller,
     bool pushed = false;
 
     sc_mutex_lock(&controller->mutex);
+    if (controller->stopped) {
+        sc_mutex_unlock(&controller->mutex);
+        return false;
+    }
     size_t size = sc_vecdeque_size(&controller->queue);
     if (size < SC_CONTROL_MSG_QUEUE_LIMIT) {
         bool was_empty = sc_vecdeque_is_empty(&controller->queue);

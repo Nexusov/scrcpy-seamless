@@ -19,7 +19,7 @@ enum {
     ID_CAPACITY = 64,
     PATH_CAPACITY = 4096,
     LINE_CAPACITY = WIRE_MAX * 2 + ID_CAPACITY + 4,
-    CONTROL_CASES = 30,
+    CONTROL_CASES = 31,
     DEVICE_CASES = 10,
     FULL_PREFIX_LIMIT = 4096,
 };
@@ -216,6 +216,7 @@ control_type(const char *id) {
         {"camera-zoom-in", SC_CONTROL_MSG_TYPE_CAMERA_ZOOM_IN},
         {"camera-zoom-out", SC_CONTROL_MSG_TYPE_CAMERA_ZOOM_OUT},
         {"resize-display", SC_CONTROL_MSG_TYPE_RESIZE_DISPLAY},
+        {"scan-file", SC_CONTROL_MSG_TYPE_SCAN_FILE},
     };
 
     for (size_t index = 0; index < ARRAY_LEN(cases); ++index) {
@@ -312,6 +313,10 @@ control_message(const char *id) {
         case SC_CONTROL_MSG_TYPE_RESIZE_DISPLAY:
             message.resize_display.width = 2560;
             message.resize_display.height = 1440;
+            break;
+        case SC_CONTROL_MSG_TYPE_SCAN_FILE:
+            message.scan_file.path = strdup("/sdcard/Download");
+            assert(message.scan_file.path);
             break;
         default:
             // The remaining audited types have no payload, or the zero BACK action.
@@ -551,14 +556,14 @@ main(int argument_count, char **arguments) {
         check_controls(&control, NULL);
         check_devices(&device);
         check_utf8(arguments[2], true);
-        puts("C device protocol: 30 control + 10 device goldens; finite prefixes and malformed declarations passed");
+        puts("C device protocol: 31 control + 10 device goldens; finite prefixes and malformed declarations passed");
     } else if (!strcmp(mode, "--emit-control")) {
         assert(argument_count == 4);
         FILE *output = fopen(arguments[3], "wb");
         assert(output);
         check_controls(&control, output);
         assert(!fclose(output));
-        puts("Actual C serializer: 30 control frames emitted");
+        puts("Actual C serializer: 31 control frames emitted");
     } else {
         assert(!strcmp(mode, "--consume-device") && argument_count == 4);
         consume_java(&device, arguments[3]);

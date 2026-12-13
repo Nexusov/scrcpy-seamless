@@ -80,15 +80,11 @@ sc_texture_to_sdl_color_space(enum AVColorSpace color_space,
 static SDL_Texture *
 sc_texture_create_frame_texture(struct sc_texture *tex,
                                 struct sc_size size,
-                                enum AVColorSpace color_space,
-                                enum AVColorRange color_range) {
+                                SDL_Colorspace colorspace) {
     SDL_PropertiesID props = SDL_CreateProperties();
     if (!props) {
         return NULL;
     }
-
-    enum SDL_Colorspace sdl_color_space =
-        sc_texture_to_sdl_color_space(color_space, color_range);
 
     bool ok =
         SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER,
@@ -101,7 +97,7 @@ sc_texture_create_frame_texture(struct sc_texture *tex,
                                 size.height);
     ok &= SDL_SetNumberProperty(props,
                                 SDL_PROP_TEXTURE_CREATE_COLORSPACE_NUMBER,
-                                sdl_color_space);
+                                colorspace);
 
     if (!ok) {
         LOGE("Could not set texture properties");
@@ -171,27 +167,33 @@ sc_texture_set_from_frame(struct sc_texture *tex, const AVFrame *frame) {
 
     struct sc_size size = {frame->width, frame->height};
     assert(size.width && size.height);
+    enum AVColorRange range = frame->color_range;
+
+    if (frame->format == AV_PIX_FMT_YUVJ420P && range == AVCOL_RANGE_UNSPECIFIED) {
+        range = AVCOL_RANGE_JPEG;
+    }
+
+    SDL_Colorspace colorspace =
+        sc_texture_to_sdl_color_space(frame->colorspace, range);
 
     if (!tex->texture
             || tex->texture_type != SC_TEXTURE_TYPE_FRAME
             || tex->texture_size.width != size.width
-            || tex->texture_size.height != size.height) {
-        // Incompatible texture, recreate it
-        enum AVColorSpace color_space = frame->colorspace;
-        enum AVColorRange color_range = frame->color_range;
+            || tex->texture_size.height != size.height
+            || tex->frame_colorspace != colorspace) {
 
         if (tex->texture) {
             SDL_DestroyTexture(tex->texture);
         }
 
-        tex->texture = sc_texture_create_frame_texture(tex, size, color_space,
-                                                       color_range);
+        tex->texture = sc_texture_create_frame_texture(tex, size, colorspace);
         if (!tex->texture) {
             return false;
         }
 
         tex->texture_size = size;
         tex->texture_type = SC_TEXTURE_TYPE_FRAME;
+        tex->frame_colorspace = colorspace;
 
         LOGI("Texture: %" PRIu16 "x%" PRIu16, size.width, size.height);
     }

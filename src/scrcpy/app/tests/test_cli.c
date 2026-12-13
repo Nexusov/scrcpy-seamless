@@ -45,14 +45,14 @@ static void test_flag_help(void) {
 // Check the option declarations compiled into the native parser.
 static void test_generated_option_table(void) {
     enum {
-        EXPECTED_OPTIONS = 115,
-        EXPECTED_LONG_OPTIONS = 112,
+        EXPECTED_OPTIONS = 119,
+        EXPECTED_LONG_OPTIONS = 116,
         EXPECTED_SHORT_OPTIONS = 20,
         EXPECTED_OPTIONAL_ARGUMENTS = 3,
     };
 
     assert(sc_cli_option_count() == EXPECTED_OPTIONS);
-    assert(sc_cli_option_count() == ARRAY_LEN(phase3_cli_inventory) + 6);
+    assert(sc_cli_option_count() == ARRAY_LEN(phase3_cli_inventory) + 10);
 
     static const char *const internal_options[] = {
         "seamless-machine", "seamless-session-id",
@@ -66,12 +66,23 @@ static void test_generated_option_table(void) {
     size_t baseline_index = 0;
     size_t internal_index = 0;
     unsigned shortcut_count = 0;
+    unsigned clipboard_option_count = 0;
+    unsigned upstream_option_count = 0;
     for (size_t index = 0; index < sc_cli_option_count(); ++index) {
         struct sc_cli_option_test_info option;
         assert(sc_cli_option_get_test_info(index, &option));
         if (option.longopt && !strcmp(option.longopt, "shortcut-bindings")) {
             assert(option.has_arg && !option.optional_arg && !option.shortopt && option.documented);
             ++shortcut_count;
+        } else if (option.longopt && !strcmp(option.longopt, "clipboard-sync-on-copy")) {
+            assert(!option.has_arg && !option.optional_arg && !option.shortopt && option.documented);
+            ++clipboard_option_count;
+        } else if (option.longopt && (!strcmp(option.longopt, "hwdec")
+                   || !strcmp(option.longopt, "ignore-video-encoder-constraints")
+                   || !strcmp(option.longopt, "no-terminal-title"))) {
+            assert(option.has_arg == !strcmp(option.longopt, "hwdec"));
+            assert(!option.optional_arg && !option.shortopt && option.documented);
+            ++upstream_option_count;
         } else if (baseline_index < ARRAY_LEN(phase3_cli_inventory)) {
             const struct sc_cli_option_test_info *baseline =
                 &phase3_cli_inventory[baseline_index++];
@@ -108,6 +119,8 @@ static void test_generated_option_table(void) {
     }
 
     assert(shortcut_count == 1);
+    assert(upstream_option_count == 3);
+    assert(clipboard_option_count == 1);
     assert(baseline_index == ARRAY_LEN(phase3_cli_inventory));
     assert(internal_index == ARRAY_LEN(internal_options));
     assert(long_count == EXPECTED_LONG_OPTIONS);
@@ -163,6 +176,16 @@ static void test_generated_optional_arguments(void) {
     assert(!strcmp(with_values.opts.tcpip_dst, "192.0.2.10:5555"));
 }
 
+static void
+exclude_added_option_help(char *help, const char *header) {
+    char *start = strstr(help, header);
+    assert(start && start > help && start[-1] == '\n');
+    char *next = strstr(start, "\n    -");
+    assert(next);
+    ++next;
+    memmove(start, next, strlen(next) + 1);
+}
+
 // Check that the generated declarations still produce native help output.
 static void test_generated_option_help(void) {
     FILE *help_file = tmpfile();
@@ -202,6 +225,19 @@ static void test_generated_option_help(void) {
     char *global_note = strstr(shortcut_start, "global shortcuts.");
     assert(global_note && global_note < shortcut_end);
     memmove(shortcut_start, shortcut_end, strlen(shortcut_end) + 1);
+
+    exclude_added_option_help(help, "    --hwdec=mode");
+    exclude_added_option_help(help, "    --ignore-video-encoder-constraints");
+    exclude_added_option_help(help, "    --no-terminal-title");
+    exclude_added_option_help(help, "    --clipboard-sync-on-copy");
+
+    const char old_codec_help[] = "Select a video codec (h264, h265 or av1).";
+    const char new_codec_help[] = "Select a video codec (h264, h265, av1, vp8 or vp9).";
+    char *codec_help = strstr(help, new_codec_help);
+    assert(codec_help);
+    char *after_codecs = codec_help + sizeof(new_codec_help) - 1;
+    memmove(codec_help + sizeof(old_codec_help) - 1, after_codecs, strlen(after_codecs) + 1);
+    memcpy(codec_help, old_codec_help, sizeof(old_codec_help) - 1);
 
     // Frozen rendered --help fingerprint from the unchanged Phase 3 CLI.
     const uint64_t phase3_help_fnv1a64 = UINT64_C(0x8da481d232d1d42d);
@@ -644,6 +680,47 @@ static void test_shortcut_bindings_option(void) {
     assert(!accepted);
 }
 
+static void test_hwdec_option(void) {
+    struct scrcpy_cli_args args = {.opts = scrcpy_options_default};
+    assert(args.opts.hwdec == SC_HWDEC_AUTO);
+    char *disabled[] = {"scrcpy", "--hwdec=disabled"};
+    assert(scrcpy_parse_args(&args, ARRAY_LEN(disabled), disabled));
+    assert(args.opts.hwdec == SC_HWDEC_DISABLED);
+
+    char *automatic[] = {"scrcpy", "--hwdec=auto"};
+    args = (struct scrcpy_cli_args) {.opts = scrcpy_options_default};
+    assert(scrcpy_parse_args(&args, ARRAY_LEN(automatic), automatic));
+    assert(args.opts.hwdec == SC_HWDEC_AUTO);
+
+    char *d3d11va[] = {"scrcpy", "--hwdec=d3d11va"};
+    args = (struct scrcpy_cli_args) {.opts = scrcpy_options_default};
+#ifdef HAVE_D3D11VA
+    assert(scrcpy_parse_args(&args, ARRAY_LEN(d3d11va), d3d11va));
+    assert(args.opts.hwdec == SC_HWDEC_D3D11VA);
+#else
+    assert(!scrcpy_parse_args(&args, ARRAY_LEN(d3d11va), d3d11va));
+#endif
+
+    char *invalid[] = {"scrcpy", "--hwdec=other"};
+    args = (struct scrcpy_cli_args) {.opts = scrcpy_options_default};
+    assert(!scrcpy_parse_args(&args, ARRAY_LEN(invalid), invalid));
+
+    char *av1[] = {"scrcpy", "--hwdec=d3d11va", "--video-codec=av1"};
+    args = (struct scrcpy_cli_args) {.opts = scrcpy_options_default};
+    assert(!scrcpy_parse_args(&args, ARRAY_LEN(av1), av1));
+
+#ifdef _WIN32
+    char *vp8[] = {"scrcpy", "--hwdec=d3d11va", "--video-codec=vp8"};
+    args = (struct scrcpy_cli_args) {.opts = scrcpy_options_default};
+    assert(!scrcpy_parse_args(&args, ARRAY_LEN(vp8), vp8));
+
+    char *record[] = {"scrcpy", "--hwdec=d3d11va", "--video-codec=vp8",
+                      "--no-video-playback", "--record=capture.mkv"};
+    args = (struct scrcpy_cli_args) {.opts = scrcpy_options_default};
+    assert(scrcpy_parse_args(&args, ARRAY_LEN(record), record));
+#endif
+}
+
 static void test_parse_shortcut_mods(void) {
     uint8_t mods;
     bool ok;
@@ -672,12 +749,54 @@ static void test_parse_shortcut_mods(void) {
     assert(!ok);
 }
 
+static void test_vpx_and_encoder_constraints(void) {
+    struct scrcpy_cli_args args = {.opts = scrcpy_options_default};
+    char *vp8_mkv[] = {"scrcpy", "--video-codec=vp8", "--record=capture.mkv",
+                      "--ignore-video-encoder-constraints"};
+    assert(scrcpy_parse_args(&args, ARRAY_LEN(vp8_mkv), vp8_mkv));
+    assert(args.opts.video_codec == SC_CODEC_VP8);
+    assert(args.opts.ignore_video_encoder_constraints);
+
+    args = (struct scrcpy_cli_args) {.opts = scrcpy_options_default};
+    char *vp8_mp4[] = {"scrcpy", "--video-codec=vp8", "--record=capture.mp4"};
+    assert(!scrcpy_parse_args(&args, ARRAY_LEN(vp8_mp4), vp8_mp4));
+
+    args = (struct scrcpy_cli_args) {.opts = scrcpy_options_default};
+    char *vp9_mp4[] = {"scrcpy", "--video-codec=vp9", "--record=capture.mp4"};
+    assert(scrcpy_parse_args(&args, ARRAY_LEN(vp9_mp4), vp9_mp4));
+    assert(args.opts.video_codec == SC_CODEC_VP9);
+    assert(!args.opts.ignore_video_encoder_constraints);
+}
+
+static void test_terminal_title_option(void) {
+    struct scrcpy_cli_args args = {.opts = scrcpy_options_default};
+    char *command[] = {"scrcpy", "--no-terminal-title"};
+    assert(!args.opts.no_terminal_title);
+    assert(scrcpy_parse_args(&args, ARRAY_LEN(command), command));
+    assert(args.opts.no_terminal_title);
+}
+
+static void
+test_clipboard_on_copy_option(void) {
+    struct scrcpy_cli_args args = {.opts = scrcpy_options_default};
+    char *command[] = {"scrcpy", "--clipboard-sync-on-copy"};
+    assert(!args.opts.clipboard_sync_on_copy);
+    bool parsed = scrcpy_parse_args(&args, ARRAY_LEN(command), command);
+#ifdef _WIN32
+    assert(parsed && args.opts.clipboard_sync_on_copy);
+#else
+    assert(!parsed);
+#endif
+}
+
 int main(int argc, char *argv[]) {
     (void) argc;
     (void) argv;
 
     test_flag_version();
     test_flag_help();
+    test_terminal_title_option();
+    test_clipboard_on_copy_option();
     test_generated_option_table();
     test_generated_option_parser();
     test_generated_optional_arguments();
@@ -691,8 +810,10 @@ int main(int argc, char *argv[]) {
     test_max_size_boundaries();
     test_min_size_alignment_values();
     test_bit_rate_numeric_spelling();
+    test_hwdec_option();
     test_parse_shortcut_mods();
     test_shortcut_bindings_option();
     test_connection_plan_bootstrap();
+    test_vpx_and_encoder_constraints();
     return 0;
 }

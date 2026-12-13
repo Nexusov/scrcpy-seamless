@@ -16,9 +16,24 @@ substitute the legacy host when the machine bundle is missing/incompatible.
 Normal startup waits asynchronously for activation, runtime validation and the
 initial configuration read before handing ownership to the visible shell. Keep
 the waiting startup window cancellable. Normal close settles activation and
-the explicit release check and diagnostic export before disposing their
-adapters. Both Diagnostics actions must remain manual. Historical managed launcher adapters are
-test fixtures only.
+release checks and diagnostic export before disposing their adapters. Normal
+primary window startup starts one bounded release check without waiting for it.
+Settings → Updates can request the same check. Preview and navigation perform
+no request. Portable installation requires separate user confirmation, GitHub's
+immutable release asset digest, verified staging and normal close settlement.
+The helper waits for the exact parent and the commit receipt before replacing
+the package. Preserve the portable `data/` and the prior folder. Historical
+managed launcher adapters are test fixtures only.
+
+Keep Connection Doctor read-only. Share CaptureLaunchTarget and PrepareLaunch
+with Mirror, which must also check the click-time selection after reading the
+committed revision and reserve the profile at acquisition. Keep process exit,
+typed Stop faults and disposal separate through the Core native contracts.
+Use the embedded scripts/portable-runtime.json catalog for production import
+pins. Never load a replacement catalog from the installation directory.
+Refresh uses existing ADB discovery. For the Desktop clipboard default, keep
+preflight and machine argument generation on EvaluateForDesktop. Preserve
+explicit false, the global autosync opt-out and the standalone CLI default.
 
 Phase 6A adds Infrastructure framing and JSON codecs. Phase 6B adds the
 owned `MachineNativeHost` and typed Core interactive-session observations.
@@ -42,6 +57,11 @@ Preview must remain side-effect free. Exact wire rules live in
 User-requested machine Focus delegates Windows foreground permission only to
 the retained live child before command publication; denial remains best effort.
 Keep Win32 in Infrastructure and never infer foreground ownership from Applied.
+Sidebar density is window-local. Keep navigation labels accessible and preserve
+the current workspace and draft when it changes. Keep optional transitions
+independent of device work and respect the OS animation preference.
+Store requested palette colors in the existing appearance draft. Preserve
+older preference files and compute effective contrast only in presentation.
 
 Scope: `src/desktop/`.
 
