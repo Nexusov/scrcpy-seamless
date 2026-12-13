@@ -3,6 +3,7 @@
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>../../scrcpy/app/data/icon.ico</ApplicationIcon>
     <Version>2.0.0</Version>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
@@ -28,6 +29,7 @@
     <ProjectReference Include="../ScrcpySeamless.Infrastructure/ScrcpySeamless.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <AvaloniaResource Include="$(ApplicationIcon)" Link="Assets/scrcpy.ico" />
     <EmbeddedResource Include="Resources/Options/GeneratedOptionResources.en.json">
       <WithCulture>false</WithCulture>
       <LogicalName>ScrcpySeamless.Desktop.Resources.Options.GeneratedOptionResources.en.json</LogicalName>

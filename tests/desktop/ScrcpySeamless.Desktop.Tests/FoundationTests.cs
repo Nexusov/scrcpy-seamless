@@ -29,6 +29,26 @@ public static class TestApplicationBuilder
 /// <summary>Checks that the product shell and typed views load under Avalonia.Headless.</summary>
 public sealed class FoundationTests
 {
+    [AvaloniaFact]
+    public void StartupAndMainWindowUseTheSameApplicationIcon()
+    {
+        var startup = new Window();
+        var main = new MainWindow();
+
+        try
+        {
+            startup.Show();
+            main.Show();
+            Assert.NotNull(main.Icon);
+            Assert.Same(main.Icon, startup.Icon);
+        }
+        finally
+        {
+            main.Close();
+            startup.Close();
+        }
+    }
+
     [Fact]
     public void SyncOnCopyStartsCheckedAndResetRestoresInheritance()
     {
