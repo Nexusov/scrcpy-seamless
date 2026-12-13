@@ -51,7 +51,7 @@ internal static class NativeConnectionPlanSerializer
             WriteDuration(writer, "initialBackoffUs", policy.Retry.InitialBackoff);
             WriteDuration(writer, "maximumBackoffUs", policy.Retry.MaximumBackoff);
 
-            if (policy.Failback.Automatic && reconnect && selected.Kind == TransportKind.Usb && candidates.Length == 2)
+            if (policy.Failback.Automatic && reconnect && candidates.Length == 2)
             {
                 WriteDuration(writer, "usbStabilityUs", policy.Failback.MinimumPreferredStability);
                 WriteDuration(writer, "usbSwitchIntervalUs", policy.Failback.MinimumSwitchInterval);

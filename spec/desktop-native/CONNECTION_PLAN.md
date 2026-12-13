@@ -45,10 +45,11 @@ retains its original behavior.
   native creation; stored configuration is not normalized or truncated.
 - The optional pair `usbStabilityUs` and `usbSwitchIntervalUs` uses the
   same exact decimal microsecond strings as backoff, both strictly positive.
-  The pair is legal only with reconnect enabled and two candidates ordered
-  USB then network. Desktop sends `"2000000"` and `"8000000"` by default
-  for that route. It omits both for a network start, disabled switching,
-  disabled reconnect or an explicitly disabled return policy.
+  The pair is legal only with reconnect enabled and two candidates, one USB
+  and one network, in either order. The first is selected for startup and
+  the USB entry is the preferred steady route. Desktop sends `"2000000"`
+  and `"8000000"` by default. It omits both for a single route, disabled
+  switching, disabled reconnect or an explicitly disabled return policy.
 - These fields authorize a switch to the original USB device after sustained
   availability. Neither setting expands the retry budget. Old strict readers
   reject the extended launch. Distribute the matched runtime and Desktop

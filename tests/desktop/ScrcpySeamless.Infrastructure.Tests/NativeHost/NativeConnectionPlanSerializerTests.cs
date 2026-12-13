@@ -55,8 +55,9 @@ public sealed class NativeConnectionPlanSerializerTests
     [InlineData(TransportKind.Usb, true, true, true)]
     [InlineData(TransportKind.Usb, true, false, false)]
     [InlineData(TransportKind.Usb, false, true, false)]
-    [InlineData(TransportKind.Network, true, true, false)]
-    public void UsbReturnRequiresAnInitiallySelectedUsbAndPermittedRecovery(
+    [InlineData(TransportKind.Network, true, true, true)]
+    [InlineData(TransportKind.Network, true, false, false)]
+    public void UsbPriorityRequiresBothCandidatesAndPermittedRecovery(
         TransportKind selected, bool allowFallback, bool reconnect, bool expected)
     {
         NativeStartRequest request = CreateRequest(selected: selected, allowFallback: allowFallback, reconnect: reconnect);
@@ -214,6 +215,9 @@ public sealed class NativeConnectionPlanSerializerTests
             Assert.Equal(item.Attempts, root.GetProperty("maximumAttempts").GetInt32());
             Assert.Equal(item.Initial, root.GetProperty("initialBackoffUs").GetString());
             Assert.Equal(item.Maximum, root.GetProperty("maximumBackoffUs").GetString());
+
+            Assert.Equal(item.Count == 2, root.TryGetProperty("usbStabilityUs", out _));
+            Assert.Equal(item.Count == 2, root.TryGetProperty("usbSwitchIntervalUs", out _));
 
             if (exportDirectory is not null)
             {

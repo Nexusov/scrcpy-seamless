@@ -61,10 +61,12 @@ an error string is not reachability evidence.
 
 ## Returning to the original USB route
 
-Desktop sends the optional USB timing pair only for USB-first launches
-with reconnect and an eligible Wi-Fi fallback. A session deliberately started
-on Wi-Fi stays there while it is healthy. A fallback session keeps presenting
-Wi-Fi video while one asynchronous probe checks the original USB selector.
+Desktop sends the optional USB timing pair when reconnect and automatic
+switching are enabled with two eligible routes. The explicit selection is
+the first attempt. The manager identifies the USB candidate by transport
+kind, independent of array position. During Wi-Fi playback one asynchronous
+probe checks the saved USB selector, including on a Wi-Fi-first launch.
+A strict single-route profile has no alternate candidate or probe.
 The probe uses the same positive USB and device-state checks as resolution.
 It never connects to a network address or consumes an attempt.
 
@@ -76,6 +78,12 @@ two attempts. An absent, late or cancelled probe breaks the streak. A pending
 or active toolbar MP4 recording defers a voluntary switch. Stop, deadline and
 an already published terminal outcome take precedence. Retirement cancels any
 outstanding probe and joins its worker before reuse.
+
+A switch keeps the user's current app on an existing display. After joining
+the controller, the owner suppresses another startup app request only if the
+sender wrote the entire command. This is a local write observation, not an
+Android acknowledgement. Partial writes permit a retry. Each newly created
+virtual display still needs its own startup request.
 
 The coordinator schedules a replacement with the live attempt ID and no
 transport loss. Desktop accepts a planned switch from observed video only

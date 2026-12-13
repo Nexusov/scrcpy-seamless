@@ -360,7 +360,7 @@ parse_document(yyjson_val *root, struct sc_connection_launch_plan *plan) {
     yyjson_val *interval = yyjson_obj_get(root, "usbSwitchIntervalUs");
 
     if (stability || interval) {
-        if (!plan->reconnect || count != 2 || plan->policy.candidates[0] != SC_CONNECTION_USB
+        if (!plan->reconnect || count != 2
                 || !delay_us(stability, &plan->policy.usb_stability)
                 || !delay_us(interval, &plan->policy.usb_switch_interval)
                 || !plan->policy.usb_stability || !plan->policy.usb_switch_interval) {

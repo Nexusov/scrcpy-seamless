@@ -59,6 +59,7 @@ sc_controller_init(struct sc_controller *controller, sc_socket control_socket,
     controller->control_socket = control_socket;
     controller->stopped = false;
     controller->messages_written = 0;
+    controller->start_app_written = false;
 
     controller->resize_display.width = 0;
     controller->resize_display.height = 0;
@@ -165,6 +166,10 @@ process_msg(struct sc_controller *controller,
     if ((size_t) w != length) {
         *status = SC_CONTROL_STATUS_TRANSPORT_LOST;
         return false;
+    }
+
+    if (msg->type == SC_CONTROL_MSG_TYPE_START_APP) {
+        controller->start_app_written = true;
     }
 
     ++controller->messages_written;

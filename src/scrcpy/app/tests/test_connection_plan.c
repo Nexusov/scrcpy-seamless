@@ -58,8 +58,9 @@ check_managed_plans(const char *directory) {
         bool custom_policy = index == 1;
         bool unicode = index == 2;
         bool network_first = network_only || index == 3;
-        assert(plan.policy.usb_stability == (index == 0 ? 2000000 : 0));
-        assert(plan.policy.usb_switch_interval == (index == 0 ? 8000000 : 0));
+        bool usb_priority = index == 0 || index == 3;
+        assert(plan.policy.usb_stability == (usb_priority ? 2000000 : 0));
+        assert(plan.policy.usb_switch_interval == (usb_priority ? 8000000 : 0));
         assert(plan.reconnect == !unicode);
         assert(plan.policy.retry_enabled == !unicode);
         assert(plan.policy.selected_candidate == 0);
@@ -193,11 +194,22 @@ main(int argc, char *argv[]) {
     reject_in_document(returned, "\"usbStabilityUs\":\"2000000\"", "\"usbStabilityUs\":2000000");
     reject_in_document(returned, "\"usbStabilityUs\"", "\"usbSwitchIntervalUs\"");
     reject_in_document(returned, ",{\"transport\":\"network\",\"endpoint\":\"synthetic.example:37123\"}", "");
-    reject_in_document(returned,
-        "{\"transport\":\"usb\",\"serial\":\"SYNTHETIC_USB\"},"
-        "{\"transport\":\"network\",\"endpoint\":\"synthetic.example:37123\"}",
-        "{\"transport\":\"network\",\"endpoint\":\"synthetic.example:37123\"},"
-        "{\"transport\":\"usb\",\"serial\":\"SYNTHETIC_USB\"}");
+    char *targets = strstr(returned, "[{");
+    assert(targets);
+    size_t available = sizeof(returned) - (targets - returned);
+    written = snprintf(targets, available,
+        "[{\"transport\":\"network\",\"endpoint\":\"synthetic.example:37123\"},"
+        "{\"transport\":\"usb\",\"serial\":\"SYNTHETIC_USB\"}]}");
+    assert(written > 0 && (size_t) written < available);
+    accepted = sc_connection_launch_plan_parse(returned, &plan);
+    assert(accepted && "Wi-Fi first with USB priority");
+    assert(plan.policy.usb_stability == SC_TICK_FROM_SEC(2));
+    assert(plan.policy.usb_switch_interval == SC_TICK_FROM_SEC(8));
+    assert(plan.policy.candidates[0] == SC_CONNECTION_NETWORK);
+    assert(plan.policy.candidates[1] == SC_CONNECTION_USB);
+    reject_in_document(returned, ",{\"transport\":\"usb\",\"serial\":\"SYNTHETIC_USB\"}", "");
+    reject_in_document(returned, "{\"transport\":\"usb\",\"serial\":\"SYNTHETIC_USB\"}",
+                       "{\"transport\":\"network\",\"endpoint\":\"second.example:31234\"}");
     reject_replacement("\"version\":1", "\"version\":2");
     reject_replacement("\"version\":1", "\"version\":1,\"version\":1");
     reject_replacement("\"version\":1", "\"version\":1,\"unknown\":0");
@@ -260,7 +272,7 @@ main(int argc, char *argv[]) {
         assert(!oversized);
     }
     check_field_order_and_ownership();
-    puts("connection launch plan: accepted owned plan, 25 isolated rejections, "
+    puts("connection launch plan: accepted both route orders, 35 isolated rejections, "
          "23 endpoint cases, four service cases and nine field orders");
     return 0;
 }

@@ -195,7 +195,7 @@ failure indefinitely.
 
 Default behavior is USB first, with Wi-Fi on USB loss when enabled. Return
 only to the same USB device after sustained availability and a stable Wi-Fi
-interval. Preserve an explicitly selected healthy network route. See the
+interval, including after a Wi-Fi start. Wi-Fi only disables this switch. See the
 [connection policy](CONNECTION_MANAGER.md#returning-to-the-original-usb-route).
 
 Target reconnect semantics intentionally improve 1.x restrictions:

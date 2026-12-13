@@ -37,14 +37,16 @@ sc_connection_manager_init(struct sc_connection_manager *manager,
         }
     }
 
+    unsigned usb_candidate = 0;
     if (plan->usb_stability || plan->usb_switch_interval) {
         if (plan->usb_stability <= 0 || plan->usb_switch_interval <= 0
                 || !plan->retry_enabled || !plan->allow_fallback
                 || plan->candidate_count != 2
-                || plan->candidates[plan->selected_candidate] != SC_CONNECTION_USB
-                || plan->candidates[1 - plan->selected_candidate] != SC_CONNECTION_NETWORK) {
+                || plan->candidates[0] == plan->candidates[1]) {
             return false;
         }
+
+        usb_candidate = plan->candidates[0] == SC_CONNECTION_USB ? 0 : 1;
     }
 
     *manager = (struct sc_connection_manager) {
@@ -52,6 +54,7 @@ sc_connection_manager_init(struct sc_connection_manager *manager,
         .state = SC_CONNECTION_RESOLVE_PENDING,
         .candidate = plan->selected_candidate,
         .next_candidate = plan->selected_candidate,
+        .usb_candidate = usb_candidate,
         .last_now = now,
         .deadline = sc_connection_add(now, plan->time_limit),
         .deadline_enabled = plan->time_limit != 0,
@@ -319,7 +322,7 @@ sc_connection_manager_observe_usb(struct sc_connection_manager *manager,
         return false;
     }
 
-    // A successful network fallback must first earn a fresh retry budget,
+    // A healthy network connection must first earn a fresh retry budget,
     // including room to restore the network if USB vanishes during retirement.
     if (!manager->stable_reset || manager->plan.maximum_attempts < 2
             || now - manager->active_since < manager->plan.usb_switch_interval
@@ -328,7 +331,7 @@ sc_connection_manager_observe_usb(struct sc_connection_manager *manager,
     }
 
     manager->failure = SC_CONNECTION_FAILURE_NONE;
-    manager->next_candidate = manager->plan.selected_candidate;
+    manager->next_candidate = manager->usb_candidate;
     manager->retry_at = now;
     manager->state = SC_CONNECTION_RETIRE_PENDING;
     return true;

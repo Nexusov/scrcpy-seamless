@@ -248,6 +248,7 @@ test_flapping_stability_and_no_failback(void) {
     assert(!manager.episode_attempts && manager.candidate == 1);
     test_poll(&manager, SC_TICK_FROM_SEC(100), SC_CONNECTION_ACTION_WAIT);
     assert(manager.candidate == 1 && manager.attempt == attempt);
+    assert(!sc_connection_manager_usb_probe_due(&manager, SC_TICK_FROM_SEC(100)));
     test_fail(&manager, attempt, SC_CONNECTION_FAILURE_TRANSPORT_LOST,
                  SC_TICK_FROM_SEC(100));
     test_retire(&manager, attempt, SC_TICK_FROM_SEC(100));
@@ -588,8 +589,20 @@ test_usb_return_guards(void) {
     assert(!sc_connection_manager_init(&manager, &plan, 0));
     plan.usb_switch_interval = SC_TICK_FROM_SEC(8);
     plan.selected_candidate = 1;
-    assert(!sc_connection_manager_init(&manager, &plan, 0));
+    manager = test_manager(plan, 0);
+    sc_connection_attempt network = test_start(&manager, 0);
+    test_connect(&manager, network, 0);
+    assert(manager.candidate == 1);
+    assert(!sc_connection_manager_observe_usb(&manager, network, true, SC_TICK_FROM_SEC(6)));
+    assert(sc_connection_manager_observe_usb(&manager, network, true, SC_TICK_FROM_SEC(8)));
+    test_retire(&manager, network, SC_TICK_FROM_SEC(8));
+    test_start(&manager, SC_TICK_FROM_SEC(8));
+    assert(manager.candidate == 0);
+
     plan.selected_candidate = 0;
+    plan.candidates[1] = SC_CONNECTION_USB;
+    assert(!sc_connection_manager_init(&manager, &plan, 0));
+    plan.candidates[1] = SC_CONNECTION_NETWORK;
     plan.allow_fallback = false;
     assert(!sc_connection_manager_init(&manager, &plan, 0));
     plan.allow_fallback = true;

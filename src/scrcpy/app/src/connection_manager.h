@@ -46,7 +46,7 @@ struct sc_connection_plan {
     unsigned maximum_attempts; // Includes the first attempt of an episode.
     sc_tick initial_backoff;
     sc_tick maximum_backoff;
-    sc_tick usb_stability; // Both zero disables automatic USB return.
+    sc_tick usb_stability; // Both zero disable automatic USB priority.
     sc_tick usb_switch_interval;
     sc_tick time_limit; // One invocation deadline; zero disables it.
 };
@@ -89,6 +89,7 @@ struct sc_connection_manager {
     sc_connection_attempt attempt;
     unsigned candidate;
     unsigned next_candidate;
+    unsigned usb_candidate; // Valid only when USB priority is enabled.
     unsigned episode_attempts;
     sc_tick last_now;
     sc_tick deadline;
@@ -121,7 +122,7 @@ sc_connection_manager_connected(struct sc_connection_manager *manager,
                                  sc_connection_attempt attempt, sc_tick now);
 
 /* The coordinator owns at most one USB probe for the active network route.
- * Only a confirmed return moves policy to RETIRE_PENDING. */
+ * Only a confirmed switch moves policy to RETIRE_PENDING. */
 bool
 sc_connection_manager_usb_probe_due(const struct sc_connection_manager *manager,
                                      sc_tick now);

@@ -58,10 +58,11 @@ struct sc_app {
     struct sc_transport_resolver usb_probe;
     sc_tick usb_probe_started;
     bool usb_probe_cancelled;
-    bool returning_usb;
+    bool switching_to_usb;
     enum sc_connection_failure failure;
     sc_tick startup_started;
     bool stopped;
+    bool start_app_written;
     bool recording_output_opened;
     bool has_recording_result;
     enum sc_recorder_result recording_result;
@@ -201,6 +202,7 @@ sc_retire_generation(void *userdata) {
     struct sc_app *s = userdata;
     sc_session_request_stop(s->current);
     sc_session_join(s->current);
+    s->start_app_written = sc_session_start_app_written(s->current);
     s->recording_output_opened =
         sc_session_recording_output_opened(s->current);
     s->has_recording_result =
@@ -325,7 +327,7 @@ sc_app_next_event(struct sc_app *s, struct sc_dispatcher *dispatcher,
     return !sc_dispatcher_handle_event(dispatcher, event);
 }
 
-/* The probe borrows only a copy of the original USB selector. It does not
+/* The probe borrows only a copy of the profile USB selector. It does not
  * acquire a generation or count against the transport retry budget. */
 static bool
 sc_app_poll_usb(struct sc_app *s) {
@@ -519,8 +521,8 @@ sc_app_wait(struct sc_app *s, bool has_screen, bool reconnect,
         }
 
         if (s->usb_target && sc_app_poll_usb(s)) {
-            s->returning_usb = true;
-            LOGI("USB stable; returning to the original connection");
+            s->switching_to_usb = true;
+            LOGI("USB stable; switching to USB");
             return SCRCPY_EXIT_SUCCESS;
         }
     }
@@ -734,7 +736,7 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
         return SCRCPY_EXIT_FAILURE;
     }
     s->usb_target = plan && policy.usb_stability
-        ? &plan->targets[policy.selected_candidate] : NULL;
+        ? &plan->targets[s->connection.usb_candidate] : NULL;
     s->usb_probe.started = false;
     bool segmented_recording = reconnect && options->record_filename;
     struct sc_recording_segments segments;
@@ -776,7 +778,7 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
         ret = SCRCPY_EXIT_FAILURE;
         bool retry_session = false;
         bool disconnected = false;
-        s->returning_usb = false;
+        s->switching_to_usb = false;
         bool screen_interrupted = false;
         struct sc_recording_segment segment = {0};
         s->recording_output_opened = false;
@@ -1026,14 +1028,14 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
         }
 
         if (s->stopped || options->list
-                || (ret == SCRCPY_EXIT_SUCCESS && !s->returning_usb)) {
+                || (ret == SCRCPY_EXIT_SUCCESS && !s->switching_to_usb)) {
             sc_connection_manager_stop(&s->connection,
                 s->failure == SC_CONNECTION_FAILURE_DEADLINE
                     ? s->failure : s->stopped
                     ? SC_CONNECTION_FAILURE_WINDOW_CLOSED
                     : SC_CONNECTION_FAILURE_APPLICATION_SHUTDOWN,
                 sc_tick_now());
-        } else if (!s->returning_usb) {
+        } else if (!s->switching_to_usb) {
             sc_connection_manager_failed(&s->connection, s->connection.attempt,
                                           s->failure, sc_tick_now());
         }
@@ -1041,9 +1043,9 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
         retry_session = !s->connection.terminal;
 #ifdef _WIN32
         if (sc_machine_is_active() && retry_session && !reconnect_scheduled) {
-            const char *cause = s->returning_usb ? "none" : "unknown";
+            const char *cause = s->switching_to_usb ? "none" : "unknown";
             sc_machine_emit_lifecycle("ReconnectScheduled", "connection",
-                                      s->returning_usb ? machine_attempt_id : NULL,
+                                      s->switching_to_usb ? machine_attempt_id : NULL,
                                       cause, cause);
         }
 #endif
@@ -1070,6 +1072,12 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
         sc_tick retirement_started = measure_retirement ? sc_tick_now() : 0;
 #endif
         sc_retire_current(s, screen_initialized, dispatcher);
+
+        // A recreated virtual display needs its own launch. On an existing
+        // display, replay could force-stop the app or replace the user's task.
+        if (s->start_app_written && !options->new_display) {
+            generation_options.start_app = NULL;
+        }
 #ifdef _WIN32
         if (measure_retirement) {
             sc_app_publish_retirement(&s->retired_metrics, machine_attempt_id,

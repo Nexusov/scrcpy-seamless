@@ -1009,6 +1009,12 @@ sc_session_quick_record(struct sc_session *session) {
 #endif
 
 bool
+sc_session_start_app_written(const struct sc_session *session) {
+    assert(session->joined && !session->resources_released);
+    return session->controller_started && session->controller.start_app_written;
+}
+
+bool
 sc_session_recording_output_opened(const struct sc_session *session) {
     assert(session->joined);
     return session->recording_output_opened;

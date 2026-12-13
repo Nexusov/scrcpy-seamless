@@ -6,6 +6,8 @@
 int sc_owner_fixture_main(int argument_count, char **arguments);
 
 /* Reuse the existing real-owner fixture, not a second lifecycle model. */
+#define __wrap_sc_controller_start sc_owner_controller_start
+#define __wrap_sc_controller_join sc_owner_controller_join
 #define __wrap_sc_recorder_start sc_owner_recorder_start
 #define __wrap_sc_demuxer_join sc_owner_demuxer_join
 #define main sc_owner_fixture_main
@@ -21,6 +23,8 @@ int sc_owner_fixture_main(int argument_count, char **arguments);
 #include "test_session.c"
 #undef main
 #undef __wrap_sc_demuxer_join
+#undef __wrap_sc_controller_start
+#undef __wrap_sc_controller_join
 #undef __wrap_sc_recorder_start
 #undef __wrap_sc_server_init
 #undef __wrap_sc_server_start
@@ -54,6 +58,7 @@ enum app_case {
     APP_RECORDING_HEALTHY_STOP,
     APP_RECORDING_PRE_MEDIA_STOP,
     APP_USB_RETURN,
+    APP_WIFI_FIRST,
     APP_USB_VANISHED,
     APP_USB_PROBE_STOP,
     APP_USB_PROBE_LOSS,
@@ -87,15 +92,33 @@ static bool probe_interrupted;
 static char network_attempt[37];
 static unsigned return_notices;
 static unsigned transport_losses;
+static SDL_Semaphore *app_sent;
+static unsigned app_writes;
+static const char app_name[] = "+org.example.synthetic";
 
 static bool
 return_case(void) {
     return app_case >= APP_USB_RETURN && app_case <= APP_USB_PROBE_FATAL;
 }
 
+static unsigned
+network_server(void) {
+    return app_case == APP_WIFI_FIRST ? 1 : 2;
+}
 
 enum { APP_SOAK_REPLACEMENTS = 100, APP_SOAK_GENERATIONS = 101 };
 
+bool __wrap_sc_controller_start(struct sc_controller *controller);
+void __wrap_sc_controller_join(struct sc_controller *controller);
+bool __real_sc_controller_start(struct sc_controller *controller);
+void __real_sc_controller_join(struct sc_controller *controller);
+bool __wrap_sc_receiver_start(struct sc_receiver *receiver);
+void __wrap_sc_receiver_join(struct sc_receiver *receiver);
+ssize_t __wrap_net_send_all(sc_socket socket, const void *buf, size_t len);
+bool __wrap_sc_controller_push_msg(struct sc_controller *controller,
+                                   const struct sc_control_msg *msg);
+bool __real_sc_controller_push_msg(struct sc_controller *controller,
+                                   const struct sc_control_msg *msg);
 bool __wrap_sc_recorder_start(struct sc_recorder *recorder);
 void __wrap_sc_demuxer_join(struct sc_demuxer *demuxer);
 bool __real_sc_recorder_start(struct sc_recorder *recorder);
@@ -139,6 +162,59 @@ bool __wrap_sc_transport_resolver_take(struct sc_transport_resolver *resolver,
 bool __wrap_sc_connection_manager_connected(struct sc_connection_manager *manager,
                                               sc_connection_attempt attempt,
                                               sc_tick now);
+
+// Exercise the real control writer without creating a socket reader.
+bool
+__wrap_sc_receiver_start(struct sc_receiver *receiver) {
+    (void) receiver;
+    return true;
+}
+
+void
+__wrap_sc_receiver_join(struct sc_receiver *receiver) {
+    (void) receiver;
+}
+
+bool
+__wrap_sc_controller_start(struct sc_controller *controller) {
+    return sc_owner_controller_start(controller)
+        && (!app_sent || __real_sc_controller_start(controller));
+}
+
+void
+__wrap_sc_controller_join(struct sc_controller *controller) {
+    if (app_sent) {
+        __real_sc_controller_join(controller);
+    }
+    sc_owner_controller_join(controller);
+}
+
+ssize_t
+__wrap_net_send_all(sc_socket socket, const void *buf, size_t len) {
+    (void) socket;
+    const uint8_t *bytes = buf;
+    assert(app_sent && len == 2 + strlen(app_name));
+    assert(bytes[0] == SC_CONTROL_MSG_TYPE_START_APP && bytes[1] == strlen(app_name));
+    assert(!memcmp(bytes + 2, app_name, strlen(app_name)));
+    ++app_writes;
+    SDL_SignalSemaphore(app_sent);
+    // A disconnected socket did not deliver the complete request.
+    return app_case == APP_HEADLESS_REPLACEMENT && servers == 1
+        ? (ssize_t) len - 1 : (ssize_t) len;
+}
+
+bool
+__wrap_sc_controller_push_msg(struct sc_controller *controller,
+                               const struct sc_control_msg *msg) {
+    bool pushed = __real_sc_controller_push_msg(controller, msg);
+    if (app_sent && pushed && msg->type == SC_CONTROL_MSG_TYPE_START_APP) {
+        // The synthetic demuxer can signal EOS immediately. Let the sender
+        // reach its controlled write before the main thread handles EOS.
+        bool sent = SDL_WaitSemaphoreTimeout(app_sent, 5000);
+        assert(sent);
+    }
+    return pushed;
+}
 
 static bool
 real_recording_case(void) {
@@ -218,7 +294,7 @@ __wrap_SDL_WaitEventTimeout(SDL_Event *event, Sint32 timeout) {
     }
 
     if (running_app && return_case() &&
-            atomic_load(&completed_resolutions) == 3 && !probe_interrupted) {
+            atomic_load(&completed_resolutions) == network_server() + 1 && !probe_interrupted) {
         atomic_store(&fake_now, SC_TICK_FROM_SEC(8));
     }
 
@@ -246,14 +322,15 @@ bool
 __wrap_sc_machine_emit_lifecycle(const char *event, const char *subsystem,
                                  const char *attempt, const char *reason, const char *error) {
     if (return_case()) {
-        if (!strcmp(event, "Reconnecting") && servers == 2) {
+        const char *connection = app_case == APP_WIFI_FIRST ? "Connecting" : "Reconnecting";
+        if (!strcmp(event, connection) && servers == network_server()) {
             assert(attempt && strlen(attempt) == 36);
             strcpy(network_attempt, attempt);
         }
         if (!strcmp(event, "TransportLost")) {
             ++transport_losses;
         }
-        if (!strcmp(event, "ReconnectScheduled") && servers == 2
+        if (!strcmp(event, "ReconnectScheduled") && servers == network_server()
                 && app_case != APP_USB_PROBE_LOSS) {
             assert(attempt && !strcmp(attempt, network_attempt));
             assert(!strcmp(reason, "none") && !strcmp(error, "none"));
@@ -303,8 +380,10 @@ __wrap_sc_server_init(struct sc_server *server,
     }
 
     if (return_case()) {
-        bool wifi = servers == 1 || (servers == 2 && app_case == APP_USB_VANISHED);
-        assert(!strcmp(params->req_serial, wifi ? "127.0.0.1:43210" : "fixture-usb"));
+        bool wifi = app_case == APP_WIFI_FIRST ? servers != 1
+            : servers == 1 || (servers == 2 && app_case == APP_USB_VANISHED);
+        const char *network = !servers ? "synthetic-wifi-selector" : "127.0.0.1:43210";
+        assert(!strcmp(params->req_serial, wifi ? network : "fixture-usb"));
         assert(servers < 3);
     }
 
@@ -408,7 +487,7 @@ __wrap_sc_demuxer_start(struct sc_demuxer *demuxer) {
         return true;
     }
 
-    if (return_case() && servers == 2) {
+    if (return_case() && servers == network_server()) {
         // Healthy Wi-Fi until an external probe test signal.
         fallback_demuxer = demuxer;
         return true;
@@ -417,7 +496,8 @@ __wrap_sc_demuxer_start(struct sc_demuxer *demuxer) {
     bool replacement = return_case() || app_case == APP_HEADLESS_REPLACEMENT
         || app_case == APP_INITIALIZATION_AFTER_RESOLVE_FAILURE
         || app_case == APP_GENERATION_SOAK;
-    unsigned limit = app_case == APP_GENERATION_SOAK ? APP_SOAK_GENERATIONS : 2;
+    unsigned limit = app_case == APP_GENERATION_SOAK ? APP_SOAK_GENERATIONS
+        : app_case == APP_WIFI_FIRST ? 3 : 2;
 
     if (replacement && servers < limit) {
         if (app_case == APP_INITIALIZATION_AFTER_RESOLVE_FAILURE) {
@@ -495,6 +575,10 @@ __wrap_sc_adb_query(struct sc_intr *intr, const char *const argv[],
     } else if (!strcmp(argv[1], "devices")) {
         response = "List of devices attached\n"
                    "fixture-usb device usb:1-2 model:synthetic transport_id:1\n";
+    } else if (app_case == APP_WIFI_FIRST && !atomic_load(&completed_resolutions)) {
+        assert(!strcmp(argv[1], "-s") && !strcmp(argv[2], "synthetic-wifi-selector"));
+        assert(!strcmp(argv[3], "get-state"));
+        response = "device\n";
     } else if (!strcmp(argv[1], "-s")) {
         assert(!strcmp(argv[2], "fixture-usb"));
         assert(!strcmp(argv[3], "get-devpath") || !strcmp(argv[3], "get-state"));
@@ -556,7 +640,7 @@ __wrap_sc_connection_manager_connected(struct sc_connection_manager *manager,
                                          sc_tick now) {
     bool connected = __real_sc_connection_manager_connected(manager, attempt, now);
 
-    if (connected && return_case() && servers == 2) {
+    if (connected && return_case() && servers == network_server()) {
         atomic_store(&fake_now, SC_TICK_FROM_SEC(6));
     }
 
@@ -665,6 +749,15 @@ test_application_case(enum app_case selected_case) {
         plan.policy.selected_candidate = 1;
     }
 
+    if (app_case == APP_WIFI_FIRST) {
+        plan.policy.candidates[0] = SC_CONNECTION_NETWORK;
+        plan.policy.candidates[1] = SC_CONNECTION_USB;
+        struct sc_connection_target usb = plan.targets[0];
+        plan.targets[0] = plan.targets[1];
+        strcpy(plan.targets[0].serial, "synthetic-wifi-selector");
+        plan.targets[1] = usb;
+    }
+
     if (app_case == APP_GENERATION_SOAK) {
         plan.policy.maximum_attempts = SC_CONNECTION_PLAN_MAX_ATTEMPTS;
     }
@@ -676,6 +769,15 @@ test_application_case(enum app_case selected_case) {
     struct scrcpy_options options = options_for_failure(FAIL_NONE);
     options.connection_plan = &plan;
     options.video = true;
+
+    if (app_case == APP_WIFI_FIRST || app_case == APP_USB_RETURN
+            || app_case == APP_HEADLESS_REPLACEMENT) {
+        app_sent = SDL_CreateSemaphore(0);
+        assert(app_sent);
+        app_writes = 0;
+        options.start_app = app_name;
+        options.new_display = app_case == APP_USB_RETURN ? "" : NULL;
+    }
 
     if (app_case == APP_INITIALIZATION_AFTER_RESOLVE_FAILURE) {
         plan.required_capabilities = SC_SESSION_CAPABILITY_AUDIO
@@ -730,6 +832,18 @@ test_application_case(enum app_case selected_case) {
     enum scrcpy_exit_code result = sc_app_run(&options, &dispatcher);
     running_app = false;
 
+    if (app_sent) {
+        SDL_DestroySemaphore(app_sent);
+        app_sent = NULL;
+        fprintf(stderr, "START_APP writes=%u across %u servers\n", app_writes, servers);
+        if (app_case == APP_WIFI_FIRST) {
+            assert(app_writes == 1 && "existing display must not relaunch the app");
+        } else {
+            // Retry an incomplete write or launch on each recreated display.
+            assert(app_writes == servers);
+        }
+    }
+
     if (app_case == APP_RECORDING_HEALTHY_STOP) {
         BOOL removed = SetEnvironmentVariableW(L"SC_AUDIO_PACKAGE", NULL);
         assert(removed);
@@ -757,7 +871,8 @@ test_application_case(enum app_case selected_case) {
         unsigned probes = app_case == APP_USB_PROBE_STOP || app_case == APP_USB_PROBE_LOSS ? 1 : 2;
         unsigned resolved = expected + probes + (app_case == APP_USB_VANISHED);
         assert(atomic_load(&completed_resolutions) == resolved);
-        assert(return_notices == (app_case == APP_USB_RETURN || app_case == APP_USB_VANISHED));
+        assert(return_notices == (app_case == APP_USB_RETURN || app_case == APP_USB_VANISHED
+                                  || app_case == APP_WIFI_FIRST));
         assert(transport_losses == (app_case == APP_USB_PROBE_LOSS ? 2u : 1u));
         assert(atomic_load(&connected_queries) == (app_case == APP_USB_VANISHED ? 2u : 1u));
     }

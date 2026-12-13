@@ -23,6 +23,7 @@ struct sc_controller {
     sc_cond msg_cond;
     bool stopped;
     uint64_t messages_written; // writer only until join
+    bool start_app_written; // Full socket write, not a device acknowledgement.
 
     struct sc_control_msg_queue queue;
 

@@ -94,6 +94,10 @@ sc_session_join(struct sc_session *session);
 struct sc_session_metrics
 sc_session_get_metrics(const struct sc_session *session);
 
+/* An admitted but unsent launch remains eligible on the next connection. */
+bool
+sc_session_start_app_written(const struct sc_session *session);
+
 /* Exact joined recorder receipt, captured before releasing external resources. */
 bool
 sc_session_recording_output_opened(const struct sc_session *session);

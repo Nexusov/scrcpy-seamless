@@ -317,7 +317,9 @@ if get_option('buildtype') == 'debug'
         foreach symbol : ['SDL_Init', 'SDL_WaitEventTimeout', 'sc_tick_now',
                            'sc_adb_query', 'sc_transport_resolver_take',
                            'sc_connection_manager_connected', 'sc_recorder_join',
-                           'av_write_trailer']
+                           'av_write_trailer', 'sc_receiver_start',
+                           'sc_receiver_join', 'net_send_all',
+                           'sc_controller_push_msg']
             app_connection_args += '-Wl,--wrap=' + symbol
         endforeach
         app_connection_test = executable('test_app_connection',
