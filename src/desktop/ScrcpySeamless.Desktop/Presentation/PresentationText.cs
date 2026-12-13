@@ -35,6 +35,8 @@ public sealed class PresentationText
             : throw new KeyNotFoundException($"Missing Desktop text resource: {key}");
     }
 
+    internal string GetOrDefault(string key, string fallback) => values.GetValueOrDefault(key, fallback);
+
     /// <summary>Loads one embedded flat JSON resource without changing generated files.</summary>
     private static void LoadResource(string name, Dictionary<string, string> destination)
     {

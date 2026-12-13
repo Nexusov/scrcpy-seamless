@@ -19,6 +19,40 @@ namespace ScrcpySeamless.Desktop.Tests;
 /// <summary>Exercises committed launch, duplicate ownership and shutdown without ADB or a phone.</summary>
 public sealed partial class DeviceSessionViewModelTests
 {
+    [AvaloniaFact]
+    public async Task FirstProfileUsesOnlyAnExplicitSelectionAndKeepsUnsavedEdits()
+    {
+        using Fixture fixture = new();
+        var composition = fixture.CreateComposition("absent-runtime");
+        await composition.InitializeAsync(TestContext.Current.CancellationToken);
+        var devices = composition.Devices;
+        var profiles = composition.Profiles;
+        fixture.Gateway.Transport = AdbTransportKind.Usb;
+        devices.AttachLiveServices(new AdbDiscoveryService(fixture.Gateway),
+            new AdbPairingService(fixture.Gateway), action => action());
+        profiles.AttachObservedDevices(devices);
+
+        Assert.Contains("USB debugging", devices.ConnectionHint);
+        Assert.False(devices.ShowProfileStep);
+        await devices.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.False(devices.ShowProfileStep);
+        devices.SelectedDeviceChoice = Assert.Single(devices.ObservedDevices);
+        Assert.True(devices.ShowProfileStep);
+        devices.SetupProfilesCommand!.Execute(null);
+        Assert.Same(profiles, composition.Shell.CurrentPage);
+        Assert.True(profiles.IsEditing);
+        Assert.Equal("synthetic-usb", profiles.UsbSerial);
+        Assert.Empty(profiles.ConnectionEndpoint);
+        profiles.Alias = "Demo phone";
+        composition.Shell.ShowDevices();
+        devices.SetupProfilesCommand.Execute(null);
+        Assert.Equal("Demo phone", profiles.Alias);
+        Assert.False(File.Exists(composition.DataPaths.ConfigurationFile));
+        Assert.True(profiles.TrySaveToDraft());
+        Assert.False(devices.ShowProfileStep);
+        Assert.True(await composition.ShutdownLiveAsync());
+    }
+
     /// <summary>Device runtime requires an explicit absolute path in the normal DEV scope.</summary>
     [Fact]
     public void DeviceRuntimeLaunchOptionCannotEnterPreviewOrImplicitStorageModes()
@@ -64,11 +98,11 @@ public sealed partial class DeviceSessionViewModelTests
 
         composition.Devices.AttachSessionActions(actions);
         composition.Devices.DoctorOpen = true;
-        Assert.Contains("Apply or Cancel", LaunchGuidance(composition.Devices));
+        Assert.Contains("Save or discard", LaunchGuidance(composition.Devices));
         await actions.MirrorAsync();
 
         Assert.Equal(0, host.Starts);
-        Assert.Contains("Apply or Cancel", actions.Status);
+        Assert.Contains("Save or discard", actions.Status);
         Assert.Equal(committed, File.ReadAllBytes(composition.DataPaths.ConfigurationFile));
     }
 
@@ -110,7 +144,7 @@ public sealed partial class DeviceSessionViewModelTests
 
             composition.Configuration.Reconnect = false;
             Assert.True(composition.Configuration.IsDirty);
-            Assert.Contains(devices.DoctorRows, row => row.Value.Contains("Apply or Cancel", StringComparison.Ordinal));
+            Assert.Contains(devices.DoctorRows, row => row.Value.Contains("Save or discard", StringComparison.Ordinal));
             composition.Configuration.CancelChanges();
             Assert.True(composition.Configuration.Reconnect);
             actions.SelectedLaunchProfile = Assert.Single(actions.ProfileChoices);
@@ -181,7 +215,7 @@ public sealed partial class DeviceSessionViewModelTests
 
         Assert.Contains("matches", LaunchGuidance(composition.Devices));
         await actions.MirrorAsync();
-        Assert.Contains("reload before Mirror", actions.Status);
+        Assert.Contains("Reload them in Settings", actions.Status);
         Assert.Equal(0, host.Starts);
         Assert.False(actions.HasOwnedSession);
     }
@@ -974,13 +1008,14 @@ public sealed partial class DeviceSessionViewModelTests
     /// <summary>Returns one eligible synthetic transport without running ADB.</summary>
     private sealed class FakeGateway : IAdbGateway
     {
+        public AdbTransportKind Transport { get; set; } = AdbTransportKind.Unknown;
         public AdbMdnsService? Advertised { get; set; }
         public TaskCompletionSource? ServicesRelease { get; set; }
         public TaskCompletionSource? ServicesEntered { get; set; }
 
         public Task<AdbResult<IReadOnlyList<AdbDevice>>> GetDevicesAsync(CancellationToken cancellationToken) =>
             Task.FromResult(AdbResult<IReadOnlyList<AdbDevice>>.Success(
-                [new AdbDevice("synthetic-usb", AdbDeviceState.Device, "Synthetic phone")]));
+                [new AdbDevice("synthetic-usb", AdbDeviceState.Device, "Synthetic phone", Transport)]));
         public async Task<AdbResult<IReadOnlyList<AdbMdnsService>>> GetServicesAsync(CancellationToken cancellationToken)
         {
             ServicesEntered?.TrySetResult();

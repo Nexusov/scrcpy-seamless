@@ -427,8 +427,8 @@ public partial class App : Application
         Dictionary<string, double> metricBases = new()
         {
             ["BodyFontSize"] = 13,
-            ["SmallFontSize"] = 11,
-            ["TitleFontSize"] = 28,
+            ["SmallFontSize"] = 12,
+            ["TitleFontSize"] = 24,
             ["SectionFontSize"] = 16,
             ["SectionGap"] = 14,
             ["EditorBelowWidth"] = 620,

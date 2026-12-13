@@ -30,6 +30,8 @@ public sealed class DiagnosticsWorkspaceViewModel : ObservableViewModel
     public string Title => text.Get("diagnostics.title");
     public string Description => text.Get("diagnostics.description");
     public string RefreshLabel => text.Get("diagnostics.refresh");
+    public string EmptyLabel => text.Get("diagnostics.empty");
+    public bool IsEmpty => rows.Count == 0;
 
     /// <summary>Explicit detached capture over the existing projections, without another lifecycle reader.</summary>
     public IReadOnlyList<SessionEvidenceSnapshot> CaptureSnapshots() =>
@@ -58,16 +60,30 @@ public sealed class DiagnosticsWorkspaceViewModel : ObservableViewModel
         foreach (DeviceSessionViewModel entry in sessions.Entries)
         {
             SessionEvidenceSnapshot evidence = entry.CaptureSessionEvidence();
+            StatusMetric stage = new("diagnostics.owner", text.Get("diagnostics.owner"),
+                text.Get($"diagnostics.stage.{evidence.ObservationStage}"));
+
+            if (evidence.ObservationStage == SessionObservationStage.NoSession)
+            {
+                rows.Add(new SessionDiagnosticRow(entry.SessionLabel, [stage]));
+                continue;
+            }
+
+            string result = evidence.TerminalResult is { } terminal
+                ? text.Get($"diagnostics.reason.{terminal.Reason}")
+                : text.Get($"diagnostics.result.{evidence.CompletionState}");
             rows.Add(new SessionDiagnosticRow(entry.SessionLabel,
             [
-                new("diagnostics.owner", text.Get("diagnostics.owner"), evidence.ObservationStage.ToString()),
-                new("diagnostics.completion", text.Get("diagnostics.completion"),
-                    evidence.TerminalResult?.Reason.ToString() ?? evidence.CompletionState.ToString()),
-                new("diagnostics.cleanup", text.Get("diagnostics.cleanup"), evidence.Cleanup.State.ToString()),
+                stage,
+                new("diagnostics.completion", text.Get("diagnostics.completion"), result),
+                new("diagnostics.cleanup", text.Get("diagnostics.cleanup"),
+                    text.Get($"diagnostics.cleanup.{evidence.Cleanup.State}")),
                 new("diagnostics.video", text.Get("devices.video"), entry.VideoEvidence),
                 new("diagnostics.audio", text.Get("devices.audio"), entry.AudioEvidence),
                 new("diagnostics.control", text.Get("devices.control"), entry.ControlEvidence),
             ]));
         }
+
+        OnPropertyChanged(nameof(IsEmpty));
     }
 }

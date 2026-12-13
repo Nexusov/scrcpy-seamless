@@ -37,9 +37,10 @@ public sealed class OptionRowViewModel : ObservableViewModel
         this.draft = draft;
         this.text = text;
         this.onChanged = onChanged;
-        Label = text.Get(descriptor.LabelResourceKey);
+        CatalogLabel = text.Get(descriptor.LabelResourceKey);
+        Label = text.GetOrDefault($"settings.option.{Id}.title", CatalogLabel);
         Description = text.Get(descriptor.DescriptionResourceKey);
-        ShortDescription = Description.Split('\n')[0];
+        ShortDescription = text.GetOrDefault($"settings.option.{Id}.hint", Description.Split('\n')[0]);
         HelpLabel = text.Get("settings.row.help");
         ResetLabel = text.Get("settings.row.reset");
         OverrideLabel = text.Get("settings.row.override");
@@ -58,6 +59,9 @@ public sealed class OptionRowViewModel : ObservableViewModel
     public string AutomationId => $"option.{Id}";
     public string ValidationAutomationId => $"{AutomationId}.validation";
     public string Label { get; }
+    public string CatalogLabel { get; }
+    public string OptionName => $"--{Descriptor.LongName}";
+    public string OptionDetails => CatalogLabel == Label ? OptionName : $"{CatalogLabel} · {OptionName}";
     public string Description { get; }
     public string ShortDescription { get; }
     public string HelpLabel { get; }
@@ -102,7 +106,7 @@ public sealed class OptionRowViewModel : ObservableViewModel
             DraftChanged();
         }
     }
-    public string OriginLabel => text.Get(HasOverride ? "settings.override" : "settings.default");
+    public string OriginLabel => HasOverride ? string.Empty : text.Get("settings.default");
     public string DefaultLabel => Descriptor.DefaultValue is string value
         ? string.Format(System.Globalization.CultureInfo.CurrentCulture, text.Get("settings.defaultValue"), value)
         : text.Get("settings.defaultUnspecified");
@@ -241,16 +245,13 @@ public sealed class SettingsViewModel : ObservableViewModel
         this.draft = draft;
         this.text = text;
         IsPreview = isPreview;
-        Eyebrow = text.Get("settings.eyebrow");
         Title = text.Get(isPreview ? "settings.title" : "settings.title.normal");
         Subtitle = text.Get(isPreview ? "settings.subtitle" : "settings.subtitle.normal");
-        GlobalLabel = text.Get("settings.global");
         SearchLabel = text.Get("settings.search");
         SearchWatermark = text.Get("settings.searchWatermark");
         shortcutHelp = $"{SettingsShortcuts.FocusSearch}: {text.Get(SettingsShortcuts.FocusSearchHelpKey)}";
         CategoriesLabel = text.Get("settings.categories");
         EmptyLabel = text.Get("settings.noResults");
-        UnsavedLabel = text.Get(isPreview ? "settings.unsaved" : "settings.unsaved.normal");
         ResetLabel = text.Get("settings.reset");
         ResetRowLabel = text.Get("settings.row.reset");
         PortUnavailableLabel = text.Get("settings.portUnavailable");
@@ -288,7 +289,6 @@ public sealed class SettingsViewModel : ObservableViewModel
         Validate();
     }
 
-    public string Eyebrow { get; }
     public bool IsPreview { get; }
     public bool IsPersistent => !IsPreview;
     public ConfigurationWorkspaceViewModel? Configuration { get; private set; }
@@ -403,7 +403,7 @@ public sealed class SettingsViewModel : ObservableViewModel
                     _ => "settings.configuration.loading",
                 },
             };
-            return $"{text.Get(key)} {ConfigurationPath}";
+            return Configuration.HasError ? $"{text.Get(key)} {ConfigurationPath}" : text.Get(key);
         }
     }
     public string MigrationSummaryMessage => Configuration?.MigrationSummary is { } summary
@@ -412,13 +412,11 @@ public sealed class SettingsViewModel : ObservableViewModel
         : string.Empty;
     public string Title { get; }
     public string Subtitle { get; }
-    public string GlobalLabel { get; }
     public string SearchLabel { get; }
     public string SearchWatermark { get; }
     public string ShortcutHelp { get => shortcutHelp; private set => SetProperty(ref shortcutHelp, value); }
     public string CategoriesLabel { get; }
     public string EmptyLabel { get; }
-    public string UnsavedLabel { get; }
     public string ResetLabel { get; }
     public string ResetRowLabel { get; }
     public string PortUnavailableLabel { get; }
@@ -542,8 +540,25 @@ public sealed class SettingsViewModel : ObservableViewModel
         IEnumerable<OptionRowViewModel> matches = allRows.Where(row =>
             (category is null or "all" || row.Descriptor.Category == category) &&
             (query.Length == 0 || row.Label.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+             row.CatalogLabel.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+             row.ShortDescription.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
              row.Description.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+             row.OptionName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
              row.Id.Contains(query, StringComparison.OrdinalIgnoreCase)));
+
+        if (category is null or "all" && query.Length == 0)
+        {
+            matches = matches.OrderBy(row => row.Id switch
+            {
+                "max-size" => 0,
+                "max-fps" => 1,
+                "no-audio-playback" => 2,
+                "clipboard-sync-on-copy" => 3,
+                "always-on-top" => 4,
+                _ => 5,
+            });
+        }
+
         VisibleRows.Clear();
 
         foreach (OptionRowViewModel row in matches)

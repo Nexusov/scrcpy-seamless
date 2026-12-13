@@ -67,12 +67,15 @@ public sealed class ReleaseCheckViewModel : ObservableViewModel
     public string Title => text.Get("releaseCheck.title");
     public string Description => text.Get("releaseCheck.description");
     public string CurrentVersionLabel => string.Format(CultureInfo.CurrentCulture, text.Get("releaseCheck.current"), CurrentVersion);
+    public string InstalledVersionLabel => string.Format(CultureInfo.CurrentCulture,
+        text.Get("releaseCheck.current"), CurrentVersion.Split('+', 2)[0]);
     public string ChannelLabel => text.Get("releaseCheck.channel");
     public string CheckLabel => text.Get("releaseCheck.check");
     public string CancelLabel => text.Get("releaseCheck.cancel");
     public string OpenLabel => text.Get("releaseCheck.open");
     public string UpdateLabel => text.Get(installing ? "releaseCheck.preparing" : "releaseCheck.available");
-    public string InstallLabel => text.Get("releaseCheck.install");
+    public string InstallLabel => text.Get(portableAsset is null ? "releaseCheck.installHelp" : "releaseCheck.installAction");
+    public string PublishedVersionLabel => string.Format(CultureInfo.CurrentCulture, text.Get("releaseCheck.published"), ReleaseVersion);
     public bool ShowInstall => installUpdate is not null && UpdateAvailable;
     public bool UpdateAvailable => updateAvailable;
     public string ReleaseVersion => releaseVersion;
@@ -324,6 +327,8 @@ public sealed class ReleaseCheckViewModel : ObservableViewModel
         OnPropertyChanged(nameof(CanChooseChannel));
         OnPropertyChanged(nameof(CanOpenRelease));
         OnPropertyChanged(nameof(ReleaseVersion));
+        OnPropertyChanged(nameof(PublishedVersionLabel));
+        OnPropertyChanged(nameof(InstallLabel));
         OnPropertyChanged(nameof(HasReleaseVersion));
         OnPropertyChanged(nameof(UpdateAvailable));
         OnPropertyChanged(nameof(UpdateLabel));

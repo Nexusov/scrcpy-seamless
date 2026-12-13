@@ -27,7 +27,8 @@ public sealed class ShellViewModel : ObservableViewModel
         bool isPreview,
         AppTheme initialTheme,
         Action<AppTheme> setTheme,
-        object? profiles = null)
+        object? profiles = null,
+        bool isDevelopment = false)
     {
         Devices = devices;
         Settings = settings;
@@ -37,6 +38,7 @@ public sealed class ShellViewModel : ObservableViewModel
         IsPreview = isPreview;
         ProductName = text.Get("app.title");
         ProductSubtitle = text.Get("app.subtitle");
+        ShowModeLabel = isPreview || isDevelopment;
         ModeLabel = text.Get(isPreview ? "app.preview" : "app.normal");
         DevicesLabel = text.Get("nav.devices");
         SessionsLabel = text.Get("nav.sessions");
@@ -66,6 +68,7 @@ public sealed class ShellViewModel : ObservableViewModel
     public bool IsDiagnosticsAvailable => diagnostics is not null;
     public string ProductName { get; }
     public string ProductSubtitle { get; }
+    public bool ShowModeLabel { get; }
     public string ModeLabel { get; }
     public string DevicesLabel { get; }
     public string SessionsLabel { get; }

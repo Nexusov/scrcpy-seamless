@@ -6,13 +6,13 @@
              x:DataType="vm:DiagnosticsWorkspaceViewModel">
   <ScrollViewer HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="{DynamicResource PageInset}" Spacing="{DynamicResource SectionGap}">
-      <TextBlock Classes="pageTitle" Text="{Binding Title}" />
+      <WrapPanel ItemSpacing="16" LineSpacing="8">
+        <TextBlock Classes="pageTitle" Text="{Binding Title}" />
+        <Button Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}" VerticalAlignment="Center"
+                AutomationProperties.AutomationId="diagnostics.refresh" />
+      </WrapPanel>
       <TextBlock Classes="muted" Text="{Binding Description}" TextWrapping="Wrap" />
-      <Border IsVisible="{Binding HasExport}">
-        <views:DiagnosticExportView DataContext="{Binding Export}" />
-      </Border>
-      <Button Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}" HorizontalAlignment="Left"
-              AutomationProperties.AutomationId="diagnostics.refresh" />
+      <TextBlock Text="{Binding EmptyLabel}" IsVisible="{Binding IsEmpty}" TextWrapping="Wrap" />
       <ItemsControl ItemsSource="{Binding Rows}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:SessionDiagnosticRow">
@@ -22,10 +22,10 @@
                 <ItemsControl ItemsSource="{Binding Facts}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:StatusMetric">
-                      <WrapPanel ItemSpacing="8" LineSpacing="4">
-                        <TextBlock Text="{Binding Label}" />
-                        <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
-                      </WrapPanel>
+                      <Grid ColumnDefinitions="2*,5*" ColumnSpacing="12" Margin="0,3">
+                        <TextBlock Classes="muted" Text="{Binding Label}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                      </Grid>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -34,6 +34,9 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      <Border IsVisible="{Binding HasExport}">
+        <views:DiagnosticExportView DataContext="{Binding Export}" />
+      </Border>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

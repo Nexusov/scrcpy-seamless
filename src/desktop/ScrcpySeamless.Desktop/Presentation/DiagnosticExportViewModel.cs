@@ -39,9 +39,11 @@ public sealed class DiagnosticExportViewModel : ObservableViewModel
     public string ExportLabel => text.Get("diagnostics.export.save");
     public string CancelLabel => text.Get("diagnostics.export.cancel");
     public string Coverage => text.Get("diagnostics.export.coverage");
+    public string DetailsLabel => text.Get("diagnostics.export.details");
     public bool CanExport => !exporting && !closed;
     public bool CanCancel => exporting && !cancelling && !closed;
     public bool IsExporting => exporting;
+    public bool HasStatus => exporting || result is not null;
     public DiagnosticWriteResult? Result => result;
     public bool HasPartialOutput => result?.PartialOutputRetained == true;
     public string PartialOutputMessage => text.Get("diagnostics.export.partial");
@@ -185,6 +187,7 @@ public sealed class DiagnosticExportViewModel : ObservableViewModel
         OnPropertyChanged(nameof(CanExport));
         OnPropertyChanged(nameof(CanCancel));
         OnPropertyChanged(nameof(IsExporting));
+        OnPropertyChanged(nameof(HasStatus));
         OnPropertyChanged(nameof(HasPartialOutput));
         exportCommand.NotifyCanExecuteChanged();
         cancelCommand.NotifyCanExecuteChanged();

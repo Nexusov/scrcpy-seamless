@@ -53,19 +53,19 @@ public sealed partial class DeviceSessionViewModelTests
         DeviceSessionViewModel duplicate = scenario.Workspace.AddSession()!;
         await duplicate.MirrorAsync();
         Assert.Equal(0, scenario.Hosts[1].Starts);
-        Assert.Contains("already owns", duplicate.Status);
+        Assert.Contains("already in use", duplicate.Status);
         var devices = scenario.Composition.Devices;
         devices.AttachSessionsWorkspace(scenario.Workspace, scenario.Composition.Shell.ShowProfilesCommand);
         devices.AttachSessionActions(duplicate);
         devices.DoctorOpen = true;
-        Assert.Contains(devices.DoctorRows, row => row.Value.Contains("already owns", StringComparison.Ordinal));
+        Assert.Contains(devices.DoctorRows, row => row.Value.Contains("already in use", StringComparison.Ordinal));
         var refreshed = false;
         devices.PropertyChanged += (_, change) => refreshed |= change.PropertyName == nameof(DevicesViewModel.DoctorRows);
         Assert.True(first.HasOwnedSession);
         retained.AllowDisposal = true;
         Assert.True(await first.StopAsync());
         Assert.True(refreshed);
-        Assert.DoesNotContain(devices.DoctorRows, row => row.Value.Contains("already owns", StringComparison.Ordinal));
+        Assert.DoesNotContain(devices.DoctorRows, row => row.Value.Contains("already in use", StringComparison.Ordinal));
         await duplicate.MirrorAsync();
         Assert.Equal(1, scenario.Hosts[1].Starts);
         Assert.True(await scenario.Workspace.ShutdownAsync());
@@ -92,6 +92,11 @@ public sealed partial class DeviceSessionViewModelTests
         Assert.True(failed.Cleanup.ExactChildExitObserved);
         Assert.Equal(SessionCleanupState.Failed, failed.Cleanup.State);
         Assert.False(failed.Cleanup.OwnershipReleased);
+        var diagnostics = new DiagnosticsWorkspaceViewModel(scenario.Workspace, new PresentationText());
+        diagnostics.Refresh();
+        var retained = Assert.Single(diagnostics.Rows).Facts;
+        Assert.Equal("Not fully closed", retained.Single(fact => fact.AutomationId == "diagnostics.owner").Value);
+        Assert.Equal("Failed", retained.Single(fact => fact.AutomationId == "diagnostics.cleanup").Value);
         DeviceSessionViewModel duplicate = scenario.Workspace.AddSession()!;
         await duplicate.MirrorAsync();
         Assert.Equal(0, scenario.Hosts[1].Starts);
@@ -106,6 +111,10 @@ public sealed partial class DeviceSessionViewModelTests
         Assert.Equal(NativeStopFailure.SettlementFailed, released.Cleanup.StopFailure);
         Assert.Equal(SessionCleanupState.Succeeded, released.Cleanup.State);
         Assert.True(released.Cleanup.OwnershipReleased);
+        diagnostics.Refresh();
+        var settled = diagnostics.Rows[0].Facts;
+        Assert.Equal("Couldn’t read the result", settled.Single(fact => fact.AutomationId == "diagnostics.completion").Value);
+        Assert.Equal("Complete", settled.Single(fact => fact.AutomationId == "diagnostics.cleanup").Value);
         await duplicate.MirrorAsync();
         Assert.Equal(1, scenario.Hosts[1].Starts);
         Assert.True(await scenario.Workspace.ShutdownAsync());
@@ -169,7 +178,9 @@ public sealed partial class DeviceSessionViewModelTests
 
         Assert.Null(scenario.Workspace.AddSession());
         Assert.Equal(8, scenario.Workspace.Entries.Count);
+        Assert.Contains("8 sessions", scenario.Workspace.Status);
         Assert.True(scenario.Workspace.RemoveSelected());
+        Assert.Empty(scenario.Workspace.Status);
         Assert.NotNull(scenario.Workspace.AddSession());
         Assert.True(await scenario.Workspace.ShutdownAsync());
     }
@@ -260,14 +271,20 @@ public sealed partial class DeviceSessionViewModelTests
             window.FindControl<Button>("DiagnosticsNavigation")!.Command!.Execute(null);
             window.UpdateLayout();
             DiagnosticsWorkspaceViewModel diagnostics = Assert.IsType<DiagnosticsWorkspaceViewModel>(composition.Shell.CurrentPage);
-            Assert.Equal("NoSession", Assert.Single(diagnostics.Rows).Facts.Single(fact => fact.AutomationId == "diagnostics.owner").Value);
+            Assert.Equal(SessionObservationStage.NoSession, Assert.Single(diagnostics.CaptureSnapshots()).ObservationStage);
+            StatusMetric initial = Assert.Single(Assert.Single(diagnostics.Rows).Facts);
+            Assert.Equal("diagnostics.owner", initial.AutomationId);
+            Assert.Equal("No mirror started", initial.Value);
             ScrcpySeamless.Desktop.Views.DiagnosticsView diagnosticsView = Assert.Single(window.GetVisualDescendants()
                 .OfType<ScrcpySeamless.Desktop.Views.DiagnosticsView>());
-            Assert.Contains(diagnosticsView.GetVisualDescendants().OfType<TextBlock>(), control => control.Text == "NoSession");
+            Assert.Contains(diagnosticsView.GetVisualDescendants().OfType<TextBlock>(), control => control.Text == initial.Value);
             Assert.False(composition.Devices.IsLiveEnabled);
             composition.Devices.SetupProfilesCommand!.Execute(null);
             Assert.Same(composition.Profiles, composition.Shell.CurrentPage);
             Assert.True(composition.Sessions!.RemoveSelected());
+            diagnostics.Refresh();
+            Assert.Empty(diagnostics.Rows);
+            Assert.True(diagnostics.IsEmpty);
             Assert.Null(composition.DeviceSession);
             Assert.Null(composition.Devices.SessionActions);
             Assert.True(composition.HasLiveOperations);

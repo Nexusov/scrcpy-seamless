@@ -13,14 +13,23 @@ scrcpy Seamless is an independent project and is not an official [Genymobile](ht
 
 ## Desktop 2.0 development build
 
-Open **Devices → Connection Doctor** and select **Refresh** to check device
-authorization and wireless discovery. Select a transport and a saved profile
-to see launch guidance. The panel does not pair devices or change settings.
+1. Enable USB debugging on the phone and connect a data cable. Allow this PC
+   when prompted. In **Devices**, choose **Find devices** and select the USB row.
+2. On first use, choose **Set up profile**. Check the USB serial, enter a name
+   and choose **Save changes**. For automatic switching, also enter the address
+   on the main Wireless debugging screen and allow switching.
+3. Return to **Devices**, select the connection and saved profile, then choose
+   **Start mirroring**.
 
-On Windows, **Settings → Mirroring → Control → Sync clipboard when copying on PC**
+For wireless setup, choose **Set up Wi-Fi**. Pair a new phone once, then use
+**Connect over Wi-Fi**. The pairing code screen and the main Wireless debugging
+screen show different ports. **Troubleshoot connection** opens Connection Doctor
+to explain the current selection without changing it.
+
+On Windows, **Settings → Mirroring → Control → Sync on copy**
 defaults to on. New text copied in any app can reach every active controllable
 mirror, even in the background. This includes sensitive text. To opt out,
-uncheck the setting, choose **Apply**, and start a new session. Explicitly
+uncheck the setting, choose **Save changes**, and start a new session. Explicitly
 saved off values are respected. These defaults apply to the Desktop 2.0 source.
 
 ## Features

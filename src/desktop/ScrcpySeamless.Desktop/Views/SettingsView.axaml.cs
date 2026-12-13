@@ -62,7 +62,7 @@ public partial class SettingsView : UserControl
         observedViewModel = null;
     }
 
-    /// <summary>Reclaims the configuration toolbar space for the reference and update sections.</summary>
+    /// <summary>Mirroring and mirror shortcuts share one configuration draft.</summary>
     private void OnSettingsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs eventArgs)
     {
         if (eventArgs.PropertyName == nameof(SettingsViewModel.SelectedSection))
@@ -98,11 +98,10 @@ public partial class SettingsView : UserControl
         // Reserve room for editing when scaled metrics or wrapped section buttons increase the header.
         double scale = this.FindControl<TextBox>("OptionSearch")!.FontSize / DefaultBodyFontSize;
         bool shortWindow = Bounds.Height < FullHeaderHeight * scale + (compact ? NarrowHeaderAllowance : 0);
-        bool showToolbar = observedViewModel is { IsPersistent: true, IsMirroringSection: true };
+        bool showToolbar = observedViewModel is { IsPersistent: true, SelectedSection: SettingsSection.Mirroring or SettingsSection.Shortcuts };
         this.FindControl<Grid>("SettingsRoot")!.Classes.Set("compact", shortWindow);
         this.FindControl<Grid>("SettingsHeader")!.IsVisible = !shortWindow || observedViewModel?.IsPreview == true;
-        this.FindControl<TextBlock>("SettingsEyebrow")!.IsVisible = !shortWindow;
-        this.FindControl<TextBlock>("SettingsSubtitle")!.IsVisible = !shortWindow;
+        this.FindControl<TextBlock>("SettingsSubtitle")!.IsVisible = !shortWindow && observedViewModel?.IsMirroringSection == true;
         this.FindControl<TextBlock>("SettingsShortcutHelp")!.IsVisible = !shortWindow;
         this.FindControl<Border>("SettingsStatusBlock")!.IsVisible = showToolbar && !shortWindow;
         this.FindControl<Border>("CompactSettingsToolbar")!.IsVisible = showToolbar && shortWindow;

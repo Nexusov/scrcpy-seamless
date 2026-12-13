@@ -213,7 +213,10 @@ public sealed class DiagnosticExportViewModelTests
         window.UpdateLayout();
         Button save = Assert.Single(window.GetVisualDescendants().OfType<Button>(),
             button => AutomationProperties.GetAutomationId(button) == "diagnostics.export.save");
-        Assert.Equal("Save diagnostic snapshot…", AutomationProperties.GetName(save));
+        Assert.Equal("Save report…", AutomationProperties.GetName(save));
+        Assert.False(window.GetVisualDescendants().OfType<Button>().Single(button =>
+            AutomationProperties.GetAutomationId(button) == "diagnostics.export.cancel").IsEffectivelyVisible);
+        Assert.False(Assert.Single(window.GetVisualDescendants().OfType<Expander>()).IsExpanded);
         Assert.True(save.IsEnabled);
         Assert.Equal(0, picks + writer.Calls);
         window.Close();

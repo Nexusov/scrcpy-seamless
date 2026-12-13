@@ -29,11 +29,53 @@ public sealed class ProfilesViewModelTests
             Grid fields = Assert.IsType<Grid>(view.FindControl<Grid>("ProfileFields"));
             Control fallback = Assert.IsType<CheckBox>(view.FindControl<CheckBox>("FallbackField"));
             Assert.Single(fields.ColumnDefinitions);
-            Assert.Equal(6, Grid.GetRow(fallback));
+            Assert.Equal(0, Grid.GetRow(view.FindControl<StackPanel>("AliasField")!));
+            Assert.Equal(1, Grid.GetRow(view.FindControl<StackPanel>("UsbField")!));
+            Assert.Equal(2, Grid.GetRow(view.FindControl<StackPanel>("ConnectionField")!));
+            Assert.Equal(3, Grid.GetRow(view.FindControl<StackPanel>("TransportField")!));
+            Assert.Equal(4, Grid.GetRow(fallback));
+            Expander details = view.FindControl<Expander>("ProfileDetails")!;
+            Assert.False(details.IsExpanded);
+            details.IsExpanded = true;
+            window.UpdateLayout();
+            Assert.True(view.FindControl<StackPanel>("MdnsField")!.IsEffectivelyVisible);
+            Assert.True(view.FindControl<StackPanel>("PairingField")!.IsEffectivelyVisible);
         }
         finally
         {
             window.Close();
+        }
+    }
+
+    [Fact]
+    public async Task SaveChangesIncludesVisibleFieldsAndEditingAgainClearsSuccess()
+    {
+        string directory = Directory.CreateTempSubdirectory("seamless-profile-save-").FullName;
+
+        try
+        {
+            ConfigurationEditSession session = new(new VersionedConfigurationStore(Path.Combine(directory, "configuration.v2.json")));
+            await session.LoadAsync(TestContext.Current.CancellationToken);
+            ProfilesViewModel editor = new(new PresentationText(), session);
+            Assert.True(editor.ShowEmptyHint);
+            editor.BeginNewProfile();
+            Assert.False(editor.ShowEmptyHint);
+            Assert.True(editor.NeedsConnection);
+            Assert.True(editor.CanApply);
+            editor.UsbSerial = "SYNTHETIC_SERIAL";
+            Assert.False(editor.NeedsConnection);
+            Assert.True(editor.CanApply);
+            Assert.Equal(ConfigurationSessionApplyStatus.Applied,
+                (await editor.ApplyAsync(TestContext.Current.CancellationToken))?.Status);
+            Assert.Equal("SYNTHETIC_SERIAL", Assert.Single(session.Baseline!.Profiles).UsbIdentity?.Value);
+            Assert.NotNull(editor.StatusMessage);
+            editor.Alias = "Edited name";
+            Assert.Null(editor.StatusMessage);
+            Assert.True(editor.HasUnstagedChanges);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
         }
     }
 
@@ -111,6 +153,7 @@ public sealed class ProfilesViewModelTests
         editor.ConnectionEndpoint = "example.test:5555";
         editor.PairingEndpoint = "example.test:5555";
         Assert.True(editor.HasValidation);
+        Assert.Equal(new PresentationText().Get("profiles.validation.sameAddress"), editor.ValidationMessage);
         Assert.False(editor.TrySaveToDraft());
 
         editor.PairingEndpoint = "example.test:37123";

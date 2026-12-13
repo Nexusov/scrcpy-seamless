@@ -61,6 +61,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
         this.dispatch = dispatch;
         evidenceClipboard = copySessionEvidence;
         text = new PresentationText();
+        HasStatus = runtime.Status != RuntimeBundleStatus.Ready;
         status = runtime.Status == RuntimeBundleStatus.Ready
             ? text.Get("sessions.status.idle")
             : DescribeUnavailableRuntime();
@@ -78,6 +79,10 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
     public ICommand MirrorCommand { get; }
     public ICommand StopCommand { get; }
     public ICommand FocusCommand { get; }
+    public string StartLabel => text.Get("sessions.mirror");
+    public string StopLabel => text.Get("sessions.stop");
+    public string DetailsLabel => text.Get("devices.live.sessionDetails");
+    public string EvidenceLabel => text.Get("devices.live.copyEvidence");
     public string ProfileLabel => text.Get("sessions.profile");
 
     private bool CanStopLocked => !stopping && !shuttingDown && sessionCleanupTask is null &&
@@ -134,7 +139,22 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
         get => selectedLaunchProfile;
         set => SetProperty(ref selectedLaunchProfile, value);
     }
-    public string Status { get => status; private set => SetProperty(ref status, value); }
+    public bool HasStatus { get; private set; }
+    public bool HasSessionDetails => HasStatus && host is not null;
+
+    public string Status
+    {
+        get => status;
+        private set
+        {
+            if (SetProperty(ref status, value) && !HasStatus)
+            {
+                HasStatus = true;
+                OnPropertyChanged(nameof(HasStatus));
+                OnPropertyChanged(nameof(HasSessionDetails));
+            }
+        }
+    }
     public int? ProcessId { get => processId; private set => SetProperty(ref processId, value); }
     public nint WindowHandle
     {
@@ -188,7 +208,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
         {
             if (LaunchOccupied)
             {
-                Status = "A session or launch is already active, or shutdown is in progress.";
+                Status = "Wait for the current mirror to close before starting another here.";
                 return Task.CompletedTask;
             }
 
@@ -221,14 +241,14 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
 
             if (CaptureLaunchTarget().Target != target)
             {
-                Status = "Profile, transport or mirroring settings changed during launch; retry after Apply/Cancel.";
+                Status = "Your selection changed during launch. Check the device and save any edits before trying again.";
                 return;
             }
 
             if (committed.Status != ConfigurationReadStatus.Loaded || committed.Configuration is null ||
                 committed.Revision != target.Revision)
             {
-                Status = "Committed configuration changed or is unavailable; reload before Mirror.";
+                Status = "Your saved settings changed or cannot be read. Reload them in Settings before starting again.";
                 return;
             }
 
@@ -249,7 +269,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
             }
 
             launchReservation = request.SessionId;
-            Status = "Starting the selected native session…";
+            Status = text.Get("sessions.status.starting");
             INativeSession started = await target.Host.StartAsync(request, cancellationToken);
             bool mustStop;
             Task<bool>? lateStop = null;
@@ -282,7 +302,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
 
             if (!mustStop)
             {
-                Status = $"Native session {started.SessionId.Value:D} started. Channel readiness is unverified.";
+                Status = text.Get("sessions.status.running");
             }
 
             lock (gate)

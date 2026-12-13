@@ -116,10 +116,17 @@ public sealed partial class DevicesViewModel
     public bool IsDiscoveredPairing => !isManualPairing;
     public bool IsManualConnection => isManualConnection;
     public bool IsDiscoveredConnection => !isManualConnection;
-    public string LiveDiscoveryTitle => text.Get("devices.live.discoveryTitle");
+    public string LiveDiscoveryTitle => text.Get(HasObservedDevices ? "devices.live.availablePhones" : "devices.live.discoveryTitle");
+    public bool ShowPairCode => IsManualPairing || PairingServices.Count > 0;
+    public bool ShowConnectionAction => IsManualConnection || ConnectionServices.Count > 0;
     public string RefreshLabel => text.Get("devices.live.refresh");
     public string CancelRefreshLabel => text.Get("devices.live.cancelRefresh");
     public string StaleMessage => text.Get("devices.live.stale");
+    public string FindWirelessLabel => text.Get("devices.live.findWireless");
+    public string WifiHint => text.Get("devices.live.wifiHint");
+    public string PairHeading => text.Get("devices.live.pairHeading");
+    public string ConnectHeading => text.Get("devices.live.connectHeading");
+    public string ConnectionHelp => text.Get("devices.live.connectionHelp");
     public string LivePairingTitle => text.Get("devices.live.pairingTitle");
     public string PairingDescription => text.Get("devices.live.pairingDescription");
     public string OpenWirelessSetupLabel => text.Get("devices.live.openWirelessSetup");
@@ -178,8 +185,9 @@ public sealed partial class DevicesViewModel
     public bool HasSessionsWorkspace => SessionsWorkspace is not null;
     public ICommand? SetupProfilesCommand { get; private set; }
     public bool ShowGuidedSetup => IsLiveEnabled && HasSessionsWorkspace;
-    public string TransportLabel => text.Get("doctor.adb");
+    public string TransportLabel => text.Get("devices.live.pickDevice");
     public string GuidedSetupTitle => text.Get("setup.title");
+    public string MoreSessionsLabel => text.Get("setup.moreSessions");
     public string GuidedSetupDescription => text.Get("setup.description");
     public string SetupProfilesLabel => text.Get("setup.profiles");
     public bool CanRefresh => IsLiveEnabled && !IsDiscovering && !IsPairing && !IsConnecting;
@@ -235,6 +243,7 @@ public sealed partial class DevicesViewModel
         OnPropertyChanged(nameof(HasSessionsWorkspace));
         OnPropertyChanged(nameof(ShowGuidedSetup));
         OnPropertyChanged(nameof(SetupProfilesCommand));
+        RefreshDoctor();
     }
 
     /// <summary>Exposes a fresh, explicit transport choice for launch preflight.</summary>
@@ -424,6 +433,7 @@ public sealed partial class DevicesViewModel
 
         isManualConnection = manual;
         OnPropertyChanged(nameof(IsManualConnection));
+        OnPropertyChanged(nameof(ShowConnectionAction));
         OnPropertyChanged(nameof(IsDiscoveredConnection));
         OnPropertyChanged(nameof(SelectedConnectionEndpoint));
         OnPropertyChanged(nameof(CanConnect));
@@ -931,6 +941,7 @@ public sealed partial class DevicesViewModel
         }
 
         OnPropertyChanged(nameof(HasObservedDevices));
+        OnPropertyChanged(nameof(ShowConnectionAction));
         OnPropertyChanged(nameof(SelectedObservedDevice));
         OnPropertyChanged(nameof(SelectedConnectionEndpoint));
         OnPropertyChanged(nameof(PairingDiscoveryStatusLabel));
@@ -954,7 +965,14 @@ public sealed partial class DevicesViewModel
             AdbTransportKind.Network => "devices.live.networkSelector",
             _ => "devices.live.adbSelector",
         });
-        return $"{model} · {route} · {selector}: {device.Serial} · {device.State}";
+        string state = text.Get(device.State switch
+        {
+            AdbDeviceState.Device => "devices.availability.available",
+            AdbDeviceState.Unauthorized => "devices.availability.unauthorized",
+            AdbDeviceState.Offline => "devices.availability.offline",
+            _ => "devices.availability.unavailable",
+        });
+        return $"{model} · {route} · {state} · {selector}: {device.Serial}";
     }
 
     /// <summary>Preserves a previously observed list on failure and marks it non-authoritative.</summary>
@@ -1255,6 +1273,7 @@ public sealed partial class DevicesViewModel
     {
         OnPropertyChanged(nameof(CanPair));
         OnPropertyChanged(nameof(PairEligibilityMessage));
+        OnPropertyChanged(nameof(ShowPairCode));
     }
 
     /// <summary>Resolves the independent connection endpoint only after explicit entry or choice.</summary>

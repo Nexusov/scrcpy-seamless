@@ -18,7 +18,6 @@
   <Grid Name="SettingsRoot" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8">
     <Grid Name="SettingsHeader" Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="16">
       <StackPanel Spacing="5">
-        <TextBlock Name="SettingsEyebrow" Classes="eyebrow" Text="{Binding Eyebrow}" />
         <!-- The preview title must reflow before the adjacent Reset action at minimum width. -->
         <TextBlock Name="SettingsTitle" Classes="pageTitle" Text="{Binding Title}" />
         <TextBlock Name="SettingsSubtitle" Classes="muted" Text="{Binding Subtitle}" />
@@ -31,10 +30,6 @@
     <Border Name="SettingsStatusBlock" Grid.Row="2" Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="8"
             Padding="16,11">
       <StackPanel Spacing="4">
-        <TextBlock Name="SettingsGlobalLabel" Text="{Binding GlobalLabel}" FontWeight="SemiBold"
-                   Foreground="{DynamicResource TextPrimaryBrush}" />
-        <TextBlock Name="SettingsUnsavedLabel" Text="{Binding UnsavedLabel}" Classes="muted"
-                   FontSize="{DynamicResource SmallFontSize}" />
         <!-- Configuration actions apply only to the selected normal-mode data root. -->
         <TextBlock Name="SettingsConfigurationStatus" Text="{Binding ConfigurationStatusMessage}"
                    IsVisible="{Binding IsPersistent}" TextWrapping="NoWrap"
@@ -42,7 +37,7 @@
                    AutomationProperties.HelpText="{Binding ConfigurationStatusMessage}"
                    AutomationProperties.AutomationId="configuration.status" />
         <WrapPanel IsVisible="{Binding IsPersistent}" ItemSpacing="8" LineSpacing="8">
-          <Button Name="ConfigurationApplyButton" Content="{Binding ConfigurationApplyLabel}" Command="{Binding Configuration.ApplyCommand}"
+          <Button Name="ConfigurationApplyButton" Classes="primary" Content="{Binding ConfigurationApplyLabel}" Command="{Binding Configuration.ApplyCommand}"
                   AutomationProperties.AutomationId="configuration.apply" />
           <Button Name="ConfigurationCancelButton" Content="{Binding ConfigurationCancelLabel}" Command="{Binding Configuration.CancelCommand}"
                   AutomationProperties.AutomationId="configuration.cancel" />
@@ -69,7 +64,7 @@
             Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="8" Padding="8">
       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
-          <Button Name="CompactConfigurationApplyButton" Content="{Binding ConfigurationApplyLabel}" Command="{Binding Configuration.ApplyCommand}"
+          <Button Name="CompactConfigurationApplyButton" Classes="primary" Content="{Binding ConfigurationApplyLabel}" Command="{Binding Configuration.ApplyCommand}"
                   AutomationProperties.AutomationId="configuration.compactApply" />
           <Button Name="CompactConfigurationCancelButton" Content="{Binding ConfigurationCancelLabel}" Command="{Binding Configuration.CancelCommand}"
                   AutomationProperties.AutomationId="configuration.compactCancel" />
@@ -112,17 +107,17 @@
       </Grid>
     </Border>
     <WrapPanel Name="SettingsSectionNavigation" Grid.Row="1" ItemSpacing="6" LineSpacing="6">
-      <Button Classes.primary="{Binding IsMirroringSection}" Content="{Binding MirroringSectionLabel}"
+      <Button Classes="nav" Classes.active="{Binding IsMirroringSection}" Content="{Binding MirroringSectionLabel}"
               Command="{Binding ShowMirroringCommand}" AutomationProperties.AutomationId="settings.section.mirroring"
               AutomationProperties.Name="{Binding MirroringSectionLabel}" />
-      <Button Classes.primary="{Binding IsDesktopSection}" Content="{Binding DesktopSectionLabel}"
+      <Button Classes="nav" Classes.active="{Binding IsDesktopSection}" Content="{Binding DesktopSectionLabel}"
               IsVisible="{Binding IsPersistent}" Command="{Binding ShowDesktopCommand}"
               AutomationProperties.AutomationId="settings.section.desktop"
               AutomationProperties.Name="{Binding DesktopSectionLabel}" />
-      <Button Classes.primary="{Binding IsShortcutsSection}" Content="{Binding ShortcutsSectionLabel}"
+      <Button Classes="nav" Classes.active="{Binding IsShortcutsSection}" Content="{Binding ShortcutsSectionLabel}"
               Command="{Binding ShowShortcutsCommand}" AutomationProperties.AutomationId="settings.section.shortcuts"
               AutomationProperties.Name="{Binding ShortcutsSectionLabel}" />
-      <Button Classes.primary="{Binding IsUpdatesSection}" Content="{Binding UpdatesSectionLabel}"
+      <Button Classes="nav" Classes.active="{Binding IsUpdatesSection}" Content="{Binding UpdatesSectionLabel}"
               IsVisible="{Binding HasReleaseChecks}" Command="{Binding ShowUpdatesCommand}"
               AutomationProperties.AutomationId="settings.section.updates"
               AutomationProperties.Name="{Binding UpdatesSectionLabel}" />

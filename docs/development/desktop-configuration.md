@@ -49,9 +49,9 @@ when a real configuration exists nearby.
 
 ## Connection Doctor and mirroring settings
 
-Devices → Connection Doctor reads the current runtime result, latest device
+**Devices → Troubleshoot connection** opens Connection Doctor. It reads the current runtime result, latest device
 and wireless discovery snapshots, last pairing and connection actions, and
-the selected session entry. Opening it does no I/O. Refresh runs the existing
+the selected session entry. Opening it does no I/O. **Find devices** runs the existing
 explicit discovery operation. An unavailable mDNS service is distinct from
 an empty list. A nearby Wi-Fi service is never an implicit launch override.
 Only a selected connection service or a manual connection address in open
@@ -65,7 +65,13 @@ reading the committed revision and reserves the profile before starting. With fa
 candidate, even if the preferred route differs. Profiles exposes global
 Reconnect separately from per-profile fallback. Unsupported option names
 appear under Settings → Mirroring for individual removal from the draft.
-Apply saves the change and Cancel restores the original values.
+**Save changes** saves the change and **Discard** restores the original values.
+
+The unfiltered list starts with resolution, frame rate, playback sound,
+clipboard sync and window visibility. Search matches the short label and hint,
+the original catalogue text and the CLI name. **Details** exposes the exact
+option, default and explicit override control. **Use default** removes the
+override. An explicitly saved false or empty value can differ from absence.
 
 On Windows the Desktop machine launch uses the generated default for
 `clipboard-sync-on-copy` when absent. Explicit false and
@@ -81,8 +87,9 @@ An explicit device runtime is validated against its separate DEV hash manifest
 before ADB services or a native host are attached. An absent or invalid runtime,
 including malformed or missing manifest fields, leaves normal settings editable
 and blocks Mirror without rewriting the input files. Startup does not probe ADB:
-Refresh, Pair, Connect and Mirror each require a user action. Opening Wireless
-setup is an explicit action that runs one discovery snapshot; use Refresh after
+**Find devices**, **Pair phone**, **Connect over Wi-Fi** and **Start mirroring**
+each require a user action. **Set up Wi-Fi** takes one wireless discovery
+snapshot. Choose **Search again** after
 opening the phone's pairing-code dialog if that first snapshot was too early.
 The interface distinguishes not searched, searching, empty, failed and cancelled
 pairing discovery from USB transport observations. One fresh pairing service is
@@ -94,19 +101,20 @@ Refresh distinguishes a
 failed/stale observation from an authoritative empty result; selecting a saved
 profile does not select an ADB transport. Pairing and connection endpoints have
 different purposes. An already paired endpoint can be connected manually when
-mDNS discovery is unavailable. Pairing and Connect neither save a profile nor
-start mirroring; use the Profiles editor and its existing revision-checked Apply
-to persist changes.
+mDNS discovery is unavailable. Pairing and connecting leave profiles unchanged.
+Starting a mirror remains a separate action.
 
 Phase 5D labels a discovered row with its model, route and actual ADB selector
-as separate concepts. In the normal Profiles editor, **Use selected ADB
-transport in this profile draft** copies a fresh, explicitly selected USB
+as separate concepts. With no saved profile, **Set up profile** opens a new
+editor for the selected available device. It uses the same checks as
+**Use selected device** in Profiles. The action copies a fresh, explicitly selected USB
 serial into only the USB field, or a concrete network endpoint into only the
 connection field. An opaque or unknown route remains manual; its display name
 is never treated as identity. The action refuses to replace an unstaged editor
-buffer. It neither pairs nor saves: Save to draft and Apply remain separate,
-revision-checked steps. The pairing endpoint remains distinct from the
-connection endpoint.
+buffer. It neither pairs nor saves. **Keep as draft** stages an edit in memory.
+**Save changes** stages any valid pending editor input and saves the shared
+configuration against its loaded revision. The pairing endpoint remains
+distinct from the connection endpoint.
 
 Some ADB long listings omit the USB devpath. For an otherwise unknown row with
 one valid `transport_id`, discovery asks the configured ADB server once for
@@ -190,10 +198,10 @@ pending; after the edit is explicitly cancelled, confirmation may proceed.
 
 The separate profile editor keeps unstaged input across page navigation and
 blocks profile switching until that input is staged or cancelled. Cancelling
-the current editor preserves staged profiles. Discarding all profile edits
-also restores the saved profile list, while retaining pending reconnect and
-mirroring option edits. Apply configuration saves the shared group. Settings
-Apply cannot omit an unstaged profile edit, and Settings Reload is unavailable
+the current editor preserves staged profiles. **Undo all profile edits**
+restores the saved profile list, while retaining pending reconnect and
+mirroring option edits. **Save changes** on Profiles saves the shared group.
+Saving from Settings cannot omit an unstaged profile edit. Reload is unavailable
 while either the configuration draft or profile editor has pending changes.
 After a failed authority reload, a clearly labelled "Discard edits and reload"
 retry remains available so repaired files can be reopened. Apply or Cancel the

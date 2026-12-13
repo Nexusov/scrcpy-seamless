@@ -3,50 +3,62 @@
              xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
              x:Class="ScrcpySeamless.Desktop.Views.DeviceSessionView"
              x:DataType="vm:DeviceSessionViewModel">
-  <Border Classes="card">
-    <StackPanel Spacing="10">
-      <TextBlock Classes="sectionTitle" Text="Mirror session" />
-      <TextBlock Text="{Binding MirrorAction.Hint}" IsVisible="{Binding MirrorAction.ShowHint}" TextWrapping="Wrap" Classes="muted" />
-      <TextBlock Text="{Binding ProfileLabel}" />
-      <ComboBox ItemsSource="{Binding ProfileChoices}" SelectedItem="{Binding SelectedLaunchProfile, Mode=TwoWay}"
-                AutomationProperties.Name="{Binding ProfileLabel}" AutomationProperties.AutomationId="devices.launchProfile">
-        <ComboBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:SavedProfileChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
-        </ComboBox.ItemTemplate>
-      </ComboBox>
-      <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-        <Button Classes="primary" Content="Mirror" Command="{Binding MirrorCommand}" IsEnabled="{Binding MirrorAction.Enabled}"
-                AutomationProperties.AutomationId="devices.mirror" />
-        <Button Content="Stop" Command="{Binding StopCommand}" IsEnabled="{Binding CanStop}"
-                AutomationProperties.AutomationId="devices.stop" />
-        <!-- Focus targets only the currently owned mirror session. -->
-        <Button Content="{Binding FocusLabel}" Command="{Binding FocusCommand}" IsEnabled="{Binding CanFocus}"
-                AutomationProperties.AutomationId="devices.focusMirror" />
-        <!-- Explicit DEV-only copy reads retained evidence without changing the session. -->
-        <Button Content="Copy session evidence" Command="{Binding CopySessionEvidenceCommand}"
-                IsVisible="{Binding CanCopySessionEvidence}"
-                AutomationProperties.AutomationId="devices.copySessionEvidence" />
-      </WrapPanel>
-      <TextBlock Text="{Binding HostModeStatus}" TextWrapping="Wrap" Classes="muted" />
-      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
-      <TextBlock Text="{Binding FocusStatus}" TextWrapping="Wrap" Classes="muted" />
-      <TextBlock Text="{Binding EvidenceCopyStatus}" TextWrapping="Wrap" Classes="muted"
-                 IsVisible="{Binding CanCopySessionEvidence}" />
-      <WrapPanel ItemSpacing="8"><TextBlock Text="{Binding VideoLabel}" />
-      <TextBlock Text="{Binding VideoEvidence}" Classes="muted" TextWrapping="Wrap"
-                 AutomationProperties.AutomationId="session.video" />
-      </WrapPanel>
-      <WrapPanel ItemSpacing="8"><TextBlock Text="{Binding AudioLabel}" />
-      <TextBlock Text="{Binding AudioEvidence}" Classes="muted" TextWrapping="Wrap"
-                 AutomationProperties.AutomationId="session.audio" />
-      </WrapPanel>
-      <WrapPanel ItemSpacing="8"><TextBlock Text="{Binding ControlLabel}" />
-      <TextBlock Text="{Binding ControlEvidence}" Classes="muted" TextWrapping="Wrap"
-                 AutomationProperties.AutomationId="session.control" />
-      </WrapPanel>
-      <TextBlock Text="{Binding ProcessId, StringFormat='Owned native PID: {0}'}" Classes="muted" />
-      <TextBlock Text="{Binding WindowHandle, StringFormat='Observed HWND: {0}'}"
-                 IsVisible="{Binding HasObservedWindowHandle}" Classes="muted" />
+  <StackPanel Spacing="8">
+    <Border Classes="card" IsVisible="{Binding ShowLaunchControls}">
+      <StackPanel Spacing="10">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="sectionTitle" Text="{Binding ProfileLabel}" />
+          <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ProfileChoices}"
+                    SelectedItem="{Binding SelectedLaunchProfile, Mode=TwoWay}"
+                    PlaceholderText="{Binding ProfileLabel}" AutomationProperties.Name="{Binding ProfileLabel}"
+                    AutomationProperties.AutomationId="devices.launchProfile">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:SavedProfileChoice">
+                <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+        <TextBlock Text="{Binding MirrorAction.Hint}" IsVisible="{Binding MirrorAction.ShowHint}" Classes="muted" />
+        <Button Classes="primary" Content="{Binding StartLabel}" Command="{Binding MirrorCommand}"
+                IsEnabled="{Binding MirrorAction.Enabled}" AutomationProperties.AutomationId="devices.mirror" />
+      </StackPanel>
+    </Border>
+    <TextBlock Text="{Binding SessionLabel}" Classes="sectionTitle" IsVisible="{Binding HasOwnedSession}" />
+    <TextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" TextWrapping="Wrap" />
+    <WrapPanel ItemSpacing="8" LineSpacing="8" IsVisible="{Binding HasOwnedSession}">
+      <Button Content="{Binding FocusLabel}" Command="{Binding FocusCommand}" IsEnabled="{Binding CanFocus}"
+              AutomationProperties.AutomationId="devices.focusMirror" />
+      <Button Content="{Binding StopLabel}" Command="{Binding StopCommand}" IsEnabled="{Binding CanStop}"
+              AutomationProperties.AutomationId="devices.stop" />
+    </WrapPanel>
+    <TextBlock Text="{Binding FocusStatus}" Classes="muted"
+               IsVisible="{Binding FocusStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <Expander Header="{Binding DetailsLabel}" HorizontalAlignment="Stretch" IsVisible="{Binding HasSessionDetails}"
+              AutomationProperties.AutomationId="devices.sessionDetails">
+      <StackPanel Spacing="8">
+        <TextBlock Text="{Binding HostModeStatus}" Classes="muted" />
+        <WrapPanel ItemSpacing="8"><TextBlock Text="{Binding VideoLabel}" />
+        <TextBlock Text="{Binding VideoEvidence}" Classes="muted" TextWrapping="Wrap"
+                   AutomationProperties.AutomationId="session.video" />
+        </WrapPanel>
+        <WrapPanel ItemSpacing="8"><TextBlock Text="{Binding AudioLabel}" />
+        <TextBlock Text="{Binding AudioEvidence}" Classes="muted" TextWrapping="Wrap"
+                   AutomationProperties.AutomationId="session.audio" />
+        </WrapPanel>
+        <WrapPanel ItemSpacing="8"><TextBlock Text="{Binding ControlLabel}" />
+        <TextBlock Text="{Binding ControlEvidence}" Classes="muted" TextWrapping="Wrap"
+                   AutomationProperties.AutomationId="session.control" />
+        </WrapPanel>
+        <TextBlock IsVisible="{Binding ProcessId, Converter={x:Static ObjectConverters.IsNotNull}}" Text="{Binding ProcessId, StringFormat='Owned native PID: {0}'}" Classes="muted" />
+        <TextBlock Text="{Binding WindowHandle, StringFormat='Observed HWND: {0}'}"
+                   IsVisible="{Binding HasObservedWindowHandle}" Classes="muted" />
+      </StackPanel>
+    </Expander>
+    <StackPanel Spacing="4" IsVisible="{Binding CanCopySessionEvidence}">
+      <Button Content="{Binding EvidenceLabel}" Command="{Binding CopySessionEvidenceCommand}"
+              AutomationProperties.AutomationId="devices.copySessionEvidence" />
+      <TextBlock Text="{Binding EvidenceCopyStatus}" Classes="muted" />
     </StackPanel>
-  </Border>
+  </StackPanel>
 </UserControl>

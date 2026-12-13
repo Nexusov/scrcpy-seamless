@@ -3,121 +3,133 @@
              xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
              x:Class="ScrcpySeamless.Desktop.Views.ProfilesView"
              x:DataType="vm:ProfilesViewModel">
-  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Margin="{DynamicResource PageInset}" Spacing="{DynamicResource SectionGap}">
-      <StackPanel Spacing="5">
-        <TextBlock Classes="eyebrow" Text="{Binding Eyebrow}" />
-        <TextBlock Classes="pageTitle" Text="{Binding Title}" />
-        <TextBlock Classes="muted" Text="{Binding Subtitle}" TextWrapping="Wrap" />
-      </StackPanel>
-      <Border Classes="card">
-        <StackPanel Spacing="12">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-            <TextBlock Classes="sectionTitle" Text="{Binding ListLabel}" TextWrapping="Wrap" VerticalAlignment="Center" />
+  <Grid RowDefinitions="*,Auto" Margin="{DynamicResource PageInset}">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="{DynamicResource SectionGap}">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Classes="pageTitle" Text="{Binding Title}" VerticalAlignment="Center" />
             <Button Grid.Column="1" Content="{Binding AddLabel}" Command="{Binding NewCommand}"
-                    IsEnabled="{Binding CanEdit}"
-                    AutomationProperties.AutomationId="profiles.add" />
+                    Classes.primary="{Binding ShowEmptyHint}" IsEnabled="{Binding CanEdit}"
+                    VerticalAlignment="Center" AutomationProperties.AutomationId="profiles.add" />
           </Grid>
-          <TextBlock Classes="muted" Text="{Binding EmptyLabel}" IsVisible="{Binding HasNoProfiles}" />
-          <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}"
-                   AutomationProperties.AutomationId="profiles.list"
-                   AutomationProperties.Name="{Binding ListLabel}">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:SavedProfileChoice">
-                <TextBlock Text="{Binding Label}" Margin="6,4" />
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
+          <TextBlock Classes="muted" Text="{Binding Subtitle}" IsVisible="{Binding !IsPreview}" />
+          <TextBlock Classes="muted" Text="{Binding PreviewLabel}" IsVisible="{Binding IsPreview}" />
+          <TextBlock Text="{Binding EmptyLabel}" TextWrapping="Wrap" IsVisible="{Binding ShowEmptyHint}" />
         </StackPanel>
-      </Border>
-      <Border Classes="card" IsVisible="{Binding IsEditing}" IsEnabled="{Binding CanEdit}">
-        <StackPanel Spacing="12">
-          <TextBlock Classes="muted" Text="{Binding EditingId}" FontSize="{DynamicResource SmallFontSize}" />
-          <Grid Name="ProfileFields" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12">
-            <StackPanel Name="AliasField" Grid.Row="0" Grid.Column="0" Spacing="4">
-              <TextBlock Text="{Binding AliasLabel}" />
-              <TextBox Text="{Binding Alias, Mode=TwoWay}" AutomationProperties.AutomationId="profiles.alias"
-                       AutomationProperties.Name="{Binding AliasLabel}" />
+        <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}"
+                 IsVisible="{Binding !HasNoProfiles}" MaxHeight="144" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 AutomationProperties.AutomationId="profiles.list" AutomationProperties.Name="{Binding ListLabel}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:SavedProfileChoice">
+              <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Margin="6,4" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <Border Classes="card" IsVisible="{Binding IsEditing}" IsEnabled="{Binding CanEdit}">
+          <StackPanel Spacing="12">
+            <StackPanel Spacing="5" IsVisible="{Binding HasObservedTransportSource}">
+              <Button Command="{Binding UseObservedTransportCommand}" HorizontalAlignment="Left"
+                      AutomationProperties.Name="{Binding UseObservedTransportLabel}"
+                      AutomationProperties.AutomationId="profiles.useObservedTransport">
+                <TextBlock Text="{Binding UseObservedTransportLabel}" TextWrapping="Wrap" />
+              </Button>
+              <TextBlock Text="{Binding ObservedTransportHint}" Classes="muted" />
             </StackPanel>
-            <StackPanel Name="UsbField" Grid.Row="0" Grid.Column="1" Spacing="4">
-              <TextBlock Text="{Binding UsbLabel}" />
-              <TextBox Text="{Binding UsbSerial, Mode=TwoWay}" AutomationProperties.AutomationId="profiles.usb"
-                       AutomationProperties.Name="{Binding UsbLabel}" />
-            </StackPanel>
-            <StackPanel Name="MdnsField" Grid.Row="1" Grid.Column="0" Spacing="4">
-              <TextBlock Text="{Binding MdnsLabel}" />
-              <TextBox Text="{Binding MdnsService, Mode=TwoWay}" AutomationProperties.AutomationId="profiles.mdns"
-                       AutomationProperties.Name="{Binding MdnsLabel}" />
-            </StackPanel>
-            <StackPanel Name="PairingField" Grid.Row="1" Grid.Column="1" Spacing="4">
-              <TextBlock Text="{Binding PairingLabel}" />
-              <TextBox Text="{Binding PairingEndpoint, Mode=TwoWay}" AutomationProperties.AutomationId="profiles.pairing"
-                       AutomationProperties.Name="{Binding PairingLabel}" />
-            </StackPanel>
-            <StackPanel Name="ConnectionField" Grid.Row="2" Grid.Column="0" Spacing="4">
-              <TextBlock Text="{Binding ConnectionLabel}" />
-              <TextBox Text="{Binding ConnectionEndpoint, Mode=TwoWay}" AutomationProperties.AutomationId="profiles.connection"
-                       AutomationProperties.Name="{Binding ConnectionLabel}" />
-            </StackPanel>
-            <StackPanel Name="TransportField" Grid.Row="2" Grid.Column="1" Spacing="4">
-              <TextBlock Text="{Binding TransportLabel}" />
-              <ComboBox ItemsSource="{Binding TransportChoices}" SelectedItem="{Binding SelectedTransport, Mode=TwoWay}"
-                        AutomationProperties.AutomationId="profiles.transport"
-                        AutomationProperties.Name="{Binding TransportLabel}">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:ProfileTransportChoice">
-                    <TextBlock Text="{Binding Label}" />
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </StackPanel>
-            <CheckBox Name="FallbackField" Grid.Row="3" Grid.ColumnSpan="2" Content="{Binding FallbackLabel}"
-                      IsChecked="{Binding AllowFallback, Mode=TwoWay}"
-                      AutomationProperties.AutomationId="profiles.fallback" />
-          </Grid>
-          <!-- The selected ADB route only edits this detached buffer; persistence stays explicit. -->
-          <StackPanel Spacing="6" IsVisible="{Binding HasObservedTransportSource}">
-            <TextBlock Text="{Binding ObservedTransportHint}" TextWrapping="Wrap" Classes="muted" />
-            <Button Command="{Binding UseObservedTransportCommand}"
-                    IsEnabled="{Binding CanEdit}" HorizontalAlignment="Left"
-                    AutomationProperties.Name="{Binding UseObservedTransportLabel}"
-                    AutomationProperties.AutomationId="profiles.useObservedTransport">
-              <TextBlock Text="{Binding UseObservedTransportLabel}" TextWrapping="Wrap" />
-            </Button>
+            <Grid Name="ProfileFields" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12">
+              <StackPanel Name="AliasField" Grid.Row="0" Grid.Column="0" Spacing="4">
+                <TextBlock Text="{Binding AliasLabel}" TextWrapping="Wrap" />
+                <TextBox Text="{Binding Alias, Mode=TwoWay}" AutomationProperties.AutomationId="profiles.alias"
+                         AutomationProperties.Name="{Binding AliasLabel}" />
+              </StackPanel>
+              <StackPanel Name="UsbField" Grid.Row="0" Grid.Column="1" Spacing="4">
+                <TextBlock Text="{Binding UsbLabel}" TextWrapping="Wrap" />
+                <TextBox Text="{Binding UsbSerial, Mode=TwoWay}" AutomationProperties.AutomationId="profiles.usb"
+                         AutomationProperties.Name="{Binding UsbLabel}" />
+              </StackPanel>
+              <StackPanel Name="ConnectionField" Grid.Row="1" Grid.Column="0" Spacing="4">
+                <TextBlock Text="{Binding ConnectionLabel}" TextWrapping="Wrap" />
+                <TextBox Text="{Binding ConnectionEndpoint, Mode=TwoWay}" AutomationProperties.AutomationId="profiles.connection"
+                         AutomationProperties.Name="{Binding ConnectionLabel}" />
+                <TextBlock Classes="muted" FontSize="{DynamicResource SmallFontSize}" Text="{Binding AddressHint}" />
+              </StackPanel>
+              <StackPanel Name="TransportField" Grid.Row="1" Grid.Column="1" Spacing="4">
+                <TextBlock Text="{Binding TransportLabel}" TextWrapping="Wrap" />
+                <ComboBox ItemsSource="{Binding TransportChoices}" SelectedItem="{Binding SelectedTransport, Mode=TwoWay}"
+                          AutomationProperties.AutomationId="profiles.transport"
+                          AutomationProperties.Name="{Binding TransportLabel}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ProfileTransportChoice">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+              <CheckBox Name="FallbackField" Grid.Row="2" Grid.ColumnSpan="2" AutomationProperties.Name="{Binding FallbackLabel}"
+                        IsChecked="{Binding AllowFallback, Mode=TwoWay}"
+                        AutomationProperties.AutomationId="profiles.fallback">
+                <TextBlock Text="{Binding FallbackLabel}" TextWrapping="Wrap" />
+              </CheckBox>
+            </Grid>
+            <Expander Name="ProfileDetails" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding DetailsLabel}">
+              <Expander.Header>
+                <TextBlock Text="{Binding DetailsLabel}" TextWrapping="Wrap" />
+              </Expander.Header>
+              <StackPanel Spacing="10">
+                <StackPanel Name="MdnsField" Spacing="4">
+                  <TextBlock Text="{Binding MdnsLabel}" TextWrapping="Wrap" />
+                  <TextBox Text="{Binding MdnsService, Mode=TwoWay}" AutomationProperties.AutomationId="profiles.mdns"
+                           AutomationProperties.Name="{Binding MdnsLabel}" />
+                </StackPanel>
+                <StackPanel Name="PairingField" Spacing="4">
+                  <TextBlock Text="{Binding PairingLabel}" TextWrapping="Wrap" />
+                  <TextBox Text="{Binding PairingEndpoint, Mode=TwoWay}" AutomationProperties.AutomationId="profiles.pairing"
+                           AutomationProperties.Name="{Binding PairingLabel}" />
+                </StackPanel>
+                <StackPanel Spacing="3">
+                  <TextBlock Text="{Binding ProfileIdLabel}" TextWrapping="Wrap" />
+                  <TextBlock Classes="muted" Text="{Binding EditingId}" FontSize="{DynamicResource SmallFontSize}" />
+                </StackPanel>
+              </StackPanel>
+            </Expander>
+            <TextBlock Text="{Binding ValidationMessage}" IsVisible="{Binding HasValidation}"
+                       TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="{Binding MissingConnectionHint}" IsVisible="{Binding NeedsConnection}" Classes="muted" />
+            <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+              <Button Content="{Binding SaveDraftLabel}" Command="{Binding SaveDraftCommand}"
+                      IsVisible="{Binding HasUnstagedChanges}" IsEnabled="{Binding CanSaveDraft}"
+                      AutomationProperties.AutomationId="profiles.saveDraft" />
+              <Button Content="{Binding CancelLabel}" Command="{Binding CancelEditorCommand}"
+                      IsVisible="{Binding HasUnstagedChanges}" AutomationProperties.AutomationId="profiles.cancelEditor" />
+              <Button Content="{Binding DeleteLabel}" Command="{Binding RequestDeleteCommand}"
+                      IsVisible="{Binding !HasUnstagedChanges}" IsEnabled="{Binding CanDelete}" AutomationProperties.AutomationId="profiles.delete" />
+            </WrapPanel>
+            <WrapPanel IsVisible="{Binding DeleteConfirmationVisible}" Orientation="Horizontal"
+                       ItemSpacing="8" LineSpacing="8">
+              <Button Content="{Binding ConfirmDeleteLabel}" Command="{Binding ConfirmDeleteCommand}"
+                      AutomationProperties.AutomationId="profiles.confirmDelete" />
+              <Button Content="{Binding KeepLabel}" Command="{Binding KeepCommand}"
+                      AutomationProperties.AutomationId="profiles.keep" />
+            </WrapPanel>
           </StackPanel>
-          <TextBlock Text="{Binding ValidationMessage}" IsVisible="{Binding HasValidation}"
-                     TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
-          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-            <Button Content="{Binding SaveDraftLabel}" Command="{Binding SaveDraftCommand}"
-                    IsEnabled="{Binding CanSaveDraft}" AutomationProperties.AutomationId="profiles.saveDraft" />
-            <Button Content="{Binding CancelLabel}" Command="{Binding CancelEditorCommand}"
-                    AutomationProperties.AutomationId="profiles.cancelEditor" />
-            <Button Content="{Binding DeleteLabel}" Command="{Binding RequestDeleteCommand}"
-                    IsEnabled="{Binding CanDelete}" AutomationProperties.AutomationId="profiles.delete" />
-          </WrapPanel>
-          <WrapPanel IsVisible="{Binding DeleteConfirmationVisible}" Orientation="Horizontal"
-                     ItemSpacing="8" LineSpacing="8">
-            <Button Content="{Binding ConfirmDeleteLabel}" Command="{Binding ConfirmDeleteCommand}"
-                    AutomationProperties.AutomationId="profiles.confirmDelete" />
-            <Button Content="{Binding KeepLabel}" Command="{Binding KeepCommand}"
-                    AutomationProperties.AutomationId="profiles.keep" />
-          </WrapPanel>
-        </StackPanel>
-      </Border>
-      <CheckBox IsVisible="{Binding !IsPreview}" AutomationProperties.Name="{Binding ReconnectLabel}"
-                IsEnabled="{Binding CanEdit}" IsChecked="{Binding Workspace.Reconnect, Mode=TwoWay}"
-                AutomationProperties.AutomationId="profiles.reconnect">
-        <TextBlock Text="{Binding ReconnectLabel}" TextWrapping="Wrap" />
-      </CheckBox>
-      <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Classes="muted" />
+        </Border>
+        <CheckBox IsVisible="{Binding !IsPreview}" AutomationProperties.Name="{Binding ReconnectLabel}"
+                  IsEnabled="{Binding CanEdit}" IsChecked="{Binding Workspace.Reconnect, Mode=TwoWay}"
+                  AutomationProperties.AutomationId="profiles.reconnect">
+          <TextBlock Text="{Binding ReconnectLabel}" TextWrapping="Wrap" />
+        </CheckBox>
+      </StackPanel>
+    </ScrollViewer>
+    <StackPanel Grid.Row="1" Spacing="6" Margin="0,10,0,0">
+      <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding ShowFooterStatus}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding SaveScope}" IsVisible="{Binding ShowSaveScope}" Classes="muted" />
       <WrapPanel IsVisible="{Binding !IsPreview}" Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-        <Button Content="{Binding ApplyLabel}" Click="OnApplyClicked" IsEnabled="{Binding CanApply}"
+        <Button Classes="primary" Content="{Binding ApplyLabel}" Click="OnApplyClicked" IsEnabled="{Binding CanApply}"
                 AutomationProperties.AutomationId="profiles.apply" />
         <Button Content="{Binding DiscardProfilesLabel}" Command="{Binding DiscardProfilesCommand}"
                 IsEnabled="{Binding CanDiscardProfiles}"
                 AutomationProperties.AutomationId="profiles.cancelConfiguration" />
       </WrapPanel>
-      <TextBlock Text="{Binding PreviewLabel}" IsVisible="{Binding IsPreview}" Classes="muted" />
     </StackPanel>
-  </ScrollViewer>
+  </Grid>
 </UserControl>

@@ -309,9 +309,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
                     SetReady(true);
                     RestoreFromBaseline();
                     activateShortcuts(CloneShortcuts(baseline.Shortcuts));
-                    StatusMessage = loaded.Status == DesktopPreferencesReadStatus.Missing
-                        ? "No saved Desktop preferences; defaults are in memory."
-                        : "Desktop preferences loaded.";
+                    StatusMessage = string.Empty;
                     return;
                 }
 
@@ -321,8 +319,8 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
                 RestoreSafeDefaults();
                 activateShortcuts(CloneShortcuts(new DesktopPreferences().Shortcuts));
                 StatusMessage = loaded.Status == DesktopPreferencesReadStatus.Unsupported
-                    ? $"Desktop preferences use an unsupported version at {store.PreferencesFile}. Original file preserved; safe defaults are shown."
-                    : $"Desktop preferences are invalid at {store.PreferencesFile}. Original file preserved; safe defaults are shown.";
+                    ? $"This version can’t open your preferences. Showing defaults. The original file is at {store.PreferencesFile}."
+                    : $"Saved preferences are invalid. Showing defaults. The original file is at {store.PreferencesFile}.";
             });
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -333,7 +331,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
                 SetReady(false);
                 RestoreSafeDefaults();
                 activateShortcuts(CloneShortcuts(new DesktopPreferences().Shortcuts));
-                StatusMessage = $"Desktop preferences could not be read at {store.PreferencesFile} ({FailureCategory(error)}). Original state was not changed.";
+                StatusMessage = $"Can’t read preferences ({FailureCategory(error)}). Check access to {store.PreferencesFile}.";
             });
         }
         finally
@@ -363,13 +361,13 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
 
         if (issues.Count > 0)
         {
-            ValidationMessage = $"Check {string.Join(", ", issues.Select(issue => issue.Path))} before Apply.";
+            ValidationMessage = DescribeIssue(issues[0].Path);
             return false;
         }
 
         if (!IsDirty)
         {
-            StatusMessage = "No Desktop preference changes to save.";
+            StatusMessage = "No changes to save.";
             return true;
         }
 
@@ -388,12 +386,12 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            await OnUiThreadAsync(() => StatusMessage = $"Desktop preferences were not saved at {store.PreferencesFile} ({FailureCategory(error)}). The draft remains available.");
+            await OnUiThreadAsync(() => StatusMessage = $"Couldn’t save preferences ({FailureCategory(error)}). Your edits are still here. Check access to {store.PreferencesFile}.");
             return false;
         }
         catch (OperationCanceledException)
         {
-            await OnUiThreadAsync(() => StatusMessage = "Desktop preference save was cancelled before commit.");
+            await OnUiThreadAsync(() => StatusMessage = "Save canceled. Your edits are still here.");
             return false;
         }
         finally
@@ -411,7 +409,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         }
 
         RestoreFromBaseline();
-        StatusMessage = "Desktop preference changes discarded.";
+        StatusMessage = "Changes discarded.";
     }
 
     /// <summary>Explicitly discards the current draft and re-reads the selected file after a conflict.</summary>
@@ -429,7 +427,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         }
 
         AssignDraft(new DesktopPreferences());
-        StatusMessage = "Defaults are previewed; Apply to save them.";
+        StatusMessage = "Previewing the defaults. Save changes to keep them.";
     }
 
     /// <summary>Sets all draft fields without passing through per-field edit handlers.</summary>
@@ -527,9 +525,44 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
     private void ValidateDraft()
     {
         IReadOnlyList<ScrcpySeamless.Core.ValidationIssue> issues = CaptureDraft().Validate();
-        ValidationMessage = issues.Count == 0
-            ? string.Empty
-            : $"Check {string.Join(", ", issues.Select(issue => issue.Path))}. Use #RRGGBB colors, a supported scale and unique safe shortcuts.";
+        ValidationMessage = issues.Count == 0 ? string.Empty : DescribeIssue(issues[0].Path);
+    }
+
+    private string DescribeIssue(string path)
+    {
+        string? color = path switch
+        {
+            "Appearance.AccentColor" => AccentLabel,
+            "Appearance.BackgroundColor" => BackgroundLabel,
+            "Appearance.SurfaceColor" => SurfaceLabel,
+            "Appearance.TextColor" => TextColorLabel,
+            _ => null,
+        };
+
+        if (color is not null)
+        {
+            return $"Enter six hex digits after # for “{color}”, e.g. #4385FF.";
+        }
+
+        string? shortcut = path switch
+        {
+            "Shortcuts.Bindings." + DesktopCommandIds.FocusSettingsSearch => FocusSearchLabel,
+            "Shortcuts.Bindings." + DesktopCommandIds.ShowDevices => ShowDevicesLabel,
+            "Shortcuts.Bindings." + DesktopCommandIds.ShowSettings => ShowSettingsLabel,
+            _ => null,
+        };
+
+        if (shortcut is not null)
+        {
+            return $"Choose a valid, unused shortcut for “{shortcut}” or clear the field.";
+        }
+
+        return path switch
+        {
+            "Appearance.FontFamily" => "Enter a shorter font name without line breaks.",
+            "Appearance.ScalePercent" => "Choose a size from the list.",
+            _ => "Check your appearance and shortcut settings.",
+        };
     }
 
     /// <summary>Explains when the saved font request cannot be rendered on this machine.</summary>
@@ -539,7 +572,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         string? effective = resolveEffectiveFont(requested);
         FontSubstitutionMessage = requested is not null &&
             !string.Equals(requested, effective, StringComparison.OrdinalIgnoreCase)
-            ? $"Font ‘{requested}’ is unavailable; showing ‘{effective ?? "system default"}’. The requested name is preserved."
+            ? $"Can’t find “{requested}”. Using “{effective ?? "system default"}” for now."
             : string.Empty;
     }
 
@@ -552,18 +585,18 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
             revision = result.Revision;
             activateShortcuts(CloneShortcuts(candidate.Shortcuts));
             StatusMessage = result.Status == DesktopPreferencesCommitStatus.Unchanged
-                ? "Desktop preferences were already current."
-                : "Desktop preferences saved.";
+                ? "No changes to save."
+                : "Changes saved.";
             NotifyDraftState();
             return true;
         }
 
         StatusMessage = result.Status switch
         {
-            DesktopPreferencesCommitStatus.RevisionConflict => "Desktop preferences changed elsewhere. Reload explicitly before saving again.",
-            DesktopPreferencesCommitStatus.Busy => "Desktop preferences are being saved elsewhere. Try again.",
-            DesktopPreferencesCommitStatus.InvalidExistingDocument => "The saved Desktop preferences are invalid; original file preserved.",
-            _ => "Desktop preferences are invalid and were not saved.",
+            DesktopPreferencesCommitStatus.RevisionConflict => "Preferences changed elsewhere. Reload before saving. This will discard your edits.",
+            DesktopPreferencesCommitStatus.Busy => "Preferences are busy. Try saving again.",
+            DesktopPreferencesCommitStatus.InvalidExistingDocument => "Saved preferences are invalid. The original file is unchanged.",
+            _ => "Preferences are invalid. Check your changes and try again.",
         };
         return false;
     }

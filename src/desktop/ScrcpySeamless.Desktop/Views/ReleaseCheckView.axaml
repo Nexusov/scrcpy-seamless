@@ -3,24 +3,35 @@
              xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
              x:Class="ScrcpySeamless.Desktop.Views.ReleaseCheckView"
              x:DataType="vm:ReleaseCheckViewModel">
-  <Border Classes="card">
+  <Border Classes="card" VerticalAlignment="Top">
     <StackPanel Spacing="10">
       <TextBlock Classes="sectionTitle" Text="{Binding Title}" TextWrapping="Wrap" />
-      <TextBlock Text="{Binding CurrentVersionLabel}" TextWrapping="Wrap" />
-      <TextBlock Classes="muted" Text="{Binding Description}" TextWrapping="Wrap" />
-      <TextBlock Text="{Binding ChannelLabel}" />
-      <ComboBox ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel, Mode=TwoWay}"
-                IsEnabled="{Binding CanChooseChannel}"
-                AutomationProperties.AutomationId="releaseCheck.channel"
-                AutomationProperties.Name="{Binding ChannelLabel}">
-        <ComboBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:ReleaseChannelChoice">
-            <TextBlock Text="{Binding Label}" />
-          </DataTemplate>
-        </ComboBox.ItemTemplate>
-      </ComboBox>
+      <TextBlock Classes="muted" Text="{Binding InstalledVersionLabel}" TextWrapping="Wrap"
+                 ToolTip.Tip="{Binding CurrentVersionLabel}" AutomationProperties.HelpText="{Binding CurrentVersionLabel}" />
+      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontWeight="SemiBold"
+                 AutomationProperties.AutomationId="releaseCheck.status" />
+      <TextBlock Text="{Binding PublishedVersionLabel}" IsVisible="{Binding HasReleaseVersion}" TextWrapping="Wrap" />
+      <WrapPanel ItemSpacing="10" LineSpacing="8" IsVisible="{Binding HasReleaseVersion}">
+        <Button Classes="primary" Content="{Binding InstallLabel}" Command="{Binding UpdateCommand}"
+                IsVisible="{Binding ShowInstall}" AutomationProperties.AutomationId="releaseCheck.install" />
+        <Button Content="{Binding OpenLabel}" Command="{Binding OpenReleaseCommand}"
+                IsVisible="{Binding CanOpenRelease}"
+                AutomationProperties.AutomationId="releaseCheck.open"
+                AutomationProperties.Name="{Binding OpenLabel}" />
+      </WrapPanel>
+      <TextBlock Text="{Binding ChannelLabel}" Margin="0,6,0,0" />
       <WrapPanel ItemSpacing="10" LineSpacing="8">
-        <Button Classes="primary" Content="{Binding CheckLabel}" Command="{Binding CheckCommand}"
+        <ComboBox ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel, Mode=TwoWay}"
+                  IsEnabled="{Binding CanChooseChannel}"
+                  AutomationProperties.AutomationId="releaseCheck.channel"
+                  AutomationProperties.Name="{Binding ChannelLabel}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:ReleaseChannelChoice">
+              <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button Classes.primary="{Binding !ShowInstall}" Content="{Binding CheckLabel}" Command="{Binding CheckCommand}"
                 AutomationProperties.AutomationId="releaseCheck.check"
                 AutomationProperties.Name="{Binding CheckLabel}" />
         <Button Content="{Binding CancelLabel}" Command="{Binding CancelCommand}"
@@ -28,16 +39,7 @@
                 AutomationProperties.AutomationId="releaseCheck.cancel"
                 AutomationProperties.Name="{Binding CancelLabel}" />
       </WrapPanel>
-      <TextBlock Text="{Binding Status}" TextWrapping="Wrap"
-                 AutomationProperties.AutomationId="releaseCheck.status" />
-      <TextBlock Text="{Binding ReleaseVersion}" IsVisible="{Binding HasReleaseVersion}" />
-      <Button Classes="primary" Content="{Binding InstallLabel}" Command="{Binding UpdateCommand}"
-              IsVisible="{Binding ShowInstall}" HorizontalAlignment="Left"
-              AutomationProperties.AutomationId="releaseCheck.install" />
-      <Button Content="{Binding OpenLabel}" Command="{Binding OpenReleaseCommand}"
-              IsVisible="{Binding CanOpenRelease}" HorizontalAlignment="Left"
-              AutomationProperties.AutomationId="releaseCheck.open"
-              AutomationProperties.Name="{Binding OpenLabel}" />
+      <TextBlock Classes="muted" Text="{Binding Description}" TextWrapping="Wrap" />
     </StackPanel>
   </Border>
 </UserControl>

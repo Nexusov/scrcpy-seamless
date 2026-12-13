@@ -20,7 +20,6 @@
                      AutomationProperties.Name="{Binding ProductName}"
                      FontSize="{DynamicResource SectionFontSize}" FontWeight="Bold"
                      Foreground="{DynamicResource TextPrimaryBrush}" />
-          <TextBlock Text="{Binding ProductSubtitle}" FontSize="{DynamicResource SmallFontSize}" Classes="muted" />
         </StackPanel>
         <ScrollViewer Name="NavigationScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="4">
@@ -110,7 +109,7 @@
       </Grid>
     </Border>
     <Grid Grid.Column="1" RowDefinitions="Auto,*">
-      <Border Grid.Row="0" Background="{DynamicResource SurfaceSubtleBrush}"
+      <Border Grid.Row="0" IsVisible="{Binding ShowModeLabel}" Background="{DynamicResource SurfaceSubtleBrush}"
               BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="24,8">
         <TextBlock Text="{Binding ModeLabel}" FontSize="{DynamicResource SmallFontSize}" FontWeight="SemiBold"
                    Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />

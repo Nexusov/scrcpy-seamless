@@ -57,6 +57,7 @@ public sealed class ReleaseCheckViewModelTests
         await releases.CheckAsync();
         Assert.Equal(0, installs);
         Assert.True(releases.ShowInstall);
+        Assert.Equal(hasAsset ? "Install update…" : "Why can’t I install?", releases.InstallLabel);
 
         releases.UpdateCommand.Execute(null);
 
@@ -130,6 +131,7 @@ public sealed class ReleaseCheckViewModelTests
         Assert.Null(model.ResultStatus);
         Assert.False(model.CanOpenRelease);
         Assert.Contains(CurrentVersion, model.CurrentVersionLabel);
+        Assert.Equal("Installed version 2.0.0-rc.1", model.InstalledVersionLabel);
         Assert.Equal(ReleaseChannel.Prerelease, model.SelectedChannel.Channel);
         model.SelectedChannel = model.Channels[0];
         Assert.Equal(0, checker.Calls);
@@ -223,9 +225,10 @@ public sealed class ReleaseCheckViewModelTests
         };
         ReleaseCheckViewModel model = Create(checker);
         await model.CheckAsync();
-        Assert.Contains("latest 30", model.Status);
-        Assert.Contains("older entries were not searched", model.Status);
+        Assert.Contains("No newer version found", model.Status);
+        Assert.Contains("Only the latest 30 releases were checked", model.Status);
         Assert.Equal("1.9.0", model.ReleaseVersion);
+        Assert.Equal("GitHub release 1.9.0", model.PublishedVersionLabel);
         Assert.True(model.CanOpenRelease);
         await model.CloseAsync();
     }

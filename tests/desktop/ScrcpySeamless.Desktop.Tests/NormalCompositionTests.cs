@@ -235,7 +235,7 @@ public sealed class NormalCompositionTests
         Assert.Equal("Unavailable", composition.DeviceSession!.NativeHostName);
         Assert.Equal("Native host: unavailable.", composition.DeviceSession.HostModeStatus);
         Assert.Contains(nameof(RuntimeBundleStatus.IncompatibleMachineContract), composition.DeviceSession.Status);
-        Assert.Contains("Choose a Phase 6C bundle", composition.DeviceSession.Status);
+        Assert.Contains("matching version", composition.DeviceSession.Status);
         Assert.False(composition.Devices.IsLiveEnabled);
         Assert.True(composition.Configuration.CanEdit);
     }

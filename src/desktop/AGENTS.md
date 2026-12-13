@@ -1,5 +1,11 @@
 # Desktop scaffold agent guide
 
+Keep first-profile setup explicit. Reuse the selected-device association checks
+and never replace unstaged input. Profiles can stage edits separately or stage
+and save through the shared configuration owner. Keep the scope of each save
+and discard action visible. Preserve catalogue and CLI search when shortening
+option labels.
+
 Settings → Shortcuts edits native keyboard overrides in the existing detached
 mirroring option draft. Keep Apply/Cancel and committed launch snapshots; do
 not create another preference store. Generate action/default/condition data

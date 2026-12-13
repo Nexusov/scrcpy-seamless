@@ -277,7 +277,7 @@ public static class NormalDesktopFactory
                 AppTheme.Light => DesktopTheme.Light,
                 AppTheme.Dark => DesktopTheme.Dark,
                 _ => DesktopTheme.System,
-            }, profiles);
+            }, profiles, isDevelopment: options.StorageMode == DesktopStorageMode.Development);
 
         if (options.SettingsPage)
         {
@@ -309,7 +309,16 @@ public static class NormalDesktopFactory
                 options.StorageMode == DesktopStorageMode.Development ? copySessionEvidence : null),
                 devices.SelectSessionActions, text);
             deviceSession = sessions.SelectedSession;
-            devices.AttachSessionsWorkspace(sessions, shell.ShowProfilesCommand);
+            devices.AttachSessionsWorkspace(sessions, new ActionCommand(() =>
+            {
+                if (devices.HasReadyDevice && profiles.CanEdit && profiles.HasNoProfiles && !profiles.IsEditing)
+                {
+                    profiles.BeginNewProfile();
+                    profiles.TryUseSelectedTransport();
+                }
+
+                shell.ShowProfiles();
+            }));
 
             if (runtime.Bundle is { } readyBundle)
             {

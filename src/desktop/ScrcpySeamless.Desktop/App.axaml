@@ -13,8 +13,8 @@
       <CornerRadius x:Key="RadiusCard">14</CornerRadius>
       <x:Double x:Key="IconSize">18</x:Double>
       <x:Double x:Key="BodyFontSize">13</x:Double>
-      <x:Double x:Key="SmallFontSize">11</x:Double>
-      <x:Double x:Key="TitleFontSize">28</x:Double>
+      <x:Double x:Key="SmallFontSize">12</x:Double>
+      <x:Double x:Key="TitleFontSize">24</x:Double>
       <x:Double x:Key="SectionFontSize">16</x:Double>
       <Thickness x:Key="PageInset">24,16</Thickness>
       <x:Double x:Key="SectionGap">14</x:Double>
@@ -72,6 +72,12 @@
     <Style Selector="Button, TextBox, ComboBox">
       <Setter Property="Padding" Value="{DynamicResource ControlPadding}" />
     </Style>
+    <Style Selector="Button, ToggleButton, TextBox, ComboBox">
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    </Style>
+    <Style Selector="Button, ToggleButton">
+      <Setter Property="MinHeight" Value="32" />
+    </Style>
     <Style Selector="TextBox">
       <Setter Property="PlaceholderForeground" Value="{DynamicResource TextMutedBrush}" />
     </Style>
@@ -101,7 +107,7 @@
       <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="{StaticResource RadiusCard}" />
-      <Setter Property="Padding" Value="{DynamicResource SpaceLarge}" />
+      <Setter Property="Padding" Value="{DynamicResource SpaceMedium}" />
     </Style>
     <Style Selector="Border.leadCard">
       <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
@@ -152,11 +158,16 @@
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
     <Style Selector="Button.primary">
-      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
       <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
     </Style>
     <Style Selector="Window.motion Button.nav, Window.motion Button.primary">
       <Setter Property="Transitions">

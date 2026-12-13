@@ -61,7 +61,7 @@ public sealed partial class DeviceSessionViewModel
             snapshot.Profiles.SingleOrDefault(profile => profile.Id == profileId)?.ConnectionEndpoint != target.Endpoint)
         {
             return new("doctor.endpoint", Detail:
-                "Selected Wi-Fi endpoint differs from the saved profile; Apply the intended endpoint first.");
+                "The selected Wi-Fi address differs from the saved profile. Check the address in Profiles.");
         }
 
         var preparation = NativeLaunchPreflight.Prepare(snapshot, target.Revision, profileId, target.Device, SessionId.New());
@@ -75,7 +75,7 @@ public sealed partial class DeviceSessionViewModel
                 NativeLaunchFailure.UnsupportedReconnectCombination => "doctor.incompatible",
                 _ => "doctor.invalidProfile",
             };
-            return new(key, Detail: $"Launch blocked: {preparation.Failure}.");
+            return new(key, Detail: $"{text.Get(key)} ({preparation.Failure})");
         }
 
         if (ownershipRegistry?.Find(profileId) is not null)

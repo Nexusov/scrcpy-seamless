@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.ComponentModel;
 using ScrcpySeamless.Core.Adb;
 
@@ -7,6 +8,21 @@ public sealed partial class DevicesViewModel
 {
     private bool doctorOpen;
     private AdbFailureKind deviceFailure;
+
+    public bool ShowNewSession => ShowGuidedSetup && SessionActions is null or { HasOwnedSession: true };
+    public bool ShowProfileStep => ShowGuidedSetup && HasReadyDevice && SessionActions is { HasOwnedSession: false, ProfileChoices.Count: 0 };
+    public bool ShowSessionPanel => SessionActions is { } entry &&
+        (entry.HasStatus || entry.HasOwnedSession || entry.CanCopySessionEvidence || HasReadyDevice && entry.ShowLaunchControls);
+    public bool HasReadyDevice => SelectedObservedDevice?.State == AdbDeviceState.Device;
+
+    public string ConnectionHint => text.Get(DiscoveryState switch
+    {
+        LiveDiscoveryState.Initial => "devices.live.initial",
+        LiveDiscoveryState.Ready when SelectedObservedDevice is null && ObservedDevices.Count > 1
+            => "devices.live.multiple",
+        LiveDiscoveryState.Ready when HasReadyDevice => "devices.live.ready",
+        _ => DeviceGuidanceKey(),
+    });
 
     public string DoctorTitle => text.Get("doctor.title");
     public string DoctorHint => text.Get("doctor.hint");
@@ -27,6 +43,7 @@ public sealed partial class DevicesViewModel
     {
         if (SessionActions is { } previous)
         {
+            previous.ProfileChoices.CollectionChanged -= ProfileChoicesChanged;
             previous.PropertyChanged -= DoctorStateChanged;
             previous.Configuration.PropertyChanged -= DoctorStateChanged;
         }
@@ -35,16 +52,31 @@ public sealed partial class DevicesViewModel
 
         if (actions is not null)
         {
+            actions.ProfileChoices.CollectionChanged += ProfileChoicesChanged;
             actions.PropertyChanged += DoctorStateChanged;
             actions.Configuration.PropertyChanged += DoctorStateChanged;
         }
 
         OnPropertyChanged(nameof(SessionActions));
         OnPropertyChanged(nameof(HasSessionActions));
+        OnPropertyChanged(nameof(IsEmpty));
     }
+
+    private void ProfileChoicesChanged(object? sender, NotifyCollectionChangedEventArgs change) => RefreshDoctor();
 
     private void DoctorStateChanged(object? sender, PropertyChangedEventArgs change)
     {
+        if (change.PropertyName is nameof(HasObservedDevices) or nameof(DiscoveryState))
+        {
+            OnPropertyChanged(nameof(LiveDiscoveryTitle));
+        }
+
+        if (change.PropertyName is nameof(SelectedObservedDevice) or nameof(DiscoveryState))
+        {
+            OnPropertyChanged(nameof(HasReadyDevice));
+            OnPropertyChanged(nameof(ConnectionHint));
+        }
+
         if (change.PropertyName == nameof(IsLiveEnabled))
         {
             OnPropertyChanged(nameof(ShowGuidedSetup));
@@ -53,7 +85,7 @@ public sealed partial class DevicesViewModel
         if (change.PropertyName is nameof(SelectedObservedDevice) or nameof(SelectedConnectionEndpoint)
             or nameof(PairingDiscoveryStatusLabel) or nameof(PairingMessage) or nameof(ConnectionMessage)
             or nameof(IsLiveEnabled) or nameof(SessionActions) or nameof(DeviceSessionViewModel.SelectedLaunchProfile)
-            or nameof(DeviceSessionViewModel.HasOwnedSession)
+            or nameof(DeviceSessionViewModel.HasOwnedSession) or nameof(DeviceSessionViewModel.HasStatus)
             or nameof(ConfigurationWorkspaceViewModel.Draft)
             or nameof(ConfigurationWorkspaceViewModel.HasPendingProfileEdit) or nameof(ConfigurationWorkspaceViewModel.IsBusy))
         {
@@ -63,6 +95,9 @@ public sealed partial class DevicesViewModel
 
     private void RefreshDoctor()
     {
+        OnPropertyChanged(nameof(ShowNewSession));
+        OnPropertyChanged(nameof(ShowProfileStep));
+        OnPropertyChanged(nameof(ShowSessionPanel));
         SessionActions?.RefreshMirrorAction();
 
         if (doctorOpen)
@@ -164,5 +199,11 @@ public sealed partial class DeviceSessionViewModel
         }
     }
 
-    internal void RefreshMirrorAction() => OnPropertyChanged(nameof(MirrorAction));
+    public bool ShowLaunchControls => !HasOwnedSession && host is not null && ProfileChoices.Count > 0;
+
+    internal void RefreshMirrorAction()
+    {
+        OnPropertyChanged(nameof(MirrorAction));
+        OnPropertyChanged(nameof(ShowLaunchControls));
+    }
 }

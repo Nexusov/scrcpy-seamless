@@ -145,7 +145,7 @@ public sealed partial class DevicesViewModel : ObservableViewModel
     public string ScenarioLabel { get; }
     public string EmptyTitle { get; }
     public string EmptyBody { get; }
-    public bool IsEmpty => Cards.Count == 0 && !IsLiveEnabled;
+    public bool IsEmpty => Cards.Count == 0 && !IsLiveEnabled && !HasSessionActions;
 
     public DeviceScenarioChoice? SelectedScenario
     {

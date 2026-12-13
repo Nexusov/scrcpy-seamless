@@ -2,10 +2,10 @@
 
 Settings → Shortcuts separates two focus scopes. Control-center shortcuts use
 the existing `DesktopCommandIds` bindings and the `desktop-preferences.json`
-Apply/Cancel editor under Appearance. The new tab links to that
-editor; it neither copies its command list nor owns another preference store.
-The native keyboard editor changes only a detached mirroring draft. Configuration
-Apply commits it for the next Mirror launch; Cancel restores the committed baseline.
+editor under Appearance. The Shortcuts tab links to that editor and keeps
+control-center preferences separate from the mirroring draft. For native
+keyboard edits, **Save changes** commits the draft for the next launch.
+**Discard** restores the committed baseline.
 Opening the page creates no process, queries no ADB and sends no input. Mouse,
 gesture and file-drop reference rows remain read-only. Preview keeps edits in memory.
 

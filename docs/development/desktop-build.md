@@ -108,8 +108,9 @@ Windows narrower than 780 logical pixels start with a compact navigation rail.
 The sidebar remembers manual choices separately for narrow and wide layouts
 within the window. Resizing keeps the current draft, search and session owners.
 Settings section buttons stay visible above the editor. Compact mode accounts
-for both height and text scale. Only Mirroring shows the configuration toolbar.
-Appearance keeps its own Apply and Cancel actions below the scrolling editor.
+for both height and text scale. Mirroring and Shortcuts share the configuration
+toolbar. Appearance keeps its own **Save changes** and **Discard changes**
+actions below the scrolling editor.
 Navigation uses short opacity and press transitions when Windows client-area
 animations are enabled at window creation.
 
@@ -131,7 +132,7 @@ settings and is **not** a side-effect-free preview. For the Phase 5B test root:
 & "$developmentDirectory/ScrcpySeamless.Desktop.exe" '--dev-data-dir=D:\My Projects\scrcpy-seamless\.dev-data\p05b' --page=settings
 ```
 
-The normal Desktop saves profiles and preferences only on Apply; it does not
+The normal Desktop saves profiles and preferences on explicit save. It does not
 discover a phone, run ADB, start native mirroring or infer online availability.
 The self-contained directory is a local development artifact, not a release or
 replacement for a legacy DEV package. Distribution-license review remains

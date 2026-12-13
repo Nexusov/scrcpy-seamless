@@ -17,7 +17,7 @@ public sealed class SessionsWorkspaceViewModel : ObservableViewModel
     private readonly ObservableCollection<DeviceSessionViewModel> entries = [];
     private DeviceSessionViewModel? selectedSession;
     private bool shuttingDown;
-    private string status = string.Empty;
+    private string? statusKey;
 
     public SessionsWorkspaceViewModel(Func<DeviceSessionViewModel> createSession,
         Action<DeviceSessionViewModel?> selectSession, PresentationText text)
@@ -36,10 +36,12 @@ public sealed class SessionsWorkspaceViewModel : ObservableViewModel
     public ICommand NewSessionCommand { get; }
     public ICommand RemoveSessionCommand { get; }
     public string Title => text.Get("sessions.title");
-    public string Description => text.Get("sessions.description");
+    public string Description => text.Get(Entries.Count == 0 ? "sessions.empty" : "sessions.description");
+    public string SelectionLabel => text.Get("sessions.selection");
     public string NewLabel => text.Get("sessions.new");
     public string RemoveLabel => text.Get("sessions.remove");
-    public string Status { get => status; private set => SetProperty(ref status, value); }
+    public string Status => statusKey is null ? string.Empty : text.Get(statusKey);
+    public bool HasStatus => statusKey is not null;
     public bool CanAdd => !shuttingDown && Entries.Count < MaximumEntries;
     public bool CanRemove => !shuttingDown && SelectedSession is { HasOwnedSession: false };
 
@@ -64,11 +66,17 @@ public sealed class SessionsWorkspaceViewModel : ObservableViewModel
         }
     }
 
+    private void SetStatus(string? key)
+    {
+        statusKey = key;
+        OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(HasStatus));
+    }
+
     public DeviceSessionViewModel? AddSession()
     {
         if (!CanAdd)
         {
-            Status = text.Get("sessions.limit");
             return null;
         }
 
@@ -77,7 +85,8 @@ public sealed class SessionsWorkspaceViewModel : ObservableViewModel
         entry.PropertyChanged += EntryChanged;
         entries.Add(entry);
         SelectedSession = entry;
-        Status = string.Empty;
+        SetStatus(CanAdd ? null : "sessions.limit");
+        OnPropertyChanged(nameof(Description));
         OnPropertyChanged(nameof(CanAdd));
         return entry;
     }
@@ -92,6 +101,13 @@ public sealed class SessionsWorkspaceViewModel : ObservableViewModel
         entry.PropertyChanged -= EntryChanged;
         entries.Remove(entry);
         SelectedSession = Entries.FirstOrDefault();
+
+        if (statusKey == "sessions.limit")
+        {
+            SetStatus(null);
+        }
+
+        OnPropertyChanged(nameof(Description));
         OnPropertyChanged(nameof(SelectedSession));
         OnPropertyChanged(nameof(CanAdd));
         OnPropertyChanged(nameof(CanRemove));
@@ -124,7 +140,7 @@ public sealed class SessionsWorkspaceViewModel : ObservableViewModel
         OnPropertyChanged(nameof(CanRemove));
         bool[] settled = await Task.WhenAll(Entries.Select(SettleEntryAsync));
         bool success = settled.All(item => item);
-        Status = success ? text.Get("sessions.closed") : text.Get("sessions.cleanupPending");
+        SetStatus(success ? "sessions.closed" : "sessions.cleanupPending");
         return success;
     }
 

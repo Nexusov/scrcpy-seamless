@@ -38,6 +38,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
     private bool deleteConfirmationVisible;
     private string? validationMessage;
     private string? statusMessage;
+    private bool showStatusByDevice;
     private bool isApplying;
 
     /// <summary>Creates an editor; without a session it operates only on isolated preview memory.</summary>
@@ -58,7 +59,6 @@ public sealed class ProfilesViewModel : ObservableViewModel
         ];
         selectedTransport = TransportChoices[0];
         Profiles = [];
-        Eyebrow = text.Get("profiles.eyebrow");
         Title = text.Get("profiles.title");
         Subtitle = text.Get("profiles.subtitle");
         ListLabel = text.Get("profiles.list");
@@ -80,7 +80,6 @@ public sealed class ProfilesViewModel : ObservableViewModel
         KeepLabel = text.Get("profiles.keep");
         PreviewLabel = text.Get("profiles.preview");
         UseObservedTransportLabel = text.Get("profiles.useObservedTransport");
-        ObservedTransportHint = text.Get("profiles.observedTransportHint");
         NewCommand = new ActionCommand(BeginNewProfile);
         UseObservedTransportCommand = new ActionCommand(() => TryUseSelectedTransport());
         SaveDraftCommand = new ActionCommand(SaveToDraft);
@@ -93,7 +92,6 @@ public sealed class ProfilesViewModel : ObservableViewModel
         RefreshFromDraft();
     }
 
-    public string Eyebrow { get; }
     public string Title { get; }
     public string Subtitle { get; }
     public string ListLabel { get; }
@@ -115,7 +113,13 @@ public sealed class ProfilesViewModel : ObservableViewModel
     public string KeepLabel { get; }
     public string PreviewLabel { get; }
     public string UseObservedTransportLabel { get; }
-    public string ObservedTransportHint { get; }
+    public string ObservedTransportHint => showStatusByDevice && StatusMessage is not null
+        ? StatusMessage : text.Get("profiles.observedTransportHint");
+    public string DetailsLabel => text.Get("profiles.details");
+    public string ProfileIdLabel => text.Get("profiles.id");
+    public string AddressHint => text.Get("profiles.addressHint");
+    public string MissingConnectionHint => text.Get("profiles.missingConnection");
+    public string SaveScope => text.Get("profiles.saveScope");
     public ObservableCollection<SavedProfileChoice> Profiles { get; }
     public IReadOnlyList<ProfileTransportChoice> TransportChoices { get; }
     public ICommand NewCommand { get; }
@@ -135,6 +139,11 @@ public sealed class ProfilesViewModel : ObservableViewModel
         !session.RequiresReload && (workspace?.CanEdit ?? true);
     public bool IsEditing => editingId.HasValue;
     public bool HasNoProfiles => Profiles.Count == 0;
+    public bool ShowEmptyHint => HasNoProfiles && !IsEditing;
+    public bool NeedsConnection => IsEditing && !IsPreview && !HasValidation &&
+        UsbSerial.Length == 0 && ConnectionEndpoint.Length == 0;
+    public bool ShowSaveScope => !IsPreview && IsDirty;
+    public bool ShowFooterStatus => !showStatusByDevice && StatusMessage is not null;
     public bool HasValidation => ValidationMessage is not null;
     public bool CanSaveDraft => CanEdit && IsEditing && !HasValidation && HasUnstagedChanges && !isApplying;
     public bool CanApply => CanEdit && !IsPreview && !HasValidation && IsDirty && !isApplying;
@@ -172,7 +181,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
 
         if (HasUnstagedChanges && !IsPristineNewEditor())
         {
-            StatusMessage = text.Get("profiles.associationUnstaged");
+            SetDeviceStatus("profiles.associationUnstaged");
             return false;
         }
 
@@ -180,14 +189,14 @@ public sealed class ProfilesViewModel : ObservableViewModel
 
         if (selectedDevice is null || selectedDevice.State != AdbDeviceState.Device)
         {
-            StatusMessage = text.Get("profiles.associationSelectFresh");
+            SetDeviceStatus("profiles.associationSelectFresh");
             return false;
         }
 
         if (selectedDevice.TransportKind == AdbTransportKind.Usb)
         {
             UsbSerial = selectedDevice.Serial;
-            StatusMessage = text.Get("profiles.associationUsbDraft");
+            SetDeviceStatus(HasUnstagedChanges ? "profiles.associationUsbDraft" : "profiles.associationUnchanged");
             return true;
         }
 
@@ -195,16 +204,16 @@ public sealed class ProfilesViewModel : ObservableViewModel
         {
             if (!NetworkEndpoint.TryParse(selectedDevice.Serial, out NetworkEndpoint? endpoint))
             {
-                StatusMessage = text.Get("profiles.associationNetworkNeedsEndpoint");
+                SetDeviceStatus("profiles.associationNetworkNeedsEndpoint");
                 return false;
             }
 
             ConnectionEndpoint = endpoint.ToString();
-            StatusMessage = text.Get("profiles.associationNetworkDraft");
+            SetDeviceStatus(HasUnstagedChanges ? "profiles.associationNetworkDraft" : "profiles.associationUnchanged");
             return true;
         }
 
-        StatusMessage = text.Get("profiles.associationUnknownRoute");
+        SetDeviceStatus("profiles.associationUnknownRoute");
         return false;
     }
 
@@ -220,6 +229,11 @@ public sealed class ProfilesViewModel : ObservableViewModel
     /// <summary>Refreshes profile action availability when the shared authority changes.</summary>
     private void OnWorkspaceChanged(object? sender, PropertyChangedEventArgs eventArgs)
     {
+        if (eventArgs.PropertyName == nameof(ConfigurationWorkspaceViewModel.IsDirty) && session?.IsDirty == true)
+        {
+            StatusMessage = null;
+        }
+
         if (eventArgs.PropertyName is nameof(ConfigurationWorkspaceViewModel.CanEdit) or
             nameof(ConfigurationWorkspaceViewModel.Status) or nameof(ConfigurationWorkspaceViewModel.IsDirty))
         {
@@ -315,7 +329,22 @@ public sealed class ProfilesViewModel : ObservableViewModel
     public string? StatusMessage
     {
         get => statusMessage;
-        private set => SetProperty(ref statusMessage, value);
+        private set => UpdateStatus(value, byDevice: false);
+    }
+
+    private void SetDeviceStatus(string key) => UpdateStatus(text.Get(key), byDevice: true);
+
+    private void UpdateStatus(string? value, bool byDevice)
+    {
+        if (value == statusMessage && showStatusByDevice == byDevice)
+        {
+            return;
+        }
+
+        showStatusByDevice = byDevice;
+        SetProperty(ref statusMessage, value, nameof(StatusMessage));
+        OnPropertyChanged(nameof(ObservedTransportHint));
+        OnPropertyChanged(nameof(ShowFooterStatus));
     }
 
     /// <summary>Refreshes the list after the owner loads or applies the canonical session.</summary>
@@ -404,7 +433,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
         }
 
         RefreshFromDraft();
-        StatusMessage = text.Get("profiles.staged");
+        StatusMessage = IsPreview ? null : text.Get("profiles.staged");
         return true;
     }
 
@@ -429,6 +458,11 @@ public sealed class ProfilesViewModel : ObservableViewModel
             ConfigurationSessionApplyResult result = workspace is null
                 ? await session!.ApplyAsync(cancellationToken)
                 : await workspace.ApplyAsync(cancellationToken);
+            if (result.Status == ConfigurationSessionApplyStatus.Applied)
+            {
+                RefreshFromDraft();
+            }
+
             StatusMessage = text.Get(result.Status switch
             {
                 ConfigurationSessionApplyStatus.Applied => "profiles.applied",
@@ -437,11 +471,6 @@ public sealed class ProfilesViewModel : ObservableViewModel
                 ConfigurationSessionApplyStatus.NoChanges => "profiles.noChanges",
                 _ => "profiles.applyFailed",
             });
-
-            if (result.Status == ConfigurationSessionApplyStatus.Applied)
-            {
-                RefreshFromDraft();
-            }
 
             return result;
         }
@@ -550,7 +579,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
         selectedBaseline = null;
         editingId = null;
         RefreshFromDraft();
-        StatusMessage = text.Get("profiles.deletedDraft");
+        StatusMessage = IsPreview ? null : text.Get("profiles.deletedDraft");
     }
 
     /// <summary>Copies a selected profile into editable text fields without changing the draft.</summary>
@@ -584,6 +613,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
         OnPropertyChanged(nameof(AllowFallback));
         OnPropertyChanged(nameof(IsEditing));
         OnPropertyChanged(nameof(EditingId));
+        OnPropertyChanged(nameof(ShowEmptyHint));
     }
 
     /// <summary>Validates visible raw input before constructing a profile for staging.</summary>
@@ -606,7 +636,8 @@ public sealed class ProfilesViewModel : ObservableViewModel
 
         if (invalidAlias || invalidUsb || invalidMdns)
         {
-            error = text.Get("profiles.validation.identity");
+            error = text.Get(invalidAlias ? "profiles.validation.alias"
+                : invalidUsb ? "profiles.validation.usb" : "profiles.validation.mdns");
             return false;
         }
 
@@ -640,7 +671,8 @@ public sealed class ProfilesViewModel : ObservableViewModel
 
         if (profile.Validate("Profile").Count != 0)
         {
-            error = text.Get("profiles.validation.profile");
+            error = text.Get(profile.PairingEndpoint is not null && profile.PairingEndpoint == profile.ConnectionEndpoint
+                ? "profiles.validation.sameAddress" : "profiles.validation.profile");
             profile = null;
             return false;
         }
@@ -665,6 +697,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
     /// <summary>Refreshes semantic validation and action availability after each edit.</summary>
     private void ValidateEditor()
     {
+        StatusMessage = null;
         TryBuildProfile(out _, out string? error);
         ValidationMessage = error;
 
@@ -681,6 +714,8 @@ public sealed class ProfilesViewModel : ObservableViewModel
     {
         OnPropertyChanged(nameof(HasUnstagedChanges));
         OnPropertyChanged(nameof(IsDirty));
+        OnPropertyChanged(nameof(ShowSaveScope));
+        OnPropertyChanged(nameof(NeedsConnection));
         OnPropertyChanged(nameof(CanSaveDraft));
         OnPropertyChanged(nameof(CanApply));
         OnPropertyChanged(nameof(CanCancel));

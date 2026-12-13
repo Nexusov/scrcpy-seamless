@@ -75,7 +75,7 @@ public sealed class LiveDevicesTests
             profiles.AttachObservedDevices(devices);
 
             Assert.Equal(AdbTransportKind.Usb, devices.SelectedObservedDevice?.TransportKind);
-            Assert.Contains("USB route", devices.SelectedDeviceChoice.Label);
+            Assert.Contains("USB · Available", devices.SelectedDeviceChoice.Label);
             Assert.True(profiles.TryUseSelectedTransport());
             Assert.Equal("SYNTHETIC_USB", profiles.UsbSerial);
             Assert.Equal("Friendly phone", profiles.Alias);
@@ -148,7 +148,7 @@ public sealed class LiveDevicesTests
             DevicesViewModel devices = CreateDevices(gateway);
             await devices.RefreshAsync(TestContext.Current.CancellationToken);
             devices.SelectedDeviceChoice = Assert.Single(devices.ObservedDevices);
-            Assert.Contains("Friendly phone · USB route · USB serial: actual-usb", devices.SelectedDeviceChoice.Label);
+            Assert.Contains("Friendly phone · USB · Available · USB serial: actual-usb", devices.SelectedDeviceChoice.Label);
             profiles.AttachObservedDevices(devices);
 
             Assert.True(profiles.TryUseSelectedTransport());
@@ -478,8 +478,13 @@ public sealed class LiveDevicesTests
         Assert.Contains("No pairing device found", devices.PairingDiscoveryStatusLabel);
         Assert.False(devices.CanPair);
         Assert.Contains("No pairing device found", devices.PairEligibilityMessage);
+        Assert.False(devices.ShowPairCode);
+        Assert.False(devices.ShowConnectionAction);
 
         devices.ShowManualPairing();
+        Assert.True(devices.ShowPairCode);
+        devices.ShowManualConnection();
+        Assert.True(devices.ShowConnectionAction);
         devices.ManualPairingEndpoint = "192.0.2.8:37123";
         devices.PairingCode = "123456";
         Assert.True(devices.CanPair);
@@ -771,8 +776,9 @@ public sealed class LiveDevicesTests
         Assert.Equal(string.Empty, devices.PairingCode);
         Assert.True(devices.PairingOutcome?.Paired);
         Assert.Null(devices.PairingOutcome?.ConnectedEndpoint);
-        Assert.Contains("Connection and profile save remain separate", devices.PairingMessage,
-            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Phone paired", devices.PairingMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(devices.ConnectLabel, devices.PairingMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("No profile was saved", devices.PairingMessage, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("123456", devices.PairingMessage);
         Assert.Equal("phone.local:37123", gateway.PairedEndpoint?.ToString());
         Assert.Null(gateway.ConnectedEndpoint);

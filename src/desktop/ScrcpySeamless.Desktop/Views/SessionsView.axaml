@@ -7,19 +7,24 @@
     <StackPanel Margin="{DynamicResource PageInset}" Spacing="{DynamicResource SectionGap}">
       <TextBlock Classes="pageTitle" Text="{Binding Title}" />
       <TextBlock Classes="muted" Text="{Binding Description}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding SelectionLabel}" IsVisible="{Binding !!Entries.Count}" />
       <WrapPanel ItemSpacing="8" LineSpacing="8">
-        <Button Classes="primary" Content="{Binding NewLabel}" Command="{Binding NewSessionCommand}" IsEnabled="{Binding CanAdd}"
+        <ComboBox ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedSession, Mode=TwoWay}"
+                  MinWidth="170" MaxWidth="320" IsVisible="{Binding !!Entries.Count}"
+                  AutomationProperties.Name="{Binding SelectionLabel}" AutomationProperties.AutomationId="sessions.selection">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:DeviceSessionViewModel">
+              <TextBlock Text="{Binding SessionLabel}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SessionLabel}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button Classes.primary="{Binding !Entries.Count}" Content="{Binding NewLabel}" Command="{Binding NewSessionCommand}" IsEnabled="{Binding CanAdd}"
                 AutomationProperties.AutomationId="sessions.new" />
         <Button Content="{Binding RemoveLabel}" Command="{Binding RemoveSessionCommand}" IsEnabled="{Binding CanRemove}"
+                IsVisible="{Binding !!Entries.Count}"
                 AutomationProperties.AutomationId="sessions.remove" />
       </WrapPanel>
-      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
-      <ComboBox ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedSession, Mode=TwoWay}"
-                AutomationProperties.Name="{Binding Title}" AutomationProperties.AutomationId="sessions.selection">
-        <ComboBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:DeviceSessionViewModel"><TextBlock Text="{Binding SessionLabel}" /></DataTemplate>
-        </ComboBox.ItemTemplate>
-      </ComboBox>
+      <TextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" TextWrapping="Wrap" />
       <ContentControl Content="{Binding SelectedSession}" />
     </StackPanel>
   </ScrollViewer>
