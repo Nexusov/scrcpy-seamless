@@ -36,7 +36,7 @@
                   AutomationProperties.Name="{Binding ResetLabel}" AutomationProperties.HelpText="{Binding Label}" />
         </StackPanel>
       </Grid>
-      <Expander Header="{Binding HelpLabel}" AutomationProperties.HelpText="{Binding Label}">
+      <Expander Header="{Binding HelpLabel}" IsExpanded="{Binding IsHelpExpanded, Mode=TwoWay}" AutomationProperties.HelpText="{Binding Label}">
         <Expander.Styles>
           <Style Selector="Expander /template/ ToggleButton">
             <Setter Property="MinHeight" Value="30" />

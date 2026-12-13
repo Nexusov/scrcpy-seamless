@@ -29,6 +29,7 @@ public sealed class OptionRowViewModel : ObservableViewModel
     private string textValue = string.Empty;
     private string? choiceValue;
     private bool booleanValue;
+    private bool isHelpExpanded;
     private OptionDiagnostic? diagnostic;
 
     public OptionRowViewModel(
@@ -70,6 +71,11 @@ public sealed class OptionRowViewModel : ObservableViewModel
     public bool IsBoolean { get; }
     public bool IsChoice { get; }
     public bool IsText { get; }
+    public bool IsHelpExpanded
+    {
+        get => isHelpExpanded;
+        set => SetProperty(ref isHelpExpanded, value);
+    }
     public IReadOnlyList<string> Choices { get; }
     public ICommand ResetCommand { get; }
     public bool HasOverride => draft.TryGet(Id, out _);

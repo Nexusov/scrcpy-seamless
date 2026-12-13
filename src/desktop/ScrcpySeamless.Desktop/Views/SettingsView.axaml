@@ -170,7 +170,12 @@
             </ItemsControl>
             <TextBlock Text="{Binding EmptyLabel}" IsVisible="{Binding HasNoResults}"
                        Classes="muted" Margin="8,16" />
-            <ItemsControl ItemsSource="{Binding VisibleRows}">
+            <ItemsControl Name="OptionCards" ItemsSource="{Binding VisibleRows}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <VirtualizingStackPanel CacheLength="0.5" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:OptionRowViewModel">
                   <views:OptionRowView />

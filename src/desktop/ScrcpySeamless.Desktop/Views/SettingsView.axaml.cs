@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
@@ -21,6 +22,8 @@ public partial class SettingsView : UserControl
     public SettingsView()
     {
         AvaloniaXamlLoader.Load(this);
+        var cards = this.FindControl<ItemsControl>("OptionCards")!;
+        cards.KeyDown += NavigateCards;
         DataContextChanged += (_, _) => BindResults();
         AttachedToVisualTree += (_, _) => BindResults();
         DetachedFromVisualTree += (_, _) => UnbindResults();
@@ -32,6 +35,47 @@ public partial class SettingsView : UserControl
                 UpdateLayoutMode();
             }
         };
+    }
+
+    // Recycled containers may be out of order or the next row may not exist yet.
+    // Let Avalonia handle traversal inside each card and at both ends of the list.
+    private void NavigateCards(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Tab || args.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift) ||
+            sender is not ItemsControl cards || args.Source is not Visual source ||
+            source.FindAncestorOfType<OptionRowView>() is not { DataContext: OptionRowViewModel current } card ||
+            observedViewModel is null)
+        {
+            return;
+        }
+
+        bool previous = args.KeyModifiers == KeyModifiers.Shift;
+        var boundary = previous ? FocusManager.FindFirstFocusableElement(card)
+                                : FocusManager.FindLastFocusableElement(card);
+
+        if (args.Source != boundary)
+        {
+            return;
+        }
+
+        int next = observedViewModel.VisibleRows.IndexOf(current) + (previous ? -1 : 1);
+
+        if (next < 0 || next >= cards.ItemCount)
+        {
+            return;
+        }
+
+        if (cards.ContainerFromIndex(next) is null)
+        {
+            cards.ScrollIntoView(next);
+        }
+
+        if (cards.ContainerFromIndex(next) is { } container)
+        {
+            var control = previous ? FocusManager.FindLastFocusableElement(container)
+                                   : FocusManager.FindFirstFocusableElement(container);
+            args.Handled = control?.Focus(NavigationMethod.Tab, args.KeyModifiers) == true;
+        }
     }
 
     /// <summary>Subscribes only while this view is mounted.</summary>
