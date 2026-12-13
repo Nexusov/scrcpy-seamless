@@ -39,48 +39,58 @@ public sealed partial class DevicesViewModel
     public string RouteSnapshotLabel => text.Get("devices.live.snapshot");
     public bool HasRunningMirror => SessionActions?.HasOwnedSession == true;
 
-    // The association lasts one scan. It never grants launch authority or changes a profile.
+    // Compare the same Android property on independent live transports. The ADB
+    // selector itself is not a device property, and these links last one scan.
     private async Task<IReadOnlyDictionary<ulong, string>> ReadNetworkIdentitiesAsync(
         AdbResult<IReadOnlyList<AdbDevice>> result, CancellationToken token)
     {
         Dictionary<ulong, string> matches = [];
 
         if (result is not { IsSuccess: true, Value: { } rows } ||
-            connectionGateway is not IAdbTransportIdentity reader ||
-            !rows.Any(IsReadyUsb))
+            connectionGateway is not IAdbTransportIdentity reader)
         {
             return matches;
         }
 
-        var network = rows.Where(device => device is
-            { State: AdbDeviceState.Device, TransportKind: AdbTransportKind.Network, TransportId: > 0 })
-            .Take(MaxParallelIdentityChecks)
-            .Where(device => rows.Count(other => other.TransportId == device.TransportId) == 1 &&
-                rows.Count(other => other.Serial == device.Serial) == 1);
-        var observations = await Task.WhenAll(network.Select(async device =>
+        var candidates = rows.Where(device => IsReadyUsb(device) ||
+            device is { State: AdbDeviceState.Device, TransportKind: AdbTransportKind.Network }).ToArray();
+
+        if (!candidates.Any(IsReadyUsb) || candidates.All(IsReadyUsb) || candidates.Length > MaxParallelIdentityChecks ||
+            candidates.Any(device => device.TransportId is not > 0 ||
+                rows.Count(other => other.TransportId == device.TransportId) != 1 ||
+                rows.Count(other => other.Serial == device.Serial) != 1))
         {
-            ulong id = device.TransportId!.Value;
-            var observation = await reader.ReadTransportSerialAsync(id, token);
-            return (id, observation);
+            return matches;
+        }
+
+        var observations = await Task.WhenAll(candidates.Select(async device =>
+        {
+            var serial = await reader.ReadTransportSerialAsync(device.TransportId!.Value, token);
+            return (device, serial);
         }));
 
-        foreach (var (id, observation) in observations)
+        foreach (var group in observations.Where(item =>
+            item.serial is { IsSuccess: true, Value: { } value } && KnownSerial(value))
+            .GroupBy(item => item.serial.Value, StringComparer.Ordinal))
         {
-            if (observation is { IsSuccess: true, Value: { } serial } &&
-                rows.Count(row => row.Serial == serial) == 1 &&
-                rows.Any(row => IsReadyUsb(row) && row.Serial == serial))
+            if (group.Count() == 2 && group.Count(item => IsReadyUsb(item.device)) == 1)
             {
-                matches.Add(id, serial);
+                var usb = group.Single(item => IsReadyUsb(item.device)).device;
+                var network = group.Single(item => !IsReadyUsb(item.device)).device;
+                matches.Add(network.TransportId!.Value, usb.Serial);
             }
         }
 
         return matches;
     }
 
+    private static bool KnownSerial(string serial) =>
+        !string.IsNullOrWhiteSpace(serial) && serial.Any(character => character != '0') &&
+        !serial.Equals("unknown", StringComparison.OrdinalIgnoreCase) && !serial.Contains('?');
+
     private static bool IsReadyUsb(AdbDevice device) =>
         device is { State: AdbDeviceState.Device, TransportKind: AdbTransportKind.Usb } &&
-        !string.IsNullOrWhiteSpace(device.Serial) &&
-        !device.Serial.Equals("unknown", StringComparison.OrdinalIgnoreCase) && !device.Serial.Contains('?');
+        KnownSerial(device.Serial);
 
     private void UpdatePhoneCards()
     {
@@ -171,7 +181,7 @@ public sealed partial class DevicesViewModel
 
             if (selected is null && SelectedObservedDevice is { TransportKind: AdbTransportKind.Network } network)
             {
-                NetworkEndpoint.TryParse(network.Serial, out selected);
+                selected = ObservedRoute(network)?.Endpoint;
             }
 
             DeviceProfile? profile = draft.Profiles.FirstOrDefault(item => item.Id == selection.Id);

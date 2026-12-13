@@ -240,7 +240,7 @@ public sealed partial class DeviceSessionViewModelTests
         await actions.MirrorAsync();
 
         Assert.Equal(0, host.Starts);
-        Assert.Contains("differs from the saved profile", actions.Status);
+        Assert.Equal(new PresentationText().Get("doctor.endpoint"), actions.Status);
     }
 
     /// <summary>A selected committed profile starts once, remains owned and stops once.</summary>

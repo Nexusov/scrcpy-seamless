@@ -61,7 +61,7 @@ public static class NativeLaunchPreflight
             return Failed(NativeLaunchFailure.DeviceUnavailable);
         }
 
-        TransportKind? transport = ResolveTransport(profile, selectedDevice.Serial);
+        TransportKind? transport = ResolveTransport(profile, selectedDevice);
 
         if (transport is null)
         {
@@ -102,8 +102,16 @@ public static class NativeLaunchPreflight
     }
 
     /// <summary>Matches USB and network selectors independently without treating one as physical identity proof.</summary>
-    private static TransportKind? ResolveTransport(DeviceProfile profile, string serial)
+    private static TransportKind? ResolveTransport(DeviceProfile profile, AdbDevice device)
     {
+        string serial = device.Serial;
+
+        if (device.TransportKind == AdbTransportKind.Network &&
+            profile.MdnsIdentity is { } service && service.MatchesConnectionSelector(serial))
+        {
+            return TransportKind.Network;
+        }
+
         if (profile.UsbIdentity is { } usb && string.Equals(serial, usb.Value, StringComparison.Ordinal))
         {
             return TransportKind.Usb;

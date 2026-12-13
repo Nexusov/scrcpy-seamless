@@ -10,7 +10,7 @@ namespace ScrcpySeamless.Desktop.Presentation;
 public sealed partial class DeviceSessionViewModel
 {
     private sealed record LaunchTarget(INativeHost Host, SavedProfileChoice Profile, AdbDevice Device,
-        NetworkEndpoint? Endpoint, string? Revision, LaunchChoice? Choice);
+        NetworkEndpoint? Endpoint, bool Manual, long ScanRevision, string? Revision, LaunchChoice? Choice);
 
     private sealed record LaunchReadiness<T>(string GuidanceKey, T? Target = null, string? Detail = null)
         where T : class
@@ -49,7 +49,9 @@ public sealed partial class DeviceSessionViewModel
             return new("doctor.select");
         }
 
-        return new("doctor.authorized", new(host, profile, device, devices.SelectedConnectionEndpoint, configuration.Revision, devices.LaunchTools?.Selection));
+        return new("doctor.authorized", new(host, profile, device, devices.SelectedConnectionEndpoint,
+            devices.IsWirelessSetupOpen && devices.IsManualConnection, devices.ScanRevision,
+            configuration.Revision, devices.LaunchTools?.Selection));
     }
 
     private LaunchReadiness<NativeStartRequest> PrepareLaunch(LaunchTarget target, ConfigurationV2? snapshot)
@@ -60,12 +62,35 @@ public sealed partial class DeviceSessionViewModel
         }
 
         var profileId = target.Profile.Id;
+        DeviceProfile? saved = snapshot.Profiles.SingleOrDefault(profile => profile.Id == profileId);
 
-        if (target.Endpoint is not null &&
-            snapshot.Profiles.SingleOrDefault(profile => profile.Id == profileId)?.ConnectionEndpoint != target.Endpoint)
+        if (saved is null)
         {
-            return new("doctor.endpoint", Detail:
-                "The selected Wi-Fi address differs from the saved profile. Check the address in Profiles.");
+            return new("doctor.invalidProfile");
+        }
+
+        CurrentWifiRoute? route = null;
+        bool needsWifi = target.Device.TransportKind == AdbTransportKind.Network || snapshot.Mirroring.Reconnect;
+
+        if (needsWifi && !devices.TryResolveWifi(saved, target.Device, out route))
+        {
+            return new("doctor.mismatch");
+        }
+
+        if (target.Endpoint is not null && (target.Endpoint != (route?.Endpoint ?? saved.ConnectionEndpoint) ||
+            (target.Manual && target.Endpoint != saved.ConnectionEndpoint)))
+        {
+            return new("doctor.endpoint");
+        }
+
+        if (route is not null)
+        {
+            snapshot = route.ForLaunch(snapshot, saved);
+        }
+        else if (target.Device.TransportKind == AdbTransportKind.Network &&
+            !NetworkEndpoint.TryParse(target.Device.Serial, out _))
+        {
+            return new("doctor.mismatch");
         }
 
         if (target.Choice is { AppAudio: true } choice)
@@ -113,6 +138,9 @@ public sealed partial class DeviceSessionViewModel
             return new("doctor.reconnectOff", request);
         }
 
-        return new(request.Plan.FallbackCandidates.Count == 0 ? "doctor.single" : "doctor.matched", request);
+        string guidance = request.Plan.FallbackCandidates.Count == 0 ? "doctor.single" : "doctor.matched";
+        string? hint = route is not null && route.Endpoint != saved.ConnectionEndpoint
+            ? $"{text.Get(guidance)} {text.Get("devices.live.selectedWifi")} · {route.Endpoint}" : null;
+        return new(guidance, request, hint);
     }
 }

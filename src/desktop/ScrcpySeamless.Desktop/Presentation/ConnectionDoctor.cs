@@ -196,7 +196,8 @@ public sealed partial class DeviceSessionViewModel
             }
 
             var launch = PrepareLaunch(target, configuration.Draft);
-            return new(launch.Target is not null, text.Get(launch.GuidanceKey), launch.Target is null);
+            return new(launch.Target is not null, launch.Target is null ? text.Get(launch.GuidanceKey) : launch.Message(text),
+                launch.Target is null);
         }
     }
 

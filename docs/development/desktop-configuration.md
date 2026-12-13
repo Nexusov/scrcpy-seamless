@@ -45,7 +45,7 @@ files. The application reads only its current data root and never requests
 translations at startup. Preview uses English without a persistent adapter.
 
 A user action in **Settings → Appearance** downloads a missing pack from
-`Nexusov/scrcpy-seamless`, branch `2.0/portable-ui-rc6`, under `lang/`. The
+`Nexusov/scrcpy-seamless`, commit `18e0639120d2879a86f3315d1f42cde2563275a7`, under `lang/`. The
 download has a 30-second budget and a 256 KiB cap. Redirects are disabled.
 Locale, schema, complete key set, nonblank messages and formatting fields
 must match before a separate temporary file replaces the destination.
@@ -90,8 +90,9 @@ and wireless discovery snapshots, last pairing and connection actions, and
 the selected session entry. Opening it does no I/O. **Find devices** runs the existing
 explicit discovery operation. An unavailable mDNS service is distinct from
 an empty list. A nearby Wi-Fi service is never an implicit launch override.
-Only a selected connection service or a manual connection address in open
-wireless setup participates in the endpoint comparison.
+A selection in open wireless setup must agree with the effective route.
+An explicit manual address must also agree with the saved address. A port
+refresh for one launch requires independent evidence from that scan.
 
 Doctor and Mirror share the selection checks in `CaptureLaunchTarget` and
 the profile, endpoint, option and reservation checks in `PrepareLaunch`.
@@ -108,6 +109,8 @@ clipboard sync and window visibility. Search matches the short label and hint,
 the original catalogue text and the CLI name. **Details** exposes the exact
 option, default and explicit override control. **Use default** removes the
 override. An explicitly saved false or empty value can differ from absence.
+The UI realizes a viewport of option editors. Recycled cards bind to row
+drafts and disclosure state so scrolling cannot move edits between options.
 
 On Windows the Desktop machine launch uses the generated default for
 `clipboard-sync-on-copy` when absent. Explicit false and
@@ -175,14 +178,19 @@ runtime capability. Preview never constructs this validation path.
 Mirror requires a selected saved profile, a fresh explicitly selected eligible
 ADB transport and no pending profile/mirroring edits. It rereads the committed
 v2 document and checks its byte revision against the loaded editor before
-building an immutable native request. A selected Wi-Fi endpoint that differs
-from the saved profile blocks launch until the profile is explicitly updated.
+building an immutable native request. A fresh, uniquely associated connection
+service or verified pair of USB and network observations can refresh an existing
+route for this launch only. A changed port alone, model name or pairing service
+cannot do this. An inconsistent manual target still blocks launch. No device
+scan writes back to the profile or its draft.
 Unknown or unsupported options block execution and retain their stored values.
 Appearance edits do not block Mirror. The control center can own up to eight
 session entries and reserves at most one live session per profile until cleanup
 settles. Observed video presentation, audio and control have independent states.
 For a selected USB transport, the machine launch plan includes a network
-candidate only when the committed profile permits fallback. A selected network transport may
+candidate only when the committed profile permits fallback. With reconnect
+enabled this also permits [return to USB](../architecture/CONNECTION_MANAGER.md#returning-to-the-original-usb-route)
+after a stable network fallback. A selected network transport may
 retry its own saved endpoint even when cross-transport fallback is disabled.
 Reconnect-specific option restrictions apply only when a reconnect target is
 actually enabled; an unused saved endpoint does not block USB recording.

@@ -153,7 +153,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
         OnPropertyChanged(nameof(HasObservedTransportSource));
     }
 
-    /// <summary>Copies one proven selected ADB route into only its matching visible profile field.</summary>
+    /// <summary>Copies the selected route into its matching visible draft fields.</summary>
     public bool TryUseSelectedTransport()
     {
         if (!CanEdit || !IsEditing || observedDevices is null)
@@ -185,13 +185,19 @@ public sealed class ProfilesViewModel : ObservableViewModel
 
         if (selectedDevice.TransportKind == AdbTransportKind.Network)
         {
-            if (!NetworkEndpoint.TryParse(selectedDevice.Serial, out NetworkEndpoint? endpoint))
+            if (observedDevices.ObservedRoute(selectedDevice) is not { } route)
             {
                 SetDeviceStatus("profiles.associationNetworkNeedsEndpoint");
                 return false;
             }
 
-            ConnectionEndpoint = endpoint.ToString();
+            ConnectionEndpoint = route.Endpoint.ToString();
+
+            if (route.Service is { } service)
+            {
+                MdnsService = service.Value;
+            }
+
             SetDeviceStatus(HasUnstagedChanges ? "profiles.associationNetworkDraft" : "profiles.associationUnchanged");
             return true;
         }

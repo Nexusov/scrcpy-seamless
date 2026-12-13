@@ -91,7 +91,7 @@ public sealed class LiveDevicesTests
                 (await profiles.ApplyAsync(TestContext.Current.CancellationToken))?.Status);
             Assert.Equal("SYNTHETIC_USB", Assert.Single(session.Baseline!.Profiles).UsbIdentity?.Value);
             Assert.Equal(["mdns services", "mdns check", "devices -l", "-d transport-id",
-                "devices -l", "-t 22 shell getprop ro.serialno"], runner.Calls);
+                "devices -l", "-t 24 shell getprop ro.serialno", "-t 22 shell getprop ro.serialno"], runner.Calls);
             Assert.Equal(2, Assert.Single(devices.PhoneCards).Connections.Count);
         }
         finally
@@ -1021,7 +1021,7 @@ public sealed class LiveDevicesTests
                     192.0.2.8:5555 device product:synthetic model:Friendly_Phone device:synthetic transport_id:22
                     """, string.Empty, false),
                 "-d transport-id" => new(0, "24\n", string.Empty, false),
-                "-t 22 shell getprop ro.serialno" => new(0, "SYNTHETIC_USB\n", string.Empty, false),
+                "-t 24 shell getprop ro.serialno" or "-t 22 shell getprop ro.serialno" => new(0, "SYNTHETIC_USB\n", string.Empty, false),
                 _ => throw new InvalidOperationException($"Unexpected synthetic ADB command: {command}"),
             };
             return Task.FromResult(response);
