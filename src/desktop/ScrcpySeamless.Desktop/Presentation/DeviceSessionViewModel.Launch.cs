@@ -69,6 +69,18 @@ public sealed partial class DeviceSessionViewModel
             return new("doctor.invalidProfile");
         }
 
+        var mode = saved.Connection.PreferredTransport;
+
+        if (mode == TransportPreference.UsbOnly && target.Device.TransportKind != AdbTransportKind.Usb)
+        {
+            return new("doctor.usbOnly");
+        }
+
+        if (mode == TransportPreference.NetworkOnly && target.Device.TransportKind != AdbTransportKind.Network)
+        {
+            return new("doctor.networkOnly");
+        }
+
         CurrentWifiRoute? route = null;
         bool needsWifi = target.Device.TransportKind == AdbTransportKind.Network || snapshot.Mirroring.Reconnect;
 
@@ -77,7 +89,7 @@ public sealed partial class DeviceSessionViewModel
             return new("doctor.mismatch");
         }
 
-        if (target.Endpoint is not null && (target.Endpoint != (route?.Endpoint ?? saved.ConnectionEndpoint) ||
+        if (mode != TransportPreference.UsbOnly && target.Endpoint is not null && (target.Endpoint != (route?.Endpoint ?? saved.ConnectionEndpoint) ||
             (target.Manual && target.Endpoint != saved.ConnectionEndpoint)))
         {
             return new("doctor.endpoint");
@@ -138,7 +150,12 @@ public sealed partial class DeviceSessionViewModel
             return new("doctor.reconnectOff", request);
         }
 
-        string guidance = request.Plan.FallbackCandidates.Count == 0 ? "doctor.single" : "doctor.matched";
+        string guidance = mode switch
+        {
+            TransportPreference.UsbOnly => "profiles.transport.usbHint",
+            TransportPreference.NetworkOnly => "profiles.transport.networkHint",
+            _ => request.Plan.FallbackCandidates.Count == 0 ? "doctor.single" : "doctor.matched",
+        };
         string? hint = route is not null && route.Endpoint != saved.ConnectionEndpoint
             ? $"{text.Get(guidance)} {text.Get("devices.live.selectedWifi")} · {route.Endpoint}" : null;
         return new(guidance, request, hint);

@@ -211,16 +211,19 @@ public sealed class ConnectionPlan
         TransportCandidate? preferred = profile.Connection.PreferredTransport switch
         {
             TransportPreference.Automatic => usb ?? network,
-            TransportPreference.Usb => usb,
-            TransportPreference.Network => network,
+            TransportPreference.Usb or TransportPreference.UsbOnly => usb,
+            TransportPreference.Network or TransportPreference.NetworkOnly => network,
             _ => null,
         };
 
-        // With fallback enabled, the serializer orders the two eligible routes.
-        // Otherwise the explicitly matched route must be the sole candidate.
-        if (!profile.Connection.AllowFallback && selected.HasValue)
+        // Older profiles without switching let the explicit selection override a preference.
+        if (!profile.Connection.AllowFallback && selected.HasValue && preferred?.Kind != selected)
         {
-            preferred = selected == TransportKind.Usb ? usb : network;
+            preferred = profile.Connection.PreferredTransport switch
+            {
+                TransportPreference.UsbOnly or TransportPreference.NetworkOnly => null,
+                _ => selected == TransportKind.Usb ? usb : network,
+            };
         }
 
         if (preferred is null)

@@ -63,7 +63,11 @@ public static class NativeLaunchPreflight
 
         TransportKind? transport = ResolveTransport(profile, selectedDevice);
 
-        if (transport is null)
+        if (transport is null ||
+            (profile.Connection.PreferredTransport == TransportPreference.UsbOnly &&
+                (selectedDevice.TransportKind != AdbTransportKind.Usb || transport != TransportKind.Usb)) ||
+            (profile.Connection.PreferredTransport == TransportPreference.NetworkOnly &&
+                (selectedDevice.TransportKind != AdbTransportKind.Network || transport != TransportKind.Network)))
         {
             return Failed(NativeLaunchFailure.TargetDoesNotMatchProfile);
         }

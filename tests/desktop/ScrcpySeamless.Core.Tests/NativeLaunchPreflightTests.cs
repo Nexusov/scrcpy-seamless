@@ -83,6 +83,41 @@ public sealed class NativeLaunchPreflightTests
             argument => argument.StartsWith("--time-limit", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(TransportPreference.UsbOnly, AdbTransportKind.Usb, true)]
+    [InlineData(TransportPreference.UsbOnly, AdbTransportKind.Network, false)]
+    [InlineData(TransportPreference.NetworkOnly, AdbTransportKind.Usb, false)]
+    [InlineData(TransportPreference.NetworkOnly, AdbTransportKind.Network, true)]
+    [InlineData(TransportPreference.UsbOnly, AdbTransportKind.Unknown, false)]
+    [InlineData(TransportPreference.NetworkOnly, AdbTransportKind.Unknown, false)]
+    public void StrictModeRequiresAnIdentifiedMatchingTransport(TransportPreference mode, AdbTransportKind observed, bool allowed)
+    {
+        DeviceProfile profile = ProfileWithPolicy(false, mode);
+        bool usb = observed == AdbTransportKind.Usb || observed == AdbTransportKind.Unknown && mode == TransportPreference.UsbOnly;
+        AdbDevice device = new(usb ? "SYNTHETIC_USB" : "127.0.0.1:5555", AdbDeviceState.Device, null, observed);
+        var result = NativeLaunchPreflight.Prepare(Configuration(profile), "rev", profile.Id, device, SessionId.New());
+
+        if (!allowed)
+        {
+            Assert.Null(result.Request);
+            Assert.Equal(NativeLaunchFailure.TargetDoesNotMatchProfile, result.Failure);
+            return;
+        }
+
+        Assert.True(result.IsReady);
+        Assert.Empty(result.Request!.Plan.FallbackCandidates);
+        Assert.Equal(usb ? TransportKind.Usb : TransportKind.Network, result.Request.Plan.Preferred.Kind);
+        Assert.Equal(usb ? null : "127.0.0.1:5555", result.Request.ReconnectEndpoint?.ToString());
+    }
+
+    [Theory]
+    [InlineData(TransportPreference.UsbOnly)]
+    [InlineData(TransportPreference.NetworkOnly)]
+    public void StrictModeCannotAlsoEnableFallback(TransportPreference mode)
+    {
+        Assert.NotEmpty(ProfileWithPolicy(true, mode).Validate("profile"));
+    }
+
     /// <summary>Network retry remains available when cross-transport fallback is disabled.</summary>
     [Fact]
     public void SelectedNetworkCanRetryItsEndpointWithoutCrossTransportFallback()

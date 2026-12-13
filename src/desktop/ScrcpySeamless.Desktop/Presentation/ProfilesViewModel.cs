@@ -36,8 +36,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
     private string mdnsService = string.Empty;
     private string pairingEndpoint = string.Empty;
     private string connectionEndpoint = string.Empty;
-    private ProfileTransportChoice selectedTransport;
-    private bool allowFallback = true;
+    private ConnectionPreferences connection = new();
     private bool deleteConfirmationVisible;
     private string? validationMessage;
     private string? statusMessage;
@@ -58,10 +57,9 @@ public sealed class ProfilesViewModel : ObservableViewModel
         TransportChoices =
         [
             new(TransportPreference.Automatic, text, "profiles.transport.automatic"),
-            new(TransportPreference.Usb, text, "profiles.transport.usb"),
-            new(TransportPreference.Network, text, "profiles.transport.network"),
+            new(TransportPreference.UsbOnly, text, "profiles.transport.usb"),
+            new(TransportPreference.NetworkOnly, text, "profiles.transport.network"),
         ];
-        selectedTransport = TransportChoices[0];
         Profiles = [];
         NewCommand = new ActionCommand(BeginNewProfile);
         UseObservedTransportCommand = new ActionCommand(() => TryUseSelectedTransport());
@@ -86,7 +84,14 @@ public sealed class ProfilesViewModel : ObservableViewModel
     public string PairingLabel => text.Get("profiles.pairing");
     public string ConnectionLabel => text.Get("profiles.connection");
     public string TransportLabel => text.Get("profiles.transport");
-    public string FallbackLabel => text.Get("profiles.fallback");
+    public string ManualTransportLabel => text.Get("profiles.transport.manual");
+    public string TransportHint => text.Get(SelectedTransport?.Value switch
+    {
+        TransportPreference.UsbOnly => "profiles.transport.usbHint",
+        TransportPreference.NetworkOnly => "profiles.transport.networkHint",
+        TransportPreference.Automatic => "profiles.transport.autoHint",
+        _ => "profiles.transport.manualHint",
+    });
     public string SaveDraftLabel => text.Get("profiles.saveDraft");
     public string ApplyLabel => text.Get("profiles.apply");
     public string CancelLabel => text.Get("profiles.cancel");
@@ -124,7 +129,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
     public bool HasNoProfiles => Profiles.Count == 0;
     public bool ShowEmptyHint => HasNoProfiles && !IsEditing;
     public bool NeedsConnection => IsEditing && !IsPreview && !HasValidation &&
-        UsbSerial.Length == 0 && ConnectionEndpoint.Length == 0;
+        UsbSerial.Length == 0 && ConnectionEndpoint.Length == 0 && MdnsService.Length == 0;
     public bool ShowSaveScope => !IsPreview && IsDirty;
     public bool ShowFooterStatus => !showStatusByDevice && StatusMessage is not null;
     public bool HasValidation => ValidationMessage is not null;
@@ -263,37 +268,27 @@ public sealed class ProfilesViewModel : ObservableViewModel
     public string PairingEndpoint { get => pairingEndpoint; set => ChangeText(ref pairingEndpoint, value); }
     public string ConnectionEndpoint { get => connectionEndpoint; set => ChangeText(ref connectionEndpoint, value); }
 
-    public ProfileTransportChoice SelectedTransport
+    // A legacy manual profile keeps its explicit row selection until a mode is chosen.
+    public ProfileTransportChoice? SelectedTransport
     {
-        get => selectedTransport;
+        get => connection.AllowFallback ? TransportChoices[0] :
+            TransportChoices.FirstOrDefault(choice => choice.Value != TransportPreference.Automatic &&
+                choice.Value == connection.PreferredTransport);
         set
         {
-            if (!CanEdit)
+            if (!CanEdit || value is null || value == SelectedTransport || !TransportChoices.Contains(value))
             {
                 return;
             }
 
-            if (value is not null && SetProperty(ref selectedTransport, value))
+            connection = new ConnectionPreferences
             {
-                ValidateEditor();
-            }
-        }
-    }
-
-    public bool AllowFallback
-    {
-        get => allowFallback;
-        set
-        {
-            if (!CanEdit)
-            {
-                return;
-            }
-
-            if (SetProperty(ref allowFallback, value))
-            {
-                ValidateEditor();
-            }
+                PreferredTransport = value.Value,
+                AllowFallback = value.Value == TransportPreference.Automatic,
+            };
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TransportHint));
+            ValidateEditor();
         }
     }
 
@@ -590,16 +585,14 @@ public sealed class ProfilesViewModel : ObservableViewModel
         mdnsService = profile?.MdnsIdentity?.Value ?? string.Empty;
         pairingEndpoint = profile?.PairingEndpoint?.ToString() ?? string.Empty;
         connectionEndpoint = profile?.ConnectionEndpoint?.ToString() ?? string.Empty;
-        selectedTransport = TransportChoices.First(choice => choice.Value ==
-            (profile?.Connection.PreferredTransport ?? TransportPreference.Automatic));
-        allowFallback = profile?.Connection.AllowFallback ?? true;
+        connection = profile?.Connection ?? new ConnectionPreferences();
         OnPropertyChanged(nameof(Alias));
         OnPropertyChanged(nameof(UsbSerial));
         OnPropertyChanged(nameof(MdnsService));
         OnPropertyChanged(nameof(PairingEndpoint));
         OnPropertyChanged(nameof(ConnectionEndpoint));
         OnPropertyChanged(nameof(SelectedTransport));
-        OnPropertyChanged(nameof(AllowFallback));
+        OnPropertyChanged(nameof(TransportHint));
         OnPropertyChanged(nameof(IsEditing));
         OnPropertyChanged(nameof(EditingId));
         OnPropertyChanged(nameof(ShowEmptyHint));
@@ -651,17 +644,20 @@ public sealed class ProfilesViewModel : ObservableViewModel
             MdnsIdentity = mdnsService.Length == 0 ? null : new MdnsServiceName(mdnsService),
             PairingEndpoint = pairingEndpoint.Length == 0 ? null : NetworkEndpoint.Parse(pairingEndpoint),
             ConnectionEndpoint = connectionEndpoint.Length == 0 ? null : NetworkEndpoint.Parse(connectionEndpoint),
-            Connection = new ConnectionPreferences
-            {
-                PreferredTransport = selectedTransport.Value,
-                AllowFallback = allowFallback,
-            },
+            Connection = connection,
         };
 
         if (profile.Validate("Profile").Count != 0)
         {
-            error = text.Get(profile.PairingEndpoint is not null && profile.PairingEndpoint == profile.ConnectionEndpoint
-                ? "profiles.validation.sameAddress" : "profiles.validation.profile");
+            error = text.Get(profile switch
+            {
+                { Connection.PreferredTransport: TransportPreference.UsbOnly, UsbIdentity: null } =>
+                    "profiles.transport.missingUsb",
+                _ when !profile.HasRequiredRoute() => "profiles.transport.missingNetwork",
+                _ when profile.PairingEndpoint is not null && profile.PairingEndpoint == profile.ConnectionEndpoint =>
+                    "profiles.validation.sameAddress",
+                _ => "profiles.validation.profile",
+            });
             profile = null;
             return false;
         }
@@ -725,7 +721,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
     private bool IsPristineNewEditor() => selectedBaseline is null && editingId.HasValue &&
         alias.Length == 0 && usbSerial.Length == 0 && mdnsService.Length == 0 &&
         pairingEndpoint.Length == 0 && connectionEndpoint.Length == 0 &&
-        selectedTransport.Value == TransportPreference.Automatic && allowFallback;
+        connection.PreferredTransport == TransportPreference.Automatic && connection.AllowFallback;
 
     /// <summary>Compares visible fields to the staged profile before switching selection.</summary>
     private bool EditorMatchesSelectedBaseline() => selectedBaseline is not null &&
@@ -734,6 +730,6 @@ public sealed class ProfilesViewModel : ObservableViewModel
         mdnsService == (selectedBaseline.MdnsIdentity?.Value ?? string.Empty) &&
         pairingEndpoint == (selectedBaseline.PairingEndpoint?.ToString() ?? string.Empty) &&
         connectionEndpoint == (selectedBaseline.ConnectionEndpoint?.ToString() ?? string.Empty) &&
-        selectedTransport.Value == selectedBaseline.Connection.PreferredTransport &&
-        allowFallback == selectedBaseline.Connection.AllowFallback;
+        connection.PreferredTransport == selectedBaseline.Connection.PreferredTransport &&
+        connection.AllowFallback == selectedBaseline.Connection.AllowFallback;
 }

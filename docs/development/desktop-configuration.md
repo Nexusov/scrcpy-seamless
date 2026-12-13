@@ -98,9 +98,20 @@ Doctor and Mirror share the selection checks in `CaptureLaunchTarget` and
 the profile, endpoint, option and reservation checks in `PrepareLaunch`.
 Doctor evaluates the loaded profile and cannot certify connectivity, handshake
 or recovery. Mirror captures the selection at click time, rechecks it after
-reading the committed revision and reserves the profile before starting. With fallback disabled the explicitly matched route is the only
-candidate, even if the preferred route differs. Profiles exposes global
-Reconnect separately from per-profile fallback. Unsupported option names
+reading the committed revision and reserves the profile before starting.
+
+**Profiles → Connection mode** stores the existing v2 preference and
+switching flag. New profiles use `Automatic` with `AllowFallback=true`.
+`UsbOnly` and `NetworkOnly` require a matching identity, a matching
+observed transport and `AllowFallback=false`. A strict selection keeps
+the other address for later editing but excludes it from the launch plan.
+Older builds cannot read these new enum values. Back up data before upgrading.
+
+Legacy `Usb`, `Network` and `Automatic` profiles with switching disabled
+keep the explicitly selected route even when the old preference differs.
+The editor shows a manual placeholder until a new mode is chosen. Changing
+an alias leaves these choices intact. Existing profiles permitting fallback
+use automatic switching. The separate global Reconnect switch still applies. Unsupported option names
 appear under Settings → Mirroring for individual removal from the draft.
 **Save changes** saves the change and **Discard** restores the original values.
 
@@ -190,7 +201,7 @@ settles. Observed video presentation, audio and control have independent states.
 For a selected USB transport, the machine launch plan includes a network
 candidate only when the committed profile permits fallback. With reconnect
 enabled this also permits [return to USB](../architecture/CONNECTION_MANAGER.md#returning-to-the-original-usb-route)
-after a stable network fallback. A selected network transport may
+after stable network playback, including an initial Wi-Fi connection. A selected network transport may
 retry its own saved endpoint even when cross-transport fallback is disabled.
 Reconnect-specific option restrictions apply only when a reconnect target is
 actually enabled; an unused saved endpoint does not block USB recording.

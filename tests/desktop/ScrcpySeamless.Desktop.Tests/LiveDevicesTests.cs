@@ -60,7 +60,7 @@ public sealed class LiveDevicesTests
             profiles.UsbSerial = "previous-usb";
             profiles.PairingEndpoint = "192.0.2.8:37123";
             profiles.ConnectionEndpoint = "192.0.2.8:5555";
-            profiles.AllowFallback = false;
+            profiles.SelectedTransport = profiles.TransportChoices.Single(item => item.Value == TransportPreference.UsbOnly);
             Assert.True(profiles.TrySaveToDraft());
             Assert.Equal(ConfigurationSessionApplyStatus.Applied,
                 (await profiles.ApplyAsync(TestContext.Current.CancellationToken))?.Status);
@@ -81,7 +81,7 @@ public sealed class LiveDevicesTests
             Assert.Equal("Friendly phone", profiles.Alias);
             Assert.Equal("192.0.2.8:37123", profiles.PairingEndpoint);
             Assert.Equal("192.0.2.8:5555", profiles.ConnectionEndpoint);
-            Assert.False(profiles.AllowFallback);
+            Assert.Equal(TransportPreference.UsbOnly, profiles.SelectedTransport?.Value);
             Assert.Equal(committed, File.ReadAllBytes(path));
             Assert.Equal("previous-usb", Assert.Single(session.Draft!.Profiles).UsbIdentity?.Value);
 
@@ -90,6 +90,7 @@ public sealed class LiveDevicesTests
             Assert.Equal(ConfigurationSessionApplyStatus.Applied,
                 (await profiles.ApplyAsync(TestContext.Current.CancellationToken))?.Status);
             Assert.Equal("SYNTHETIC_USB", Assert.Single(session.Baseline!.Profiles).UsbIdentity?.Value);
+            Assert.False(Assert.Single(session.Baseline.Profiles).Connection.AllowFallback);
             Assert.Equal(["mdns services", "mdns check", "devices -l", "-d transport-id",
                 "devices -l", "-t 24 shell getprop ro.serialno", "-t 22 shell getprop ro.serialno"], runner.Calls);
             Assert.Equal(2, Assert.Single(devices.PhoneCards).Connections.Count);

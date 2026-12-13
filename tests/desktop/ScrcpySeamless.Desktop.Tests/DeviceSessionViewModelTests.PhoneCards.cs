@@ -72,6 +72,38 @@ public sealed partial class DeviceSessionViewModelTests
         return (composition, runner, host);
     }
 
+    [AvaloniaTheory]
+    [InlineData(TransportPreference.UsbOnly, 0, "doctor.usbOnly")]
+    [InlineData(TransportPreference.NetworkOnly, 1, "doctor.networkOnly")]
+    public async Task SavedModeControlsBothDoctorAndTheActualLaunch(TransportPreference mode, int allowed, string message)
+    {
+        using Fixture fixture = new();
+        var (composition, _, host) = await CreatePhoneCardsAsync(fixture);
+        var profiles = composition.Profiles;
+        profiles.SelectedProfile = Assert.Single(profiles.Profiles);
+        profiles.SelectedTransport = profiles.TransportChoices.Single(item => item.Value == mode);
+        Assert.Equal(ConfigurationSessionApplyStatus.Applied,
+            (await profiles.ApplyAsync(TestContext.Current.CancellationToken))?.Status);
+
+        var devices = composition.Devices;
+        var routes = Assert.Single(devices.PhoneCards).Connections;
+        var actions = devices.SessionActions!;
+        actions.SelectedLaunchProfile = Assert.Single(actions.ProfileChoices);
+        routes[1 - allowed].Select.Execute(null);
+        Assert.False(actions.MirrorAction.Enabled);
+        Assert.Equal(new PresentationText().Get(message), actions.MirrorAction.Hint);
+        await actions.MirrorAsync();
+        Assert.Equal(0, host.Starts);
+
+        routes[allowed].Select.Execute(null);
+        Assert.True(actions.MirrorAction.Enabled, actions.MirrorAction.Hint);
+        await actions.MirrorAsync();
+        Assert.Equal(1, host.Starts);
+        Assert.Empty(host.Request!.Plan.FallbackCandidates);
+        Assert.Equal(allowed == 0 ? TransportKind.Usb : TransportKind.Network, host.Request.SelectedTransport);
+        Assert.True(await actions.StopAsync());
+    }
+
     [AvaloniaFact]
     public async Task PhoneCardsRefreshTheSavedUsbFallbackForOneLaunch()
     {
@@ -268,6 +300,42 @@ public sealed partial class DeviceSessionViewModelTests
         Assert.False(actions.MirrorAction.Enabled);
         await actions.MirrorAsync();
         Assert.Equal(0, host.Starts);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    public async Task PhoneCardsRejectPositiveSerialMismatchEvenWithoutSecondUsb(int selected, bool wifiOnly)
+    {
+        using Fixture fixture = new();
+        var (composition, runner, host) = await CreatePhoneCardsAsync(fixture);
+
+        if (wifiOnly)
+        {
+            var profiles = composition.Profiles;
+            profiles.SelectedProfile = Assert.Single(profiles.Profiles);
+            profiles.SelectedTransport = profiles.TransportChoices.Single(item => item.Value == TransportPreference.NetworkOnly);
+            Assert.Equal(ConfigurationSessionApplyStatus.Applied,
+                (await profiles.ApplyAsync(TestContext.Current.CancellationToken))?.Status);
+        }
+
+        var devices = composition.Devices;
+        runner.Rows = CardRunner.Usb + CardRunner.Wireless.Replace("45322", "40001", StringComparison.Ordinal);
+        runner.SerialReply = "different";
+        await devices.RefreshAsync();
+        devices.SelectedDeviceChoice = devices.ObservedDevices[selected];
+        var actions = devices.SessionActions!;
+        actions.SelectedLaunchProfile = Assert.Single(actions.ProfileChoices);
+        Assert.False(actions.MirrorAction.Enabled);
+        await actions.MirrorAsync();
+        Assert.Equal(0, host.Starts);
+
+        // A missing property in a new scan is not evidence of a mismatch.
+        runner.SerialReply = "unknown";
+        await devices.RefreshAsync();
+        devices.SelectedDeviceChoice = devices.ObservedDevices[selected];
+        Assert.True(actions.MirrorAction.Enabled, actions.MirrorAction.Hint);
     }
 
     [AvaloniaFact]

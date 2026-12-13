@@ -98,13 +98,16 @@ public sealed class PresentationText
                 AddVirtualDisplayName(locale, translated);
             }
 
-            // Installed RC4 and RC5 packs lack whole groups. Never repair partial downloads.
-            if (!CompleteGroup("tools.", "LaunchTools") || !CompleteGroup("panel.", "MirrorControls"))
+            // Older pinned packs lack complete groups. Never repair partial downloads.
+            if (!CompleteGroup("tools.", "LaunchTools") || !CompleteGroup("panel.", "MirrorControls") ||
+                !CompleteGroup("profiles.transport.manual", "TransportModes",
+                    ["profiles.transport", "profiles.transport.automatic", "profiles.transport.usb",
+                     "profiles.transport.network", "doctor.single", "doctor.matched"]))
             {
                 return false;
             }
 
-            bool CompleteGroup(string prefix, string resource)
+            bool CompleteGroup(string prefix, string resource, string[]? replacedKeys = null)
             {
                 if (translated.Keys.Any(key => key.StartsWith(prefix, StringComparison.Ordinal)))
                 {
@@ -116,6 +119,15 @@ public sealed class PresentationText
                 if (!additions.RootElement.TryGetProperty(locale, out var fields))
                 {
                     return false;
+                }
+
+                // Former transport preferences are now modes. Require the complete old set before replacing it.
+                foreach (string key in replacedKeys ?? [])
+                {
+                    if (!translated.Remove(key))
+                    {
+                        return false;
+                    }
                 }
 
                 foreach (var field in fields.EnumerateObject())

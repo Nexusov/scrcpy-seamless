@@ -909,7 +909,7 @@ public sealed partial class DevicesViewModel
 
     /// <summary>Publishes a current ADB result without guessing profile or device equivalence.</summary>
     private void PublishDiscovery(long generation, AdbResult<IReadOnlyList<AdbDevice>> devices,
-        AdbResult<IReadOnlyList<AdbMdnsService>> services, IReadOnlyDictionary<ulong, string> identities)
+        AdbResult<IReadOnlyList<AdbMdnsService>> services, ScanLinks identities)
     {
         if (liveDisposed || generation != discoveryGeneration)
         {

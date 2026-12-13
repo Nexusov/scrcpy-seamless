@@ -56,20 +56,18 @@
               <StackPanel Name="TransportField" Grid.Row="1" Grid.Column="1" Spacing="4">
                 <TextBlock Text="{Binding TransportLabel}" TextWrapping="Wrap" />
                 <ComboBox ItemsSource="{Binding TransportChoices}" SelectedItem="{Binding SelectedTransport, Mode=TwoWay}"
-                          AutomationProperties.AutomationId="profiles.transport"
+                          Name="ConnectionMode" PlaceholderText="{Binding ManualTransportLabel}"
+                          HorizontalAlignment="Stretch" AutomationProperties.AutomationId="profiles.transport"
                           AutomationProperties.Name="{Binding TransportLabel}">
                   <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:ProfileTransportChoice">
-                      <TextBlock Text="{Binding Label}" />
+                      <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
                     </DataTemplate>
                   </ComboBox.ItemTemplate>
                 </ComboBox>
               </StackPanel>
-              <CheckBox Name="FallbackField" Grid.Row="2" Grid.ColumnSpan="2" AutomationProperties.Name="{Binding FallbackLabel}"
-                        IsChecked="{Binding AllowFallback, Mode=TwoWay}"
-                        AutomationProperties.AutomationId="profiles.fallback">
-                <TextBlock Text="{Binding FallbackLabel}" TextWrapping="Wrap" />
-              </CheckBox>
+              <TextBlock Name="TransportHint" Grid.Row="2" Grid.ColumnSpan="2" Classes="muted"
+                         TextWrapping="Wrap" Text="{Binding TransportHint}" />
             </Grid>
             <Expander Name="ProfileDetails" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding DetailsLabel}">
               <Expander.Header>

@@ -3,7 +3,7 @@
 ## Current status — local Windows x64 2.0.0 candidate
 
 The stabilization work starts at RC6 (`18e0639120d2879a86f3315d1f42cde2563275a7`).
-It covers return to a confirmed USB route after Wi-Fi fallback, matching changed
+It covers automatic USB priority from either starting route and strict per-profile modes, matching changed
 connection ports at launch, virtualized Settings and portable distribution.
 See the [acceptance checklist](../../development/portable-rc-acceptance.md).
 The version in the binaries identifies this build. Public Stable publication,

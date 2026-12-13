@@ -2,10 +2,14 @@
 
 ## Portable 2.0.0 candidate
 
-- Start on USB with an eligible Wi-Fi fallback and reconnect enabled to
-  allow automatic return to the same USB device. During healthy Wi-Fi
-  playback the return waits for a stable cable and lets a toolbar recording
-  finish. Deliberate Wi-Fi starts keep their active route.
+- **Profiles → Connection mode** offers Automatic, USB only and Wi-Fi only.
+  Automatic prefers a stable saved USB device even after a Wi-Fi start.
+  Enable reconnect and save both routes for switching. A toolbar recording
+  delays a voluntary switch. Older profiles with switching disabled still
+  honor the selected route until edited. Back up data before downgrading,
+  as older builds cannot read the new strict modes.
+- Reconnecting on an existing display no longer repeats a fully written
+  app launch command. A new virtual display still launches its requested app.
 - **Find devices** can refresh a saved Wi-Fi route for one launch. The
   connection check and the launch share the same identity and freshness
   checks. Manual mismatches still block. No profile is silently rewritten.

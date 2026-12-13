@@ -42,6 +42,43 @@ public sealed class LanguageSettingsTests
         }
     }
 
+    [Fact]
+    public void InstalledPacksDescribeCurrentTransportModesAndRejectIncompleteSets()
+    {
+        PresentationText english = new();
+
+        foreach (var pack in LanguageSettingsViewModel.Catalog)
+        {
+            var bytes = Pack(pack.Locale);
+            Assert.True(PresentationText.TryReadPack(bytes, pack.Locale, out var messages), pack.Locale);
+            Assert.NotNull(messages);
+            using var document = System.Text.Json.JsonDocument.Parse(bytes);
+            var original = document.RootElement.GetProperty("messages");
+
+            foreach (string key in new[]
+            {
+                "profiles.transport", "profiles.transport.automatic", "profiles.transport.usb",
+                "profiles.transport.network", "profiles.transport.manual", "profiles.transport.autoHint",
+                "profiles.transport.usbHint", "profiles.transport.networkHint", "profiles.transport.manualHint",
+                "profiles.transport.missingUsb", "profiles.transport.missingNetwork",
+                "doctor.usbOnly", "doctor.networkOnly", "doctor.single", "doctor.matched",
+            })
+            {
+                Assert.False(string.IsNullOrWhiteSpace(messages[key]));
+                Assert.NotEqual(english.Get(key), messages[key]);
+
+                if (original.TryGetProperty(key, out var oldLabel))
+                {
+                    Assert.NotEqual(oldLabel.GetString(), messages[key]);
+                }
+            }
+
+            string partial = Encoding.UTF8.GetString(bytes).Replace("\"messages\": {",
+                "\"messages\": {\"doctor.usbOnly\":\"Partial\",");
+            Assert.False(PresentationText.TryReadPack(Encoding.UTF8.GetBytes(partial), pack.Locale, out _));
+        }
+    }
+
     [Theory]
     [InlineData("devices.live.watchUsb", false)]
     [InlineData("panel.back", true)]
@@ -67,6 +104,8 @@ public sealed class LanguageSettingsTests
             Assert.True(PresentationText.TryReadPack(restored, pack.Locale, out var messages));
             Assert.True(PresentationText.TryReadPack(Pack(pack.Locale), pack.Locale, out var current));
             Assert.Equal(current!["tools.title"], messages!["tools.title"]);
+            Assert.Equal(current["profiles.transport.autoHint"], messages["profiles.transport.autoHint"]);
+            Assert.Equal(current["doctor.single"], messages["doctor.single"]);
             var panel = new PresentationText(messages).PanelLabels();
             Assert.Equal(47, panel.Count);
             Assert.Equal(current["panel.back"], panel["back"]);

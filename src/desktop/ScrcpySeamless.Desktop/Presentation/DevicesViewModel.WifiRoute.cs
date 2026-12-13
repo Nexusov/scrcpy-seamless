@@ -57,7 +57,7 @@ public sealed partial class DevicesViewModel
         }
 
         var linked = ObservedDevices.Select(row => row.Device).FirstOrDefault(device =>
-            device.TransportId is { } id && networkIdentities.TryGetValue(id, out string? serial) &&
+            device.TransportId is { } id && networkIdentities.Matches.TryGetValue(id, out string? serial) &&
             serial == profile.UsbIdentity?.Value);
 
         if (!usb && linked is not null && linked != selected)
@@ -119,8 +119,7 @@ public sealed partial class DevicesViewModel
         {
             var device = row.Device;
 
-            if (device.TransportId is not { } id || !networkIdentities.TryGetValue(id, out string? owner) ||
-                owner == expected.Value)
+            if (device.TransportId is not { } id || !networkIdentities.Conflicts(id, expected.Value))
             {
                 continue;
             }

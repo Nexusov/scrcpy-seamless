@@ -34,13 +34,22 @@ to explain the current selection without changing it.
 
 ### Keep the mirror open when changing connections
 
-Start on USB with reconnect enabled, both routes saved and switching allowed.
-If USB drops, the mirror keeps its window while the client reconnects over
-Wi-Fi. Keep Wireless debugging enabled. When you plug the same phone back
-in, the client waits for stable USB observations before returning. Expect
-a brief interruption while video, audio and input reconnect. A toolbar MP4
-recording delays a voluntary return until it finishes. If you start on Wi-Fi,
-plugging in a cable does not interrupt a working session.
+In **Profiles**, choose a phone, set **Connection mode**, then choose
+**Save changes**. The mode applies on the next launch.
+
+| Mode | What happens when you plug in or unplug the phone |
+| --- | --- |
+| Automatic (prefer USB) | Start with the selected connection. Even if you start over Wi-Fi, the mirror switches to the saved phone's USB connection once stable. Unplug to return to Wi-Fi. |
+| USB only | Use the cable. Removing it ends the stream. |
+| Wi-Fi only | Use Wi-Fi. You can plug in a cable for charging without switching. |
+
+Automatic is the default for new profiles. Save both routes, enable reconnect
+and keep Wireless debugging enabled. The switch waits for two positive cable
+checks at least two seconds apart and at least eight seconds of steady Wi-Fi.
+A toolbar MP4 recording delays a voluntary switch until recording ends. The
+window stays open while video, audio and input reconnect. Expect a brief pause.
+Profiles saved with switching off in older builds keep the selected connection
+until you choose a mode.
 
 When Android changes the Wi-Fi port, choose **Find devices**. If the refreshed
 list identifies the saved connection service or links both authorized routes
