@@ -14,6 +14,7 @@ int sc_owner_fixture_main(int argument_count, char **arguments);
 #define __wrap_sc_server_join sc_owner_server_join
 #define __wrap_sc_demuxer_start sc_owner_demuxer_start
 #define __wrap_SDL_GetJoysticks sc_owner_get_joysticks
+#define __wrap_sc_machine_emit_lifecycle sc_owner_emit_lifecycle
 #define __wrap_sc_machine_is_active sc_owner_machine_is_active
 #define __wrap_sc_machine_stop_requested sc_owner_machine_stop_requested
 #define __wrap_sc_recorder_init sc_owner_recorder_init
@@ -26,6 +27,7 @@ int sc_owner_fixture_main(int argument_count, char **arguments);
 #undef __wrap_sc_server_join
 #undef __wrap_sc_demuxer_start
 #undef __wrap_SDL_GetJoysticks
+#undef __wrap_sc_machine_emit_lifecycle
 #undef __wrap_sc_machine_is_active
 #undef __wrap_sc_machine_stop_requested
 #undef __wrap_sc_recorder_init
@@ -51,6 +53,11 @@ enum app_case {
     APP_RECORDING_STOP_FAILURE,
     APP_RECORDING_HEALTHY_STOP,
     APP_RECORDING_PRE_MEDIA_STOP,
+    APP_USB_RETURN,
+    APP_USB_VANISHED,
+    APP_USB_PROBE_STOP,
+    APP_USB_PROBE_LOSS,
+    APP_USB_PROBE_FATAL,
     APP_GENERATION_SOAK,
 };
 
@@ -75,6 +82,16 @@ static struct sc_recorder *active_recording;
 static AVCodecContext *recording_codec;
 static AVBufferRef *recording_probe;
 static unsigned real_trailers;
+static struct sc_demuxer *fallback_demuxer;
+static bool probe_interrupted;
+static char network_attempt[37];
+static unsigned return_notices;
+static unsigned transport_losses;
+
+static bool
+return_case(void) {
+    return app_case >= APP_USB_RETURN && app_case <= APP_USB_PROBE_FATAL;
+}
 
 
 enum { APP_SOAK_REPLACEMENTS = 100, APP_SOAK_GENERATIONS = 101 };
@@ -99,6 +116,8 @@ bool __wrap_SDL_Init(SDL_InitFlags flags);
 bool __wrap_SDL_WaitEventTimeout(SDL_Event *event, Sint32 timeout);
 sc_tick __wrap_sc_tick_now(void);
 bool __wrap_sc_machine_is_active(void);
+bool __wrap_sc_machine_emit_lifecycle(const char *event, const char *subsystem,
+                                     const char *attempt, const char *reason, const char *error);
 bool __wrap_sc_machine_stop_requested(void);
 SDL_JoystickID *__wrap_SDL_GetJoysticks(int *count);
 bool __wrap_sc_server_init(struct sc_server *server,
@@ -198,6 +217,11 @@ __wrap_SDL_WaitEventTimeout(SDL_Event *event, Sint32 timeout) {
         atomic_store_explicit(&fake_now, now, memory_order_release);
     }
 
+    if (running_app && return_case() &&
+            atomic_load(&completed_resolutions) == 3 && !probe_interrupted) {
+        atomic_store(&fake_now, SC_TICK_FROM_SEC(8));
+    }
+
     return __real_SDL_WaitEventTimeout(event, timeout);
 }
 
@@ -212,10 +236,31 @@ __wrap_sc_tick_now(void) {
 
 bool
 __wrap_sc_machine_is_active(void) {
-    return app_case == APP_STOP_RESOLVING || app_case == APP_STOP_WAITING
+    return return_case() || app_case == APP_STOP_RESOLVING || app_case == APP_STOP_WAITING
         || app_case == APP_RECORDING_STOP_FAILURE
         || app_case == APP_RECORDING_HEALTHY_STOP
         || app_case == APP_RECORDING_PRE_MEDIA_STOP;
+}
+
+bool
+__wrap_sc_machine_emit_lifecycle(const char *event, const char *subsystem,
+                                 const char *attempt, const char *reason, const char *error) {
+    if (return_case()) {
+        if (!strcmp(event, "Reconnecting") && servers == 2) {
+            assert(attempt && strlen(attempt) == 36);
+            strcpy(network_attempt, attempt);
+        }
+        if (!strcmp(event, "TransportLost")) {
+            ++transport_losses;
+        }
+        if (!strcmp(event, "ReconnectScheduled") && servers == 2
+                && app_case != APP_USB_PROBE_LOSS) {
+            assert(attempt && !strcmp(attempt, network_attempt));
+            assert(!strcmp(reason, "none") && !strcmp(error, "none"));
+            ++return_notices;
+        }
+    }
+    return sc_owner_emit_lifecycle(event, subsystem, attempt, reason, error);
 }
 
 bool
@@ -255,6 +300,12 @@ __wrap_sc_server_init(struct sc_server *server,
         struct sc_dispatcher_stats stats = sc_dispatcher_get_stats(app_dispatcher);
         assert(!stats.queued_count && !stats.retained_count);
         assert(!stats.retained_payload_bytes && !stats.publishers);
+    }
+
+    if (return_case()) {
+        bool wifi = servers == 1 || (servers == 2 && app_case == APP_USB_VANISHED);
+        assert(!strcmp(params->req_serial, wifi ? "127.0.0.1:43210" : "fixture-usb"));
+        assert(servers < 3);
     }
 
     if (!servers) {
@@ -357,7 +408,13 @@ __wrap_sc_demuxer_start(struct sc_demuxer *demuxer) {
         return true;
     }
 
-    bool replacement = app_case == APP_HEADLESS_REPLACEMENT
+    if (return_case() && servers == 2) {
+        // Healthy Wi-Fi until an external probe test signal.
+        fallback_demuxer = demuxer;
+        return true;
+    }
+
+    bool replacement = return_case() || app_case == APP_HEADLESS_REPLACEMENT
         || app_case == APP_INITIALIZATION_AFTER_RESOLVE_FAILURE
         || app_case == APP_GENERATION_SOAK;
     unsigned limit = app_case == APP_GENERATION_SOAK ? APP_SOAK_GENERATIONS : 2;
@@ -422,6 +479,13 @@ __wrap_sc_adb_query(struct sc_intr *intr, const char *const argv[],
         return false;
     }
 
+    if (app_case == APP_USB_VANISHED && atomic_load(&completed_resolutions) == 4) {
+        // Network was retired after two successful probes, but the original
+        // USB serial is no longer available at the real re-resolution step.
+        assert(strcmp(argv[1], "connect"));
+        return false;
+    }
+
     const char *response;
 
     if (!strcmp(argv[1], "connect")) {
@@ -448,9 +512,37 @@ __wrap_sc_adb_query(struct sc_intr *intr, const char *const argv[],
 bool
 __wrap_sc_transport_resolver_take(struct sc_transport_resolver *resolver,
                                    struct sc_transport_result *result) {
+    if (atomic_load(&completed_resolutions) == 2
+            && (app_case == APP_USB_PROBE_STOP || app_case == APP_USB_PROBE_LOSS)) {
+        // Withhold the first probe receipt until Stop or real Wi-Fi loss
+        // cancels the observation. No replacement can race its join.
+        if (!probe_interrupted) {
+            probe_interrupted = true;
+            if (app_case == APP_USB_PROBE_STOP) {
+                atomic_store(&app_stop, true);
+            } else {
+                struct sc_demuxer *demuxer = fallback_demuxer;
+                demuxer->cbs->on_ended(demuxer, SC_DEMUXER_STATUS_EOS,
+                                       demuxer->cbs_userdata);
+            }
+            return false;
+        }
+
+        if (!sc_intr_is_interrupted(&resolver->intr)) {
+            return false;
+        }
+    }
+
     bool taken = __real_sc_transport_resolver_take(resolver, result);
 
     if (taken) {
+        if (app_case == APP_USB_PROBE_FATAL && atomic_load(&completed_resolutions) == 3) {
+            // Terminal publication races the second positive receipt. The SDL
+            // wake is still queued and must retain precedence over failback.
+            struct sc_demuxer *demuxer = fallback_demuxer;
+            demuxer->cbs->on_ended(demuxer, SC_DEMUXER_STATUS_ERROR,
+                                   demuxer->cbs_userdata);
+        }
         taken_resolve = true;
         atomic_fetch_add_explicit(&completed_resolutions, 1, memory_order_release);
     }
@@ -463,6 +555,10 @@ __wrap_sc_connection_manager_connected(struct sc_connection_manager *manager,
                                          sc_connection_attempt attempt,
                                          sc_tick now) {
     bool connected = __real_sc_connection_manager_connected(manager, attempt, now);
+
+    if (connected && return_case() && servers == 2) {
+        atomic_store(&fake_now, SC_TICK_FROM_SEC(6));
+    }
 
     if (connected && app_case == APP_GENERATION_SOAK) {
         // Advance the supplied clock only after actual policy admission.
@@ -528,6 +624,11 @@ test_application_case(enum app_case selected_case) {
     recording_codec = NULL;
     recording_probe = NULL;
     real_trailers = 0;
+    fallback_demuxer = NULL;
+    probe_interrupted = false;
+    network_attempt[0] = '\0';
+    return_notices = 0;
+    transport_losses = 0;
     first_server_serial[0] = '\0';
     recording_filename[0] = '\0';
     video_initializations = 0;
@@ -554,6 +655,11 @@ test_application_case(enum app_case selected_case) {
         },
         .reconnect = true,
     };
+
+    if (return_case()) {
+        plan.policy.usb_stability = SC_TICK_FROM_SEC(2);
+        plan.policy.usb_switch_interval = SC_TICK_FROM_SEC(8);
+    }
 
     if (app_case == APP_SELECTED_NETWORK) {
         plan.policy.selected_candidate = 1;
@@ -629,7 +735,8 @@ test_application_case(enum app_case selected_case) {
         assert(removed);
     }
 
-    bool fatal = app_case == APP_FATAL_DECODER || app_case == APP_FATAL_SERVER
+    bool fatal = app_case == APP_USB_PROBE_FATAL
+        || app_case == APP_FATAL_DECODER || app_case == APP_FATAL_SERVER
         || app_case == APP_RECORDING_AFTER_TRANSIENT
         || app_case == APP_STARTUP_TIMEOUT
         || app_case == APP_RECORDING_LATE_FAILURE
@@ -640,6 +747,19 @@ test_application_case(enum app_case selected_case) {
         assert(video_initializations == 1 && audio_initializations == 1
                 && gamepad_initializations == 1);
         assert(servers == 2);
+    }
+
+    if (return_case()) {
+        bool ended_on_wifi = app_case == APP_USB_PROBE_STOP || app_case == APP_USB_PROBE_FATAL;
+        unsigned expected = ended_on_wifi ? 2 : 3;
+        assert(servers == expected && server_peak == 1);
+        assert(dispatcher.last_generation == expected);
+        unsigned probes = app_case == APP_USB_PROBE_STOP || app_case == APP_USB_PROBE_LOSS ? 1 : 2;
+        unsigned resolved = expected + probes + (app_case == APP_USB_VANISHED);
+        assert(atomic_load(&completed_resolutions) == resolved);
+        assert(return_notices == (app_case == APP_USB_RETURN || app_case == APP_USB_VANISHED));
+        assert(transport_losses == (app_case == APP_USB_PROBE_LOSS ? 2u : 1u));
+        assert(atomic_load(&connected_queries) == (app_case == APP_USB_VANISHED ? 2u : 1u));
     }
 
     if (app_case == APP_SELECTED_NETWORK) {
@@ -712,7 +832,11 @@ main(int argument_count, char **arguments) {
     bool initialized = SDL_Init(SDL_INIT_EVENTS);
     assert(initialized);
 
-    if (argument_count == 2 && !strcmp(arguments[1], "--initialization")) {
+    if (argument_count == 2 && !strcmp(arguments[1], "--usb-return")) {
+        for (enum app_case selected = APP_USB_RETURN; selected <= APP_USB_PROBE_FATAL; ++selected) {
+            test_application_case(selected);
+        }
+    } else if (argument_count == 2 && !strcmp(arguments[1], "--initialization")) {
         test_application_case(APP_INITIALIZATION_AFTER_RESOLVE_FAILURE);
     } else if (argument_count == 2 && !strcmp(arguments[1], "--late-recording")) {
         test_application_case(APP_RECORDING_LATE_FAILURE);

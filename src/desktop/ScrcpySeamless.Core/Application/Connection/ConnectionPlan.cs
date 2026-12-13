@@ -39,7 +39,7 @@ public sealed class RetryPolicy
     }
 }
 
-/// <summary>Optional failback constraints; automatic failback is disabled by default.</summary>
+/// <summary>Minimum stable USB observation and network dwell times before USB return.</summary>
 public sealed class FailbackPolicy
 {
     public static FailbackPolicy Disabled { get; } = new(false, TimeSpan.Zero, TimeSpan.Zero);
@@ -74,6 +74,8 @@ public sealed class ConnectionPolicy
     private const int DefaultMaximumAttempts = 3;
     private const int DefaultInitialBackoffSeconds = 1;
     private const int DefaultMaximumBackoffSeconds = 8;
+    private const int UsbStabilitySeconds = 2;
+    private const int UsbSwitchIntervalSeconds = 8;
 
     private const ConnectionCapabilities AllCapabilities =
         ConnectionCapabilities.Video | ConnectionCapabilities.Audio | ConnectionCapabilities.Control;
@@ -85,7 +87,9 @@ public sealed class ConnectionPolicy
             DefaultMaximumAttempts,
             TimeSpan.FromSeconds(DefaultInitialBackoffSeconds),
             TimeSpan.FromSeconds(DefaultMaximumBackoffSeconds)),
-        FailbackPolicy.Disabled);
+        new FailbackPolicy(true,
+            TimeSpan.FromSeconds(UsbStabilitySeconds),
+            TimeSpan.FromSeconds(UsbSwitchIntervalSeconds)));
 
     public ConnectionCapabilities RequiredCapabilities { get; }
     public ConnectionCapabilities DesiredCapabilities { get; }

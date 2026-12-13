@@ -530,6 +530,88 @@ test_transient_failure_properties(void) {
     }
 }
 
+static struct sc_connection_manager
+test_network_fallback(sc_tick deadline) {
+    struct sc_connection_plan plan = test_plan();
+    plan.usb_stability = SC_TICK_FROM_SEC(2);
+    plan.usb_switch_interval = SC_TICK_FROM_SEC(8);
+    plan.time_limit = deadline;
+    struct sc_connection_manager manager = test_manager(plan, 0);
+    sc_connection_attempt usb = test_start(&manager, 0);
+    test_connect(&manager, usb, 0);
+    assert(!sc_connection_manager_usb_probe_due(&manager, SC_TICK_FROM_SEC(100)));
+    test_fail(&manager, usb, SC_CONNECTION_FAILURE_TRANSPORT_LOST, 0);
+    test_retire(&manager, usb, 0);
+    sc_connection_attempt wifi = test_start(&manager, plan.initial_backoff);
+    test_connect(&manager, wifi, plan.initial_backoff);
+    assert(manager.candidate == 1);
+    return manager;
+}
+
+static void
+test_usb_return(void) {
+    struct sc_connection_manager manager = test_network_fallback(0);
+    sc_tick first = manager.active_since + SC_TICK_FROM_SEC(6);
+    sc_tick step = manager.plan.usb_stability;
+    sc_connection_attempt wifi = manager.attempt;
+    assert(!sc_connection_manager_usb_probe_due(&manager, first - 1));
+    assert(sc_connection_manager_usb_probe_due(&manager, first));
+    assert(!sc_connection_manager_observe_usb(&manager, wifi - 1, true, first));
+    assert(!manager.usb_seen);
+    assert(!sc_connection_manager_observe_usb(&manager, wifi, true, first));
+    assert(!sc_connection_manager_observe_usb(&manager, wifi, true, first + step - 1));
+    assert(!sc_connection_manager_observe_usb(&manager, wifi, false, first + step));
+    assert(!sc_connection_manager_observe_usb(&manager, wifi, true, first + 2 * step));
+    // Suspend and resume: a stale positive is not a continuous observation.
+    sc_tick resumed = first + SC_TICK_FROM_SEC(120);
+    assert(!sc_connection_manager_observe_usb(&manager, wifi, true, resumed));
+    sc_tick switched = resumed + step;
+    assert(sc_connection_manager_observe_usb(&manager, wifi, true, switched));
+    assert(!sc_connection_manager_observe_usb(&manager, wifi, true, switched));
+    assert(!manager.terminal && manager.failure == SC_CONNECTION_FAILURE_NONE);
+    test_retire(&manager, wifi, switched);
+    struct sc_connection_action usb = test_poll(&manager, switched, SC_CONNECTION_ACTION_RESOLVE);
+    assert(usb.candidate == 0 && usb.attempt == wifi + 1);
+    // USB disappeared while joining the old owner. Use normal bounded recovery.
+    assert(sc_connection_manager_resolved(&manager, usb.attempt,
+        SC_CONNECTION_FAILURE_TRANSIENT_CONNECT, switched));
+    struct sc_connection_action fallback = test_poll(&manager,
+        switched + manager.plan.initial_backoff, SC_CONNECTION_ACTION_RESOLVE);
+    assert(fallback.attempt == usb.attempt + 1 && fallback.candidate == 1);
+}
+
+static void
+test_usb_return_guards(void) {
+    struct sc_connection_plan plan = test_plan();
+    struct sc_connection_manager manager;
+    plan.usb_stability = SC_TICK_FROM_SEC(2);
+    assert(!sc_connection_manager_init(&manager, &plan, 0));
+    plan.usb_switch_interval = SC_TICK_FROM_SEC(8);
+    plan.selected_candidate = 1;
+    assert(!sc_connection_manager_init(&manager, &plan, 0));
+    plan.selected_candidate = 0;
+    plan.allow_fallback = false;
+    assert(!sc_connection_manager_init(&manager, &plan, 0));
+    plan.allow_fallback = true;
+    plan.retry_enabled = false;
+    assert(!sc_connection_manager_init(&manager, &plan, 0));
+
+    sc_tick now = SC_TICK_FROM_SEC(9);
+    manager = test_network_fallback(now);
+    assert(!sc_connection_manager_observe_usb(&manager, 2, true, now - SC_TICK_FROM_SEC(2)));
+    assert(!sc_connection_manager_observe_usb(&manager, 2, true, now));
+    assert(manager.terminal && manager.failure == SC_CONNECTION_FAILURE_DEADLINE);
+    test_retire(&manager, 2, now);
+    test_poll(&manager, now, SC_CONNECTION_ACTION_FINISH);
+
+    manager = test_network_fallback(0);
+    assert(!sc_connection_manager_observe_usb(&manager, 2, true, now - SC_TICK_FROM_SEC(2)));
+    assert(sc_connection_manager_observe_usb(&manager, 2, true, now));
+    sc_connection_manager_stop(&manager, SC_CONNECTION_FAILURE_USER_STOP, now);
+    test_retire(&manager, 2, now);
+    test_poll(&manager, now, SC_CONNECTION_ACTION_FINISH);
+}
+
 int
 main(void) {
     test_validation_and_capture();
@@ -542,6 +624,8 @@ main(void) {
     test_terminal_failures();
     test_saturation_and_zero_delay();
     test_transient_failure_properties();
-    puts("Connection manager: 10 fake-clock production policy groups passed");
+    test_usb_return();
+    test_usb_return_guards();
+    puts("Connection manager: 12 fake-clock production policy groups passed");
     return 0;
 }

@@ -131,7 +131,7 @@ application-lifetime `sessionId` and the protocol connection.
 | `Connecting` | A concrete transport connection attempt begins. |
 | `StreamStarted` | First valid video frame reaches presentation; process creation is insufficient. |
 | `TransportLost` | Active transport loss observed for the stated attempt. |
-| `ReconnectScheduled` | Recovery was scheduled, not yet connected. |
+| `ReconnectScheduled` | Recovery or planned USB return was scheduled. A planned switch names the current attempt with reason and error `none`, without a synthetic `TransportLost`. The replacement still needs its own `Reconnecting` and frame observation. |
 | `Reconnecting` | Replacement attempt begins with its own attempt ID. |
 | `StreamResumed` | First valid replacement video frame reaches presentation. |
 | `CapabilityDegraded` | Named native channel capability is unavailable; not a blanket media failure. |

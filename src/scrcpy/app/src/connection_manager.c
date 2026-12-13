@@ -4,6 +4,8 @@
 #include <limits.h>
 #include <stddef.h>
 
+#define SC_USB_PROBE_INTERVAL SC_TICK_FROM_SEC(2)
+
 static sc_tick
 sc_connection_add(sc_tick left, sc_tick right) {
     assert(left >= 0 && right >= 0);
@@ -31,6 +33,16 @@ sc_connection_manager_init(struct sc_connection_manager *manager,
     for (unsigned index = 0; index < plan->candidate_count; ++index) {
         if (plan->candidates[index] != SC_CONNECTION_USB
                 && plan->candidates[index] != SC_CONNECTION_NETWORK) {
+            return false;
+        }
+    }
+
+    if (plan->usb_stability || plan->usb_switch_interval) {
+        if (plan->usb_stability <= 0 || plan->usb_switch_interval <= 0
+                || !plan->retry_enabled || !plan->allow_fallback
+                || plan->candidate_count != 2
+                || plan->candidates[plan->selected_candidate] != SC_CONNECTION_USB
+                || plan->candidates[1 - plan->selected_candidate] != SC_CONNECTION_NETWORK) {
             return false;
         }
     }
@@ -264,6 +276,61 @@ sc_connection_manager_connected(struct sc_connection_manager *manager,
     manager->state = SC_CONNECTION_ACTIVE;
     manager->active_since = now;
     manager->stable_reset = false;
+    manager->usb_seen = false;
+    sc_tick interval = MAX(manager->plan.usb_switch_interval,
+                           SC_CONNECTION_STABLE_INTERVAL);
+    manager->usb_probe_at = sc_connection_add(now, interval - SC_USB_PROBE_INTERVAL);
+    return true;
+}
+
+bool
+sc_connection_manager_usb_probe_due(const struct sc_connection_manager *manager,
+                                     sc_tick now) {
+    return manager->plan.usb_stability && !manager->terminal
+        && manager->state == SC_CONNECTION_ACTIVE
+        && manager->plan.candidates[manager->candidate] == SC_CONNECTION_NETWORK
+        && now >= manager->usb_probe_at;
+}
+
+bool
+sc_connection_manager_observe_usb(struct sc_connection_manager *manager,
+                                   sc_connection_attempt attempt,
+                                   bool available, sc_tick now) {
+    sc_connection_update(manager, now);
+
+    if (attempt != manager->attempt
+            || !sc_connection_manager_usb_probe_due(manager, now)) {
+        return false;
+    }
+
+    // A missed sample (e.g. suspend) breaks the consecutive observations.
+    if (!available || now - manager->usb_probe_at > SC_USB_PROBE_INTERVAL) {
+        manager->usb_seen = false;
+    }
+    manager->usb_probe_at = sc_connection_add(now, SC_USB_PROBE_INTERVAL);
+
+    if (!available) {
+        return false;
+    }
+
+    if (!manager->usb_seen) {
+        manager->usb_seen = true;
+        manager->usb_seen_since = now;
+        return false;
+    }
+
+    // A successful network fallback must first earn a fresh retry budget,
+    // including room to restore the network if USB vanishes during retirement.
+    if (!manager->stable_reset || manager->plan.maximum_attempts < 2
+            || now - manager->active_since < manager->plan.usb_switch_interval
+            || now - manager->usb_seen_since < manager->plan.usb_stability) {
+        return false;
+    }
+
+    manager->failure = SC_CONNECTION_FAILURE_NONE;
+    manager->next_candidate = manager->plan.selected_candidate;
+    manager->retry_at = now;
+    manager->state = SC_CONNECTION_RETIRE_PENDING;
     return true;
 }
 

@@ -86,7 +86,7 @@ internal sealed class NativeLifecycleProjection(SessionId sessionId)
                 break;
             case NativeLifecycleEventType.StreamStarted:
             case NativeLifecycleEventType.StreamResumed:
-                if (previousAttempt || activeAttempt is { } current &&
+                if (reconnectScheduled || previousAttempt || activeAttempt is { } current &&
                     observation.ConnectionAttemptId != current)
                 {
                     return true;
@@ -132,7 +132,12 @@ internal sealed class NativeLifecycleProjection(SessionId sessionId)
                 bool unrelatedSchedule = observation.ConnectionAttemptId is { } scheduledAttempt &&
                     activeAttempt is { } scheduledCurrent && scheduledAttempt != scheduledCurrent;
 
-                if (previousAttempt || unrelatedSchedule || Video == NativeVideoEvidence.ObservedFrame)
+                // A planned return names the live route without reporting a lost connection.
+                bool plannedReturn = activeAttempt.HasValue && observation.ConnectionAttemptId == activeAttempt &&
+                    observation.Subsystem == NativeLifecycleSubsystem.Connection &&
+                    observation.Reason == NativeLifecycleReason.None && observation.Error == NativeLifecycleError.None;
+
+                if (previousAttempt || unrelatedSchedule || (Video == NativeVideoEvidence.ObservedFrame && !plannedReturn))
                 {
                     return true;
                 }

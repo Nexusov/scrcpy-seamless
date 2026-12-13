@@ -112,7 +112,7 @@ main(void) {
     sc_packet_source_init(&video);
     sc_packet_source_init(&audio);
     struct sc_quick_record *capture = sc_quick_record_create(&video, &audio);
-    assert(capture);
+    assert(capture && !sc_quick_record_busy(capture));
     AVCodecContext *ctx = avcodec_alloc_context3(NULL);
     assert(ctx);
     ctx->codec_type = AVMEDIA_TYPE_VIDEO;
@@ -127,6 +127,7 @@ main(void) {
     bool has_audio;
     assert(sc_quick_record_start(capture, path));
     assert(!sc_quick_record_start(capture, path));
+    assert(sc_quick_record_busy(capture));
     push_packet(&video, idr, sizeof(idr), 1000, false);
     assert(sc_quick_record_poll(capture, &has_audio) == SC_QUICK_WAITING);
     sc_quick_record_stop(capture);
@@ -150,9 +151,10 @@ main(void) {
     push_packet(&audio, silence, sizeof(silence), 1500, true);
     push_packet(&audio, silence, sizeof(silence), 2000, true);
     assert(sc_quick_record_poll(capture, &has_audio) == SC_QUICK_RECORDING);
-    assert(has_audio);
+    assert(has_audio && sc_quick_record_busy(capture));
     sc_quick_record_stop(capture);
     sc_quick_record_join(capture);
+    assert(!sc_quick_record_busy(capture));
     assert(sc_quick_record_poll(capture, &has_audio) == SC_QUICK_SAVED);
     // A conflicting path must not truncate the existing file or reject any
     // packets from the source, even if the worker has already failed.

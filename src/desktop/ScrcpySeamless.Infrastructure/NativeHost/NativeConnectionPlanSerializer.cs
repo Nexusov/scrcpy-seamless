@@ -22,18 +22,12 @@ internal static class NativeConnectionPlanSerializer
     {
         ConnectionPolicy policy = request.Plan.Policy;
 
-        if (policy.Failback.Automatic)
-        {
-            throw new InvalidOperationException("Automatic failback is not supported by this native launch contract.");
-        }
-
         if (policy.Retry.MaximumAttempts > MaximumAttempts)
         {
             throw new InvalidOperationException("The native retry bound exceeds the launch contract.");
         }
 
-        long initialBackoff = Microseconds(policy.Retry.InitialBackoff);
-        long maximumBackoff = Microseconds(policy.Retry.MaximumBackoff);
+        bool reconnect = request.Mirroring.Reconnect;
         TransportCandidate[] candidates = [request.Plan.Preferred, .. request.Plan.FallbackCandidates];
         TransportCandidate? selected = candidates.FirstOrDefault(candidate =>
             candidate.Kind == request.SelectedTransport &&
@@ -49,13 +43,20 @@ internal static class NativeConnectionPlanSerializer
         {
             writer.WriteStartObject();
             writer.WriteNumber("version", 1);
-            writer.WriteBoolean("reconnect", request.Mirroring.Reconnect);
+            writer.WriteBoolean("reconnect", reconnect);
             writer.WriteNumber("selected", 0);
             writer.WriteNumber("requiredCapabilities", (int)policy.RequiredCapabilities);
             writer.WriteNumber("desiredCapabilities", (int)policy.DesiredCapabilities);
             writer.WriteNumber("maximumAttempts", policy.Retry.MaximumAttempts);
-            writer.WriteString("initialBackoffUs", initialBackoff.ToString(CultureInfo.InvariantCulture));
-            writer.WriteString("maximumBackoffUs", maximumBackoff.ToString(CultureInfo.InvariantCulture));
+            WriteDuration(writer, "initialBackoffUs", policy.Retry.InitialBackoff);
+            WriteDuration(writer, "maximumBackoffUs", policy.Retry.MaximumBackoff);
+
+            if (policy.Failback.Automatic && reconnect && selected.Kind == TransportKind.Usb && candidates.Length == 2)
+            {
+                WriteDuration(writer, "usbStabilityUs", policy.Failback.MinimumPreferredStability);
+                WriteDuration(writer, "usbSwitchIntervalUs", policy.Failback.MinimumSwitchInterval);
+            }
+
             writer.WriteStartArray("candidates");
             WriteCandidate(writer, selected, request.SelectedAdbSerial);
 
@@ -76,15 +77,15 @@ internal static class NativeConnectionPlanSerializer
         return StrictUtf8.GetString(output.ToArray());
     }
 
-    private static long Microseconds(TimeSpan duration)
+    private static void WriteDuration(Utf8JsonWriter writer, string field, TimeSpan duration)
     {
         if (duration.Ticks < 0 || duration.Ticks % TicksPerMicrosecond != 0 ||
             duration.Ticks / TicksPerMicrosecond > MaximumDelayMicroseconds)
         {
-            throw new InvalidOperationException("Native retry durations must be exact microseconds within one day.");
+            throw new InvalidOperationException("Native connection durations must be exact microseconds within one day.");
         }
 
-        return duration.Ticks / TicksPerMicrosecond;
+        writer.WriteString(field, (duration.Ticks / TicksPerMicrosecond).ToString(CultureInfo.InvariantCulture));
     }
 
     private static void WriteCandidate(Utf8JsonWriter writer, TransportCandidate candidate, string? selectedSerial)

@@ -68,6 +68,11 @@ sc_session_take_degraded(struct sc_session *session);
 uint8_t
 sc_session_required_capabilities(const struct sc_session *session);
 
+/* An already published terminal outcome wins over voluntary route changes,
+ * even while its wake is still in the SDL queue. Does not consume the event. */
+bool
+sc_session_has_terminal_event(struct sc_session *session);
+
 bool
 sc_session_take_event(struct sc_session *session, uint32_t *event);
 

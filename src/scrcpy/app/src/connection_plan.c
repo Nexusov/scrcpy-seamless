@@ -312,9 +312,10 @@ static bool
 parse_document(yyjson_val *root, struct sc_connection_launch_plan *plan) {
     static const char *const fields[] = {"version", "reconnect", "selected",
         "requiredCapabilities", "desiredCapabilities", "maximumAttempts",
-        "initialBackoffUs", "maximumBackoffUs", "candidates"};
+        "initialBackoffUs", "maximumBackoffUs", "candidates",
+        "usbStabilityUs", "usbSwitchIntervalUs"};
 
-    if (!object_fields(root, fields, 9) || yyjson_obj_size(root) != 9) {
+    if (!object_fields(root, fields, ARRAY_LEN(fields))) {
         return false;
     }
 
@@ -355,6 +356,18 @@ parse_document(yyjson_val *root, struct sc_connection_launch_plan *plan) {
     }
 
     plan->reconnect = yyjson_get_bool(reconnect);
+    yyjson_val *stability = yyjson_obj_get(root, "usbStabilityUs");
+    yyjson_val *interval = yyjson_obj_get(root, "usbSwitchIntervalUs");
+
+    if (stability || interval) {
+        if (!plan->reconnect || count != 2 || plan->policy.candidates[0] != SC_CONNECTION_USB
+                || !delay_us(stability, &plan->policy.usb_stability)
+                || !delay_us(interval, &plan->policy.usb_switch_interval)
+                || !plan->policy.usb_stability || !plan->policy.usb_switch_interval) {
+            return false;
+        }
+    }
+
     plan->required_capabilities = (uint8_t) required;
     plan->desired_capabilities = (uint8_t) desired;
     plan->policy.candidate_count = (unsigned) count;

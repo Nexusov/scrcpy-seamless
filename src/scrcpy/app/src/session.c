@@ -1135,6 +1135,15 @@ sc_session_required_capabilities(const struct sc_session *session) {
 }
 
 bool
+sc_session_has_terminal_event(struct sc_session *session) {
+    struct sc_session_notifications *notifications = &session->notifications;
+    sc_mutex_lock(&notifications->mutex);
+    bool terminal = notifications->terminal;
+    sc_mutex_unlock(&notifications->mutex);
+    return terminal;
+}
+
+bool
 sc_session_take_event(struct sc_session *session, uint32_t *event) {
     return sc_session_notifications_take(&session->notifications, event);
 }

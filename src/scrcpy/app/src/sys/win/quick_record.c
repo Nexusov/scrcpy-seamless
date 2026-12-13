@@ -243,6 +243,18 @@ sc_quick_record_start(struct sc_quick_record *capture, const char *path) {
     return ok;
 }
 
+bool
+sc_quick_record_busy(struct sc_quick_record *capture) {
+    if (!capture) {
+        return false;
+    }
+
+    sc_mutex_lock(&capture->mutex);
+    bool busy = capture->started || capture->requested_path;
+    sc_mutex_unlock(&capture->mutex);
+    return busy;
+}
+
 void
 sc_quick_record_stop(struct sc_quick_record *capture) {
     if (capture) {

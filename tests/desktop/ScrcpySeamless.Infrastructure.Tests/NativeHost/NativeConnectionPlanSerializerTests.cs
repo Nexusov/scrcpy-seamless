@@ -51,12 +51,50 @@ public sealed class NativeConnectionPlanSerializerTests
         Assert.Throws<InvalidOperationException>(() => NativeConnectionPlanSerializer.Serialize(request));
     }
 
+    [Theory]
+    [InlineData(TransportKind.Usb, true, true, true)]
+    [InlineData(TransportKind.Usb, true, false, false)]
+    [InlineData(TransportKind.Usb, false, true, false)]
+    [InlineData(TransportKind.Network, true, true, false)]
+    public void UsbReturnRequiresAnInitiallySelectedUsbAndPermittedRecovery(
+        TransportKind selected, bool allowFallback, bool reconnect, bool expected)
+    {
+        NativeStartRequest request = CreateRequest(selected: selected, allowFallback: allowFallback, reconnect: reconnect);
+        using var document = JsonDocument.Parse(NativeConnectionPlanSerializer.Serialize(request));
+        JsonElement plan = document.RootElement;
+        Assert.Equal(expected, plan.TryGetProperty("usbStabilityUs", out var stability));
+        Assert.Equal(expected, plan.TryGetProperty("usbSwitchIntervalUs", out var interval));
+
+        if (expected)
+        {
+            Assert.Equal("2000000", stability.GetString());
+            Assert.Equal("8000000", interval.GetString());
+        }
+    }
+
     [Fact]
-    public void AutomaticFailbackIsRejectedInsteadOfSilentlyIgnored()
+    public void UsbReturnPreservesExactCustomTimingAndExplicitOptOut()
+    {
+        ConnectionPolicy Policy(FailbackPolicy policy) => new(ConnectionCapabilities.Video,
+            ConnectionCapabilities.Video, ConnectionPolicy.Default.Retry, policy);
+        var custom = Policy(new FailbackPolicy(true, TimeSpan.FromTicks(12345670), TimeSpan.FromDays(1)));
+        using var doc = JsonDocument.Parse(NativeConnectionPlanSerializer.Serialize(CreateRequest(custom)));
+        Assert.Equal("1234567", doc.RootElement.GetProperty("usbStabilityUs").GetString());
+        Assert.Equal("86400000000", doc.RootElement.GetProperty("usbSwitchIntervalUs").GetString());
+        string disabled = NativeConnectionPlanSerializer.Serialize(CreateRequest(Policy(FailbackPolicy.Disabled)));
+        Assert.DoesNotContain("usbStabilityUs", disabled);
+        Assert.DoesNotContain("usbSwitchIntervalUs", disabled);
+    }
+
+    [Theory]
+    [InlineData(1, 10)]
+    [InlineData(10, 864000000010)]
+    public void UsbReturnRejectsInexactOrUnboundedTiming(long stabilityTicks, long intervalTicks)
     {
         ConnectionPolicy policy = new(ConnectionCapabilities.Video, ConnectionCapabilities.Video,
-            ConnectionPolicy.Default.Retry, new FailbackPolicy(true, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)));
-        Assert.Throws<InvalidOperationException>(() => NativeConnectionPlanSerializer.Serialize(CreateRequest(policy: policy)));
+            ConnectionPolicy.Default.Retry, new FailbackPolicy(true,
+                TimeSpan.FromTicks(stabilityTicks), TimeSpan.FromTicks(intervalTicks)));
+        Assert.Throws<InvalidOperationException>(() => NativeConnectionPlanSerializer.Serialize(CreateRequest(policy)));
     }
 
     [Fact]

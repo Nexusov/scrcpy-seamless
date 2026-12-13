@@ -13,7 +13,9 @@ selector is retained as `serial`, including for network transport; transport is
 never guessed from that selector's spelling. No profile ID, alias, pairing
 endpoint, pairing code or configuration revision is included.
 
-The object has exactly these properties (no duplicates or extensions):
+The object has nine required fields and one optional pair for USB return.
+Unknown fields, duplicates and partial pairs are invalid. The nine-field form
+retains its original behavior.
 
 ```json
 {"version":1,"reconnect":true,"selected":0,"requiredCapabilities":5,"desiredCapabilities":7,"maximumAttempts":3,"initialBackoffUs":"1000000","maximumBackoffUs":"8000000","candidates":[{"transport":"usb","serial":"SYNTHETIC_USB"},{"transport":"network","endpoint":"synthetic.example:37123"}]}
@@ -41,7 +43,16 @@ The object has exactly these properties (no duplicates or extensions):
   259-byte endpoint bound; other opaque serials and all USB serials keep 256.
   NUL/control characters are rejected. Oversized inputs are rejected before
   native creation; stored configuration is not normalized or truncated.
-- Automatic failback is unsupported and rejected before process creation.
+- The optional pair `usbStabilityUs` and `usbSwitchIntervalUs` uses the
+  same exact decimal microsecond strings as backoff, both strictly positive.
+  The pair is legal only with reconnect enabled and two candidates ordered
+  USB then network. Desktop sends `"2000000"` and `"8000000"` by default
+  for that route. It omits both for a network start, disabled switching,
+  disabled reconnect or an explicitly disabled return policy.
+- These fields authorize a switch to the original USB device after sustained
+  availability. Neither setting expands the retry budget. Old strict readers
+  reject the extended launch. Distribute the matched runtime and Desktop
+  together. This does not change framed IPC.
 
 Native parsing copies the complete accepted value into invocation-owned storage.
 The options pointer borrows that storage until application retirement completes;

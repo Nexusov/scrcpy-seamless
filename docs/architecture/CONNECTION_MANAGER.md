@@ -34,9 +34,9 @@ permission controls switching, while an explicitly selected network may retry
 with switching disabled. Default maximum attempts is three per recovery episode,
 including its first attempt; default backoff is one second, doubled and capped
 at eight seconds. All additions saturate. Eight uninterrupted active seconds
-reset the episode budget; a fleeting successful connection does not. A healthy
-network route does not switch back merely because USB returns. Automatic
-failback is currently rejected rather than silently ignoring its policy.
+reset the episode budget; a fleeting successful connection does not. The original
+USB route can be reclaimed after a stable network fallback
+as described below.
 
 Actions are Resolve, Start, Retire, WaitUntil and Finish. Each effect action is
 emitted once. Resolver failure can enter bounded waiting without acquiring a
@@ -58,6 +58,32 @@ may retry. Configuration, protocol, decoder/controller and recording failures
 remain distinguishable and are not retried as a generic disconnect. Unknown
 server push/launch/handshake failures remain conservative server-start failures;
 an error string is not reachability evidence.
+
+## Returning to the original USB route
+
+Desktop sends the optional USB timing pair only for USB-first launches
+with reconnect and an eligible Wi-Fi fallback. A session deliberately started
+on Wi-Fi stays there while it is healthy. A fallback session keeps presenting
+Wi-Fi video while one asynchronous probe checks the original USB selector.
+The probe uses the same positive USB and device-state checks as resolution.
+It never connects to a network address or consumes an attempt.
+
+The default first probe is due six seconds after network activation. Subsequent
+checks are due two seconds after the last result, with a two-second probe
+timeout. Require consecutive fresh positive observations spanning at least two
+seconds, eight seconds of stable network service and a replenished budget for
+two attempts. An absent, late or cancelled probe breaks the streak. A pending
+or active toolbar MP4 recording defers a voluntary switch. Stop, deadline and
+an already published terminal outcome take precedence. Retirement cancels any
+outstanding probe and joins its worker before reuse.
+
+The coordinator schedules a replacement with the live attempt ID and no
+transport loss. Desktop accepts a planned switch from observed video only
+for that attempt. It waits for the replacement's own first frame to report
+video, with audio and control still independently observed. The old generation
+retires before a fresh USB resolution. Transport loss or a transient connection
+failure can return to Wi-Fi within the normal budget. The window stays owned
+by the application across an expected short pause in presentation.
 
 ## Resolver effects and bounds
 

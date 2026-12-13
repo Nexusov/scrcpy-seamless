@@ -58,6 +58,8 @@ check_managed_plans(const char *directory) {
         bool custom_policy = index == 1;
         bool unicode = index == 2;
         bool network_first = network_only || index == 3;
+        assert(plan.policy.usb_stability == (index == 0 ? 2000000 : 0));
+        assert(plan.policy.usb_switch_interval == (index == 0 ? 8000000 : 0));
         assert(plan.reconnect == !unicode);
         assert(plan.policy.retry_enabled == !unicode);
         assert(plan.policy.selected_candidate == 0);
@@ -173,6 +175,29 @@ main(int argc, char *argv[]) {
     assert(plan.policy.maximum_backoff == SC_TICK_FROM_SEC(8));
     assert(!strcmp(plan.targets[0].serial, "SYNTHETIC_USB"));
     assert(!strcmp(plan.targets[1].endpoint, "synthetic.example:37123"));
+    assert(!plan.policy.usb_stability && !plan.policy.usb_switch_interval);
+    char returned[SC_CONNECTION_PLAN_MAX_BYTES + 1];
+    int written = snprintf(returned, sizeof(returned),
+        "{\"usbStabilityUs\":\"2000000\",\"usbSwitchIntervalUs\":\"8000000\",%s",
+        valid_plan + 1);
+    assert(written > 0 && (size_t) written < sizeof(returned));
+    accepted = sc_connection_launch_plan_parse(returned, &plan);
+    assert(accepted && "USB first, Wi-Fi backup, automatic return");
+    assert(plan.policy.usb_stability == SC_TICK_FROM_SEC(2));
+    assert(plan.policy.usb_switch_interval == SC_TICK_FROM_SEC(8));
+    reject_in_document(returned, "\"reconnect\":true", "\"reconnect\":false");
+    reject_in_document(returned, "\"2000000\"", "\"0\"");
+    reject_in_document(returned, "\"usbSwitchIntervalUs\":\"8000000\"", "\"usbSwitchIntervalUs\":\"0\"");
+    reject_in_document(returned, "\"usbStabilityUs\":\"2000000\",", "");
+    reject_in_document(returned, "\"usbSwitchIntervalUs\":\"8000000\",", "");
+    reject_in_document(returned, "\"usbStabilityUs\":\"2000000\"", "\"usbStabilityUs\":2000000");
+    reject_in_document(returned, "\"usbStabilityUs\"", "\"usbSwitchIntervalUs\"");
+    reject_in_document(returned, ",{\"transport\":\"network\",\"endpoint\":\"synthetic.example:37123\"}", "");
+    reject_in_document(returned,
+        "{\"transport\":\"usb\",\"serial\":\"SYNTHETIC_USB\"},"
+        "{\"transport\":\"network\",\"endpoint\":\"synthetic.example:37123\"}",
+        "{\"transport\":\"network\",\"endpoint\":\"synthetic.example:37123\"},"
+        "{\"transport\":\"usb\",\"serial\":\"SYNTHETIC_USB\"}");
     reject_replacement("\"version\":1", "\"version\":2");
     reject_replacement("\"version\":1", "\"version\":1,\"version\":1");
     reject_replacement("\"version\":1", "\"version\":1,\"unknown\":0");

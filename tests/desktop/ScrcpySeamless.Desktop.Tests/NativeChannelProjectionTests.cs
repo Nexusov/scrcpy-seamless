@@ -72,6 +72,36 @@ public sealed class NativeChannelProjectionTests
         Assert.Equal(6ul, projection.LastSequence);
     }
 
+    [Fact]
+    public void PlannedUsbReturnRequiresTheLiveAttemptAndAcceptsOnlyTheReplacementFrame()
+    {
+        SessionId session = SessionId.New();
+        ConnectionAttemptId network = ConnectionAttemptId.New();
+        ConnectionAttemptId usb = ConnectionAttemptId.New();
+        NativeLifecycleProjection projection = new(session);
+        const NativeLifecycleSubsystem connection = NativeLifecycleSubsystem.Connection;
+        const NativeLifecycleSubsystem video = NativeLifecycleSubsystem.Video;
+        projection.Apply(Observation(session, 1, NativeLifecycleEventType.Connecting, connection, network));
+        projection.Apply(Observation(session, 2, NativeLifecycleEventType.StreamStarted, video, network));
+
+        projection.Apply(Observation(session, 3, NativeLifecycleEventType.ReconnectScheduled, connection));
+        projection.Apply(Observation(session, 4, NativeLifecycleEventType.ReconnectScheduled, connection, usb));
+        Assert.Equal(NativeLifecycleEventType.StreamStarted, projection.EventType);
+        Assert.Equal(NativeVideoEvidence.ObservedFrame, projection.Video);
+
+        projection.Apply(Observation(session, 5, NativeLifecycleEventType.ReconnectScheduled, connection, network));
+        Assert.Equal(NativeLifecycleEventType.ReconnectScheduled, projection.EventType);
+        Assert.Equal(NativeVideoEvidence.NotReady, projection.Video);
+        projection.Apply(Observation(session, 6, NativeLifecycleEventType.StreamResumed, video, network));
+        projection.Apply(Observation(session, 7, NativeLifecycleEventType.Reconnecting, connection, usb));
+        projection.Apply(Observation(session, 8, NativeLifecycleEventType.TransportLost, connection, network));
+        Assert.Equal(NativeLifecycleEventType.Reconnecting, projection.EventType);
+        projection.Apply(Observation(session, 9, NativeLifecycleEventType.StreamResumed, video, usb));
+        Assert.Equal(NativeVideoEvidence.ObservedFrame, projection.Video);
+        Assert.Equal(NativeChannelEvidence.Unknown, projection.Audio);
+        Assert.Equal(NativeChannelEvidence.Unknown, projection.Control);
+    }
+
     private static NativeLifecycleObservation Observation(SessionId session, ulong sequence,
         NativeLifecycleEventType type, NativeLifecycleSubsystem subsystem, ConnectionAttemptId? attempt = null) =>
         new(session, sequence, DateTimeOffset.UnixEpoch, sequence, attempt, subsystem, type,

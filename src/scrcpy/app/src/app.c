@@ -23,6 +23,7 @@
 #ifdef _WIN32
 # include "ipc/ipc_json.h"
 # include "sys/win/mirror_tools.h"
+# include "sys/win/quick_record.h"
 # include "ipc/machine.h"
 # include "ipc/machine_exit.h"
 #endif
@@ -34,6 +35,7 @@
 #include "session.h"
 #include "session_retirement.h"
 
+#define SC_USB_PROBE_TIMEOUT SC_TICK_FROM_SEC(2)
 #define SC_APP_STARTUP_TIMEOUT SC_TICK_FROM_SEC(30)
 #define SC_CLIPBOARD_POLL_INTERVAL SC_TICK_FROM_MS(100)
 
@@ -52,6 +54,11 @@ struct sc_app {
     struct sc_session *current;
     struct sc_session_retirement retirement;
     struct sc_connection_manager connection;
+    const struct sc_connection_target *usb_target;
+    struct sc_transport_resolver usb_probe;
+    sc_tick usb_probe_started;
+    bool usb_probe_cancelled;
+    bool returning_usb;
     enum sc_connection_failure failure;
     sc_tick startup_started;
     bool stopped;
@@ -283,6 +290,11 @@ sc_retire_current(struct sc_app *s, bool has_screen,
     while (!sc_session_retirement_take_completed(&s->retirement)) {
         sc_retirement_pump(s, has_screen, dispatcher);
     }
+    struct sc_transport_result ignored;
+    while (s->usb_probe.started
+            && !sc_transport_resolver_take(&s->usb_probe, &ignored)) {
+        sc_retirement_pump(s, has_screen, dispatcher);
+    }
     sc_session_destroy(s->current);
     s->current = NULL;
 }
@@ -311,6 +323,54 @@ sc_app_next_event(struct sc_app *s, struct sc_dispatcher *dispatcher,
     }
 
     return !sc_dispatcher_handle_event(dispatcher, event);
+}
+
+/* The probe borrows only a copy of the original USB selector. It does not
+ * acquire a generation or count against the transport retry budget. */
+static bool
+sc_app_poll_usb(struct sc_app *s) {
+    sc_tick now = sc_tick_now();
+    struct sc_transport_resolver *probe = &s->usb_probe;
+
+    if (!probe->started
+            && !sc_connection_manager_usb_probe_due(&s->connection, now)) {
+        return false;
+    }
+
+    bool busy = false;
+#ifdef _WIN32
+    busy = sc_quick_record_busy(sc_session_quick_record(s->current));
+#endif
+
+    if (!probe->started) {
+        if (busy || !sc_transport_resolver_start(probe, s->connection.attempt,
+                                                 s->usb_target)) {
+            sc_connection_manager_observe_usb(&s->connection, s->connection.attempt,
+                                               false, now);
+            return false;
+        }
+        s->usb_probe_started = now;
+        s->usb_probe_cancelled = false;
+        return false;
+    }
+
+    if (!s->usb_probe_cancelled
+            && (busy || now - s->usb_probe_started >= SC_USB_PROBE_TIMEOUT)) {
+        sc_transport_resolver_cancel(probe);
+        s->usb_probe_cancelled = true;
+    }
+
+    struct sc_transport_result result;
+    if (!sc_transport_resolver_take(probe, &result)) {
+        return false;
+    }
+
+    sc_app_observe_stop(s);
+    bool available = !s->usb_probe_cancelled && result.failure == SC_CONNECTION_FAILURE_NONE
+                  && !strcmp(result.serial, s->usb_target->serial)
+                  && !sc_session_has_terminal_event(s->current);
+    return sc_connection_manager_observe_usb(&s->connection, result.attempt,
+                                              available, sc_tick_now());
 }
 
 /** The coordinator interprets events according to its current live phase. */
@@ -380,11 +440,9 @@ sc_app_wait(struct sc_app *s, bool has_screen, bool reconnect,
         }
 #endif
 
-        if (!sc_app_next_event(s, dispatcher, &event)) {
-            continue;
-        }
+        bool received = sc_app_next_event(s, dispatcher, &event);
 
-        if (event.type == SDL_EVENT_QUIT) {
+        if (received && event.type == SDL_EVENT_QUIT) {
 #ifdef _WIN32
             sc_machine_observe_quit(event.type);
 #endif
@@ -398,6 +456,9 @@ sc_app_wait(struct sc_app *s, bool has_screen, bool reconnect,
         }
 
         if (s->state == SC_APP_CONNECTING) {
+            if (!received) {
+                continue;
+            }
 
             if (event.type == SC_EVENT_SERVER_TRANSIENT_FAILURE) {
                 s->failure = SC_CONNECTION_FAILURE_TRANSIENT_CONNECT;
@@ -423,7 +484,7 @@ sc_app_wait(struct sc_app *s, bool has_screen, bool reconnect,
             continue;
         }
 
-        switch (event.type) {
+        switch (received ? event.type : SDL_EVENT_FIRST) {
             case SC_EVENT_DEVICE_DISCONNECTED:
                 s->failure = SC_CONNECTION_FAILURE_TRANSPORT_LOST;
 
@@ -451,10 +512,16 @@ sc_app_wait(struct sc_app *s, bool has_screen, bool reconnect,
                 return SCRCPY_EXIT_SUCCESS;
             default:
 
-                if (has_screen) {
+                if (received && has_screen) {
                     sc_screen_handle_event(&s->screen, &event);
                 }
                 break;
+        }
+
+        if (s->usb_target && sc_app_poll_usb(s)) {
+            s->returning_usb = true;
+            LOGI("USB stable; returning to the original connection");
+            return SCRCPY_EXIT_SUCCESS;
         }
     }
 }
@@ -666,6 +733,9 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
     if (!sc_connection_manager_init(&s->connection, &policy, sc_tick_now())) {
         return SCRCPY_EXIT_FAILURE;
     }
+    s->usb_target = plan && policy.usb_stability
+        ? &plan->targets[policy.selected_candidate] : NULL;
+    s->usb_probe.started = false;
     bool segmented_recording = reconnect && options->record_filename;
     struct sc_recording_segments segments;
 
@@ -706,6 +776,7 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
         ret = SCRCPY_EXIT_FAILURE;
         bool retry_session = false;
         bool disconnected = false;
+        s->returning_usb = false;
         bool screen_interrupted = false;
         struct sc_recording_segment segment = {0};
         s->recording_output_opened = false;
@@ -950,14 +1021,19 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
             sc_app_observe_stop(s);
         }
 
-        if (s->stopped || options->list || ret == SCRCPY_EXIT_SUCCESS) {
+        if (s->usb_probe.started && !s->usb_probe_cancelled) {
+            sc_transport_resolver_cancel(&s->usb_probe);
+        }
+
+        if (s->stopped || options->list
+                || (ret == SCRCPY_EXIT_SUCCESS && !s->returning_usb)) {
             sc_connection_manager_stop(&s->connection,
                 s->failure == SC_CONNECTION_FAILURE_DEADLINE
                     ? s->failure : s->stopped
                     ? SC_CONNECTION_FAILURE_WINDOW_CLOSED
                     : SC_CONNECTION_FAILURE_APPLICATION_SHUTDOWN,
                 sc_tick_now());
-        } else {
+        } else if (!s->returning_usb) {
             sc_connection_manager_failed(&s->connection, s->connection.attempt,
                                           s->failure, sc_tick_now());
         }
@@ -965,8 +1041,10 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
         retry_session = !s->connection.terminal;
 #ifdef _WIN32
         if (sc_machine_is_active() && retry_session && !reconnect_scheduled) {
-            sc_machine_emit_lifecycle("ReconnectScheduled", "connection", NULL,
-                                      "unknown", "unknown");
+            const char *cause = s->returning_usb ? "none" : "unknown";
+            sc_machine_emit_lifecycle("ReconnectScheduled", "connection",
+                                      s->returning_usb ? machine_attempt_id : NULL,
+                                      cause, cause);
         }
 #endif
 #ifdef _WIN32

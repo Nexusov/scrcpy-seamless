@@ -193,9 +193,10 @@ transport loss, transient connect, server start, invalid configuration, protocol
 decoder/controller fatal, time limit and application shutdown. Do not retry every
 failure indefinitely.
 
-Default behavior remains USB first, then Wi-Fi on USB loss. Future failback/USB
-return/endpoint change/wireless outage must fit the model, but do not enable
-flapping automatic failback without hysteresis.
+Default behavior is USB first, with Wi-Fi on USB loss when enabled. Return
+only to the same USB device after sustained availability and a stable Wi-Fi
+interval. Preserve an explicitly selected healthy network route. See the
+[connection policy](CONNECTION_MANAGER.md#returning-to-the-original-usb-route).
 
 Target reconnect semantics intentionally improve 1.x restrictions:
 

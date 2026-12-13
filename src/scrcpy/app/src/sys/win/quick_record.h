@@ -24,6 +24,10 @@ sc_quick_record_create(struct sc_packet_source *video, struct sc_packet_source *
 bool
 sc_quick_record_start(struct sc_quick_record *capture, const char *path);
 
+// Read without consuming the one-shot UI completion.
+bool
+sc_quick_record_busy(struct sc_quick_record *capture);
+
 void
 sc_quick_record_stop(struct sc_quick_record *capture);
 
