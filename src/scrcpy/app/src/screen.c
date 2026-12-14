@@ -473,7 +473,9 @@ sc_screen_init(struct sc_screen *screen,
     screen->restore_mouse_capture = false;
     screen->reopening = false;
 #ifdef _WIN32
-    screen->tools_hidden = false;
+    // Apply the launch preference once. Rebinding keeps the user's live choice.
+    const char *hide_tools = getenv("SC_PANEL_START_HIDDEN");
+    screen->tools_hidden = hide_tools && !strcmp(hide_tools, "1");
     screen->presented = 0;
     screen->skipped = 0;
 #endif

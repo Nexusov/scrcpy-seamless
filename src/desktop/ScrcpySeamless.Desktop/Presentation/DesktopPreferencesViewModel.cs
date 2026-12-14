@@ -25,6 +25,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
     private string textColor = string.Empty;
     private string fontFamily = string.Empty;
     private int scalePercent = 100;
+    private bool showMirrorToolsOnStart = true;
     private string focusSearchBinding = "Control+F";
     private string showDevicesBinding = "Control+1";
     private string showSettingsBinding = "Control+2";
@@ -70,6 +71,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
     public string TextColorLabel => text.Get("preferences.textColor");
     public string PaletteHint => text.Get("preferences.paletteHint");
     public string FontLabel => text.Get("preferences.font");
+    public string MirrorToolsLabel => text.Get("launchUi.showTools");
     public string ScaleLabel => text.Get("preferences.scale");
     public string FocusSearchLabel => text.Get("preferences.focusSearch");
     public string ShowDevicesLabel => text.Get("preferences.showDevices");
@@ -191,6 +193,20 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
             if (SetProperty(ref fontFamily, value ?? string.Empty))
             {
                 DraftChanged(preview: true);
+            }
+        }
+    }
+
+    internal bool HideMirrorToolsOnLaunch => baseline?.Appearance.HideMirrorToolsOnStart == true;
+
+    public bool ShowMirrorToolsOnStart
+    {
+        get => showMirrorToolsOnStart;
+        set
+        {
+            if (CanEdit && SetProperty(ref showMirrorToolsOnStart, value))
+            {
+                DraftChanged(preview: false);
             }
         }
     }
@@ -453,6 +469,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         textColor = preferences.Appearance.TextColor ?? string.Empty;
         fontFamily = preferences.Appearance.FontFamily ?? string.Empty;
         scalePercent = preferences.Appearance.ScalePercent;
+        showMirrorToolsOnStart = !preferences.Appearance.HideMirrorToolsOnStart;
         focusSearchBinding = preferences.Shortcuts.EffectiveBinding(DesktopCommandIds.FocusSettingsSearch);
         showDevicesBinding = preferences.Shortcuts.EffectiveBinding(DesktopCommandIds.ShowDevices);
         showSettingsBinding = preferences.Shortcuts.EffectiveBinding(DesktopCommandIds.ShowSettings);
@@ -460,7 +477,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         foreach (string property in new[]
         {
             nameof(Theme), nameof(ThemeIndex), nameof(AccentColor), nameof(BackgroundColor), nameof(SurfaceColor),
-            nameof(TextColor), nameof(FontFamily), nameof(ScalePercent),
+            nameof(TextColor), nameof(FontFamily), nameof(ScalePercent), nameof(ShowMirrorToolsOnStart),
             nameof(FocusSearchBinding), nameof(ShowDevicesBinding), nameof(ShowSettingsBinding),
         })
         {
@@ -499,6 +516,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
                 TextColor = OptionalText(TextColor),
                 FontFamily = OptionalText(FontFamily),
                 ScalePercent = ScalePercent,
+                HideMirrorToolsOnStart = !ShowMirrorToolsOnStart,
             },
             Shortcuts = new DesktopShortcutPreferences
             {

@@ -23,6 +23,15 @@
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="MinHeight" Value="46" />
     </Style>
+    <Style Selector=".actionRow TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="UniformGrid[Columns=3] ToggleButton#ConnectionDoctor">
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="UniformGrid[Columns=3] ToggleButton#ClipboardOptions">
+      <Setter Property="HorizontalContentAlignment" Value="Right" />
+    </Style>
   </UserControl.Styles>
   <ScrollViewer HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="{DynamicResource PageInset}" Spacing="{DynamicResource SectionGap}">

@@ -44,6 +44,8 @@ immediately and must not reload drafts, commit unrelated settings or start a
 download on launch. Preview stays independent of network and saved language.
 Keep sidebar language selection on the same adapter as Appearance. The sun
 and moon toggle the appearance draft without committing other settings.
+Use the committed appearance preference for the initial Mirror tools visibility.
+Keep changes made in a running mirror local to that window across reconnects.
 Load phone apps only on explicit picker open or refresh. Keep list navigation
 separate from choosing an app and starting a mirror. Keep app, mode and audio
 choices scoped to one launch. Keep app and preset fixed after acquisition.

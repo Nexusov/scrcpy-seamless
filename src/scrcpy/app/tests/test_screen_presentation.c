@@ -887,6 +887,31 @@ replace_generation(struct screen_context *context, bool relative) {
                           context->generation);
 }
 
+#ifdef _WIN32
+static void
+test_tools_on_start(void) {
+    reset_effects();
+    struct screen_context context;
+    int result = _putenv_s("SC_PANEL_START_HIDDEN", "1");
+    assert(!result);
+    init_context(&context, true, false);
+    assert(context.screen.tools_hidden);
+
+    // Reopening the tools during a session survives a transport change.
+    context.screen.tools_hidden = false;
+    replace_generation(&context, false);
+    assert(!context.screen.tools_hidden);
+    destroy_context(&context);
+
+    reset_effects();
+    result = _putenv_s("SC_PANEL_START_HIDDEN", "");
+    assert(!result);
+    init_context(&context, true, false);
+    assert(!context.screen.tools_hidden);
+    destroy_context(&context);
+}
+#endif
+
 /** Fail each rendering stage and require one successful current new frame. */
 static void
 test_presentation_gate(void) {
@@ -1729,6 +1754,9 @@ test_physical_window_size(void) {
 int
 main(void) {
     assert(SDL_Init(SDL_INIT_EVENTS));
+#ifdef _WIN32
+    test_tools_on_start();
+#endif
     test_physical_window_size();
     test_mipmap_option();
     test_failed_ready_frame_resize();

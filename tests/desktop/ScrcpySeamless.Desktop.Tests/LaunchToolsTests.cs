@@ -79,18 +79,23 @@ public sealed class LaunchToolsTests
         Assert.Null(Prepare(original, package));
         string path = typeof(LaunchToolsTests).Assembly.Location;
         PresentationText language = new(new Dictionary<string, string> { ["panel.back"] = "Назад" });
-        MachineNativeHost host = new(path, path, path, panelLabels: () => language.PanelLabels());
+        bool hideTools = true;
+        MachineNativeHost host = new(path, path, path, panelLabels: () => language.PanelLabels(),
+            hideMirrorToolsOnLaunch: () => hideTools);
         var filtered = host.CreateStartInfo(Assert.IsType<NativeStartRequest>(Prepare(snapshot, choice.AudioPackage)));
         Assert.Equal(package, filtered.Environment["SC_AUDIO_PACKAGE"]);
         Assert.Equal("Назад", filtered.Environment["SC_PANEL_back"]);
+        Assert.Equal("1", filtered.Environment["SC_PANEL_START_HIDDEN"]);
         Assert.Contains("--audio-source=playback", filtered.ArgumentList);
         Assert.Contains("--require-audio", filtered.ArgumentList);
         Assert.DoesNotContain("--no-audio", filtered.ArgumentList);
 
         language = new();
+        hideTools = false;
         var ordinary = host.CreateStartInfo(Assert.IsType<NativeStartRequest>(Prepare(original, null)));
         Assert.False(ordinary.Environment.ContainsKey("SC_AUDIO_PACKAGE"));
         Assert.Equal("Back", ordinary.Environment["SC_PANEL_back"]);
+        Assert.False(ordinary.Environment.ContainsKey("SC_PANEL_START_HIDDEN"));
         Assert.Contains("--no-audio", ordinary.ArgumentList);
     }
 

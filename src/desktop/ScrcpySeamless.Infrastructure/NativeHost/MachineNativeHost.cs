@@ -14,14 +14,17 @@ public sealed class MachineNativeHost : INativeHost
     private readonly string adbExecutablePath;
     private readonly bool enableOpenScreenMdnsCompatibility;
     private readonly Func<IReadOnlyDictionary<string, string>>? panelLabels;
+    private readonly Func<bool>? hideMirrorToolsOnLaunch;
 
     public bool UsesMachineProtocol => true;
 
     /// <summary>Captures absolute, existing runtime components before any child is created.</summary>
     public MachineNativeHost(string nativeExecutablePath, string serverPath, string adbExecutablePath,
-        bool enableOpenScreenMdnsCompatibility = false, Func<IReadOnlyDictionary<string, string>>? panelLabels = null)
+        bool enableOpenScreenMdnsCompatibility = false, Func<IReadOnlyDictionary<string, string>>? panelLabels = null,
+        Func<bool>? hideMirrorToolsOnLaunch = null)
     {
         this.panelLabels = panelLabels;
+        this.hideMirrorToolsOnLaunch = hideMirrorToolsOnLaunch;
         this.nativeExecutablePath = RequireFile(nativeExecutablePath);
         this.serverPath = RequireFile(serverPath);
         this.adbExecutablePath = RequireFile(adbExecutablePath);
@@ -106,6 +109,11 @@ public sealed class MachineNativeHost : INativeHost
             key.StartsWith("SC_PANEL_", StringComparison.OrdinalIgnoreCase)).ToArray())
         {
             startInfo.Environment.Remove(key);
+        }
+
+        if (hideMirrorToolsOnLaunch?.Invoke() == true)
+        {
+            startInfo.Environment["SC_PANEL_START_HIDDEN"] = "1";
         }
 
         if (panelLabels is not null)

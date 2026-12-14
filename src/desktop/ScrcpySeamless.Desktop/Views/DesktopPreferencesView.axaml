@@ -100,6 +100,11 @@
             <TextBlock Text="{Binding DefaultHint}" Classes="muted" />
             <TextBlock Text="{Binding FontSubstitutionMessage}" IsVisible="{Binding HasFontSubstitution}"
                        Classes="muted" AutomationProperties.AutomationId="preferences.fontFallback" />
+            <CheckBox Name="ShowMirrorTools" IsChecked="{Binding ShowMirrorToolsOnStart, Mode=TwoWay}"
+                      AutomationProperties.AutomationId="preferences.showMirrorTools"
+                      AutomationProperties.Name="{Binding MirrorToolsLabel}">
+              <TextBlock Text="{Binding MirrorToolsLabel}" TextWrapping="Wrap" />
+            </CheckBox>
           </StackPanel>
         </Border>
         <Border Classes="card" IsEnabled="{Binding CanEdit}">

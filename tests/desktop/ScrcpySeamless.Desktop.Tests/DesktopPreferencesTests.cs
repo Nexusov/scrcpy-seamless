@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
@@ -16,6 +18,48 @@ namespace ScrcpySeamless.Desktop.Tests;
 /// <summary>Checks detached Desktop preference edits and reachable controls under Avalonia.Headless.</summary>
 public sealed class DesktopPreferencesTests
 {
+    [AvaloniaFact]
+    public async Task MirrorToolsVisibilityIsSavedOnlyOnApply()
+    {
+        using PreferencesTestDirectory directory = new();
+        VersionedDesktopPreferencesStore store = new(Path.Combine(directory.Path, "desktop-preferences.json"));
+        var cancellation = TestContext.Current.CancellationToken;
+        DesktopPreferencesViewModel model = new(new PresentationText(), store, _ => { }, _ => { });
+        await model.LoadAsync(cancellation);
+        DesktopPreferencesView view = new() { DataContext = model };
+        Window window = new() { Width = 380, Height = 620, Content = view };
+        window.Show();
+        try
+        {
+            var toggle = Assert.IsType<CheckBox>(view.FindControl<CheckBox>("ShowMirrorTools"));
+            Assert.True(toggle.IsChecked);
+            Assert.True(toggle.Focus(NavigationMethod.Tab));
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Assert.False(toggle.IsChecked);
+            Assert.False(model.HideMirrorToolsOnLaunch);
+            Assert.True(model.CanApply);
+            model.CancelChanges();
+            Assert.True(toggle.IsChecked);
+            toggle.IsChecked = false;
+            Assert.True(await model.ApplyAsync(cancellation));
+            Assert.True(model.HideMirrorToolsOnLaunch);
+            model.ResetToDefaults();
+            Assert.True(toggle.IsChecked);
+            Assert.True(model.HideMirrorToolsOnLaunch);
+            await model.ReloadAsync(cancellation);
+            Assert.False(toggle.IsChecked);
+            Assert.False(model.IsDirty);
+            model.ResetToDefaults();
+            Assert.True(await model.ApplyAsync(cancellation));
+            Assert.False(model.HideMirrorToolsOnLaunch);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>Cancel restores the last applied appearance while draft shortcuts remain inactive.</summary>
     [AvaloniaFact]
     public async Task ApplyThenEditThenCancelRestoresLastCommit()

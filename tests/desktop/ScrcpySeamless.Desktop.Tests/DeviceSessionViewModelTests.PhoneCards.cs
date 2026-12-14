@@ -151,10 +151,46 @@ public sealed partial class DeviceSessionViewModelTests
         }
     }
 
+    private static void AssertPhoneActions(Window window, Control setup, Control doctor, Control clipboard, bool stacked)
+    {
+        double IconLeft(Control button) => Assert.Single(button.GetVisualDescendants().OfType<PathIcon>())
+            .TranslatePoint(default, window)!.Value.X;
+
+        double LabelRight(Control button)
+        {
+            var label = Assert.Single(button.GetVisualDescendants().OfType<TextBlock>());
+            return label.TranslatePoint(new(label.DesiredSize.Width, 0), window)!.Value.X;
+        }
+
+        foreach (var button in new[] { setup, doctor, clipboard })
+        {
+            Assert.True(button.Focus(NavigationMethod.Tab));
+            var icon = Assert.Single(button.GetVisualDescendants().OfType<PathIcon>());
+            var label = Assert.Single(button.GetVisualDescendants().OfType<TextBlock>());
+            double iconCenter = icon.TranslatePoint(new(0, icon.Bounds.Height / 2), button)!.Value.Y;
+            double labelCenter = label.TranslatePoint(new(0, label.DesiredSize.Height / 2), button)!.Value.Y;
+            Assert.InRange(Math.Abs(iconCenter - labelCenter), 0, 1);
+        }
+
+        if (stacked)
+        {
+            Assert.Equal(IconLeft(setup), IconLeft(doctor));
+            Assert.Equal(IconLeft(doctor), IconLeft(clipboard));
+            return;
+        }
+
+        double start = setup.TranslatePoint(default, window)!.Value.X;
+        double end = clipboard.TranslatePoint(new(clipboard.Bounds.Width, 0), window)!.Value.X;
+        double center = (IconLeft(doctor) + LabelRight(doctor)) / 2;
+        Assert.InRange(Math.Abs(center - (start + end) / 2), 0, 1);
+        Assert.InRange(IconLeft(setup) - start, 0, 10);
+        Assert.InRange(end - LabelRight(clipboard), 0, 10);
+    }
+
     [AvaloniaTheory]
-    [InlineData(980)]
-    [InlineData(420)]
-    public async Task ReadyPhoneOffersModesAndExplicitAppPicker(int width)
+    [InlineData(980, false)]
+    [InlineData(420, true)]
+    public async Task ReadyPhoneOffersModesAndExplicitAppPicker(int width, bool stacked)
     {
         using Fixture fixture = new();
         var (composition, runner, host) = await CreatePhoneCardsAsync(fixture);
@@ -172,6 +208,8 @@ public sealed partial class DeviceSessionViewModelTests
                 control => AutomationProperties.GetAutomationId(control) == id);
 
             window.UpdateLayout();
+            AssertPhoneActions(window, Item("devices.openWirelessSetup"), Item("devices.doctor"),
+                Item("devices.clipboard"), stacked);
             var mirror = Item("devices.mirror");
             var summary = Item("devices.phoneSummary");
             Assert.True(mirror.TranslatePoint(default, window)!.Value.Y >=

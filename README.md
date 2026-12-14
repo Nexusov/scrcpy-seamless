@@ -61,6 +61,10 @@ the session the app and mode stay fixed. **Show mirror window**
 brings the mirror back into view when Windows permits it. Use **Reset** in
 the mode menu to clear pending choices without editing saved settings.
 
+In **Settings → Appearance**, clear **Show the toolbar when mirroring starts**
+and click **Save changes** to start future mirrors with the toolbar hidden. With
+the default shortcuts, **Alt+F8** shows or hides it in the current window.
+
 ### Change language or theme
 
 Use the globe in the sidebar to open the language dialog. Search by name

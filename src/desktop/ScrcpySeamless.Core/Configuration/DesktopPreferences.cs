@@ -44,6 +44,9 @@ public sealed record DesktopAppearancePreferences
     [JsonRequired]
     public int ScalePercent { get; init; } = 100;
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HideMirrorToolsOnStart { get; init; }
+
     /// <summary>Checks the saved request without probing fonts or the active display.</summary>
     public IReadOnlyList<ValidationIssue> Validate(string path)
     {

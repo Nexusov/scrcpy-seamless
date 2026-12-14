@@ -347,6 +347,13 @@ requested font remains saved even when the local font is unavailable and a
 system font renders instead. Only implemented local command IDs can be bound;
 disabled shortcuts have an explicit empty binding.
 
+The Windows mirror toolbar opens by default. Settings → Appearance stores
+`HideMirrorToolsOnStart` only when the user turns this off. Desktop reads
+the committed preference for each new child and sets `SC_PANEL_START_HIDDEN=1`
+only for a hidden start. The native screen reads this once at initialization.
+A reconnect retains the current visibility, including changes made with
+the close button or the default Alt+F8 binding.
+
 In Settings → Appearance, enter `#RRGGBB` colors for the accent,
 window background, cards, and text. The swatches show the effective colors
 in the active theme. Light and dark themes can adjust rendering for contrast
