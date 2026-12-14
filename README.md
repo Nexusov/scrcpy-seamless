@@ -125,7 +125,7 @@ until you've checked the new one. Earlier test builds labeled `2.0.0+…`
 need a manual update.
 
 Coming from 1.0? Keep that folder intact. You can set up the phone again or
-[import your old settings](docs/development/desktop-configuration.md#one-way-legacy-migration).
+[import your old settings](https://github.com/Nexusov/scrcpy-seamless/blob/9970d10aae79e2ad0600ef2f3bceaa4cda60c73e/docs/development/desktop-configuration.md#one-way-legacy-migration).
 
 ## About the project
 
@@ -136,7 +136,7 @@ interface with a sample phone. Use the globe in the sidebar to download one
 of 14 translations.
 
 [Report a problem](https://github.com/Nexusov/scrcpy-seamless/issues) ·
-[Contribute](CONTRIBUTING.md) · [Documentation](docs/README.md) ·
+[Contribute](https://github.com/Nexusov/scrcpy-seamless/blob/main/CONTRIBUTING.md) · [Documentation](docs/README.md) ·
 [Changes from upstream](docs/CHANGES.md)
 
 Licensed under [Apache 2.0](LICENSE).
