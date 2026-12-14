@@ -18,4 +18,14 @@
 bool
 sc_term_get_size(unsigned *rows, unsigned *cols);
 
+/* Normal CLI only. A device name is display data, never terminal commands. */
+void
+sc_term_title_begin(void);
+
+void
+sc_term_title_set_device(const char *device_name);
+
+void
+sc_term_title_end(void);
+
 #endif

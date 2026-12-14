@@ -105,6 +105,22 @@ public sealed class ConfigurationWorkspaceViewModel : ObservableViewModel
     public ConfigurationV2? Draft => session.Draft;
     public string? Revision => session.Revision;
     public bool IsDirty => session.IsDirty;
+    public bool Reconnect
+    {
+        get => Draft?.Mirroring.Reconnect == true;
+        set
+        {
+            if (!CanEdit || value == Reconnect)
+            {
+                return;
+            }
+
+            session.SetReconnect(value);
+            LastApplyResult = null;
+            LastCommandErrorKind = null;
+            RefreshDerived();
+        }
+    }
     public bool HasPendingProfileEdit => profileEditor?.HasUnstagedChanges == true;
     public bool ReloadBlockedByUnsavedChanges => IsDirty || HasPendingProfileEdit;
     public bool ReloadRequiresDiscard => RequiresReload && ReloadBlockedByUnsavedChanges;
@@ -233,6 +249,13 @@ public sealed class ConfigurationWorkspaceViewModel : ObservableViewModel
         {
             End();
         }
+    }
+
+    internal void OnProfileDraftChanged()
+    {
+        LastApplyResult = null;
+        LastCommandErrorKind = null;
+        RefreshDerived();
     }
 
     /// <summary>Restores the last loaded or applied baseline without writing or clearing saved overrides.</summary>
@@ -466,6 +489,7 @@ public sealed class ConfigurationWorkspaceViewModel : ObservableViewModel
     private void RefreshDerived()
     {
         OnPropertyChanged(nameof(Draft));
+        OnPropertyChanged(nameof(Reconnect));
         OnPropertyChanged(nameof(Revision));
         OnPropertyChanged(nameof(IsDirty));
         OnPropertyChanged(nameof(ReloadBlockedByUnsavedChanges));

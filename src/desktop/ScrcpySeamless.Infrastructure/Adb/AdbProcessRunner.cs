@@ -17,6 +17,11 @@ public interface IAdbProcessRunner
 public sealed class AdbProcessRunner : IAdbProcessRunner
 {
     private const int MaximumOutputCharacters = 65_536;
+    private const int CatalogLimit = 2 * 1024 * 1024;
+    private int OutputLimit { get; init; } = MaximumOutputCharacters;
+
+    public static AdbProcessRunner ForAppCatalog(string path, IReadOnlyDictionary<string, string>? environment)
+        => new(path, environment) { OutputLimit = CatalogLimit };
     private static readonly TimeSpan TerminationWaitTimeout = TimeSpan.FromSeconds(10);
     private readonly string executablePath;
     private readonly IReadOnlyDictionary<string, string> childEnvironment;
@@ -162,7 +167,7 @@ public sealed class AdbProcessRunner : IAdbProcessRunner
     }
 
     /** Drains a pipe even after the capture cap to avoid blocking the child. */
-    private static async Task<(string Text, bool Truncated)> ReadBoundedAsync(
+    private async Task<(string Text, bool Truncated)> ReadBoundedAsync(
         StreamReader reader,
         CancellationToken cancellationToken)
     {
@@ -179,7 +184,7 @@ public sealed class AdbProcessRunner : IAdbProcessRunner
                 break;
             }
 
-            int remaining = MaximumOutputCharacters - output.Length;
+            int remaining = OutputLimit - output.Length;
             int captured = Math.Min(read, remaining);
 
             if (captured > 0)

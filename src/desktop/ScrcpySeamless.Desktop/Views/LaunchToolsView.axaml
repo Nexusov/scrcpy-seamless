@@ -1,0 +1,251 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
+             x:Class="ScrcpySeamless.Desktop.Views.LaunchToolsView"
+             x:DataType="vm:LaunchToolsViewModel">
+  <UserControl.Resources>
+    <StreamGeometry x:Key="AppsGlyph">M0 0H9V9H0Z M13 0H22V9H13Z M0 13H9V22H0Z M13 13H22V22H13Z</StreamGeometry>
+    <DataTemplate x:Key="AppIcon" x:DataType="vm:AppChoice">
+      <Grid>
+        <Image Name="Artwork" Source="{Binding Icon}" />
+        <PathIcon Width="19" Height="19" Foreground="{DynamicResource AccentBrush}"
+                  IsVisible="{Binding #Artwork.Source, Converter={x:Static ObjectConverters.IsNull}}"
+                  Data="{StaticResource AppsGlyph}"/>
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="ListBox.modes ListBoxItem">
+      <Setter Property="Margin" Value="5" />
+      <Setter Property="Padding" Value="9" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <ContentPresenter Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
+                            BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}"
+                            Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" />
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ListBox.modes ListBoxItem:pointerover, ListBox.modes ListBoxItem:selected">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="ListBox.modes ListBoxItem:selected">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    </Style>
+    <Style Selector="ListBox.modes ListBoxItem:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="Padding" Value="8" />
+    </Style>
+    <Style Selector="ListBox.modes ListBoxItem:nth-child(1) PathIcon.symbol">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Data" Value="M7 6 V3 Q7 2 9 2 H15 Q17 2 17 3 V6 H20 Q23 6 23 9 V19 Q23 22 20 22 H4 Q1 22 1 19 V9 Q1 6 4 6 Z M9 6 H15 V4 H9 Z M3 8 V12 H11 V11 H13 V12 H21 V8 Z M3 14 V20 H21 V14 H13 V16 H11 V14 Z" />
+    </Style>
+    <Style Selector="ListBox.modes ListBoxItem:nth-child(2) PathIcon.symbol">
+      <Setter Property="Foreground" Value="{DynamicResource InfoBrush}" />
+      <Setter Property="Data" Value="M7 4 H17 Q22 4 23 15 C25 24 20 23 15 17 H9 C4 23 -1 24 1 15 Q2 4 7 4 Z M7 6 Q4 6 3 15 Q2 23 8 15 H16 Q22 23 21 15 Q20 6 17 6 Z M7 8 H9 V10 H11 V12 H9 V14 H7 V12 H5 V10 H7 Z M14 11 H16 V13 H14 Z M17 8 H19 V10 H17 Z" />
+    </Style>
+    <Style Selector="ListBox.modes ListBoxItem:nth-child(3) PathIcon.symbol">
+      <Setter Property="Foreground" Value="{DynamicResource PhoneReadyBrush}" />
+      <Setter Property="Data" Value="M1 2 H23 V4 H22 V17 H13 V19 L17 22 L16 24 L12 21 L8 24 L7 22 L11 19 V17 H2 V4 H1 Z M4 4 V15 H20 V4 Z M6 12 L10 8 L13 10 L17 6 L18.5 7.5 L13 13 L10 11 L7.5 13.5 Z" />
+    </Style>
+    <Style Selector="ListBox.modes ListBoxItem:nth-child(4) PathIcon.symbol">
+      <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+      <Setter Property="Data" Value="M0 9 L5 2 H19 L24 9 L12 23 Z M3 8 H7 L10 4 H6 Z M14 4 L17 8 H21 L18 4 Z M9 8 H15 L12 4 Z M3.5 10 L10 18 L7 10 Z M9 10 L12 19 L15 10 Z M17 10 L14 18 L20.5 10 Z" />
+    </Style>
+    <Style Selector="Button.quick, ToggleButton.quick">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="CornerRadius" Value="11" />
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    </Style>
+    <Style Selector="TextBlock.quickLabel">
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="MaxLines" Value="2" />
+    </Style>
+    <Style Selector="Grid.quickIcon">
+      <Setter Property="Margin" Value="0,0,8,0" />
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
+    </Style>
+    <Style Selector="Grid.compact Grid.quickIcon">
+      <Setter Property="DockPanel.Dock" Value="Top" />
+      <Setter Property="Margin" Value="0,0,0,5" />
+    </Style>
+    <Style Selector="Grid.compact PathIcon.chevron">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Grid.compact Button.quick, Grid.compact ToggleButton.quick">
+      <Setter Property="Padding" Value="3,7" />
+    </Style>
+    <Style Selector="Grid.compact TextBlock.quickLabel">
+      <Setter Property="FontSize" Value="{DynamicResource SmallFontSize}" />
+    </Style>
+    <Style Selector="ToggleButton.quick:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource PhoneReadyBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PhoneReadyBrush}" />
+    </Style>
+    <Style Selector="Button.quick:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.quick:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+    </Style>
+    <Style Selector="Button.quick:focus-visible /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.quick:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Spacing="8">
+    <Grid ColumnDefinitions="1.1*,1.35*,0.85*" ColumnSpacing="8" MaxWidth="490" SizeChanged="ResizeCommands">
+      <Button Name="AppPicker" Classes="quick" IsEnabled="{Binding CanChooseApp}"
+              AutomationProperties.AutomationId="launch.choose" AutomationProperties.Name="{Binding SourceSummary}"
+              ToolTip.Tip="{Binding SourceSummary}">
+        <Button.Flyout>
+          <Flyout Placement="Bottom" Opened="OpenPicker">
+            <StackPanel Width="310" Spacing="8">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Name="AppSearch" Text="{Binding Query, Mode=TwoWay}" PlaceholderText="{Binding SearchLabel}"
+                         AutomationProperties.Name="{Binding SearchLabel}" AutomationProperties.AutomationId="launch.search" />
+                <Button Grid.Column="1" Command="{Binding Load}" AutomationProperties.Name="{Binding LoadLabel}"
+                        ToolTip.Tip="{Binding LoadLabel}" AutomationProperties.AutomationId="launch.reload">
+                  <PathIcon Width="16" Height="16" Data="M20,5 V1 H22 V10 H13 V8 H18.9 A8,8 0 1,0 19.5,15 H21.7 A10,10 0 1,1 20,5 Z" />
+                </Button>
+              </Grid>
+              <Button Content="{Binding ScreenLabel}" Click="ChooseScreen" HorizontalAlignment="Stretch"
+                      AutomationProperties.AutomationId="launch.screen" />
+              <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
+              <TextBlock Classes="muted" Text="{Binding Status}"
+                         IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <StackPanel IsVisible="{Binding HasApps}">
+                <TextBlock IsVisible="{Binding !#Apps.ItemCount}" Classes="muted" Text="{Binding NoMatchesLabel}" />
+                <ListBox Name="Apps" MaxHeight="218" ItemsSource="{Binding Matches}" Tapped="TapApp"
+                         AutomationProperties.Name="{Binding LoadLabel}" AutomationProperties.AutomationId="launch.apps">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AppChoice">
+                      <Grid ColumnDefinitions="32,*">
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource AppIcon}" Width="24" Height="24" />
+                        <StackPanel Grid.Column="1">
+                          <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Package}" TextTrimming="CharacterEllipsis" Classes="muted"
+                                     TextWrapping="NoWrap" FontSize="{DynamicResource SmallFontSize}" />
+                        </StackPanel>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </StackPanel>
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+        <DockPanel HorizontalAlignment="Center">
+          <Grid Classes="quickIcon">
+            <PathIcon Width="12" Height="18" Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding ShowScreenIcon}"
+                      Data="M4,1 L16,1 Q18,1 18,3 L18,21 Q18,23 16,23 L4,23 Q2,23 2,21 L2,3 Q2,1 4,1 Z M4,3 V21 H16 V3 Z M8,18 H12 V19 H8 Z" />
+            <PathIcon Data="{StaticResource AppsGlyph}" Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding ShowRunningAppIcon}" />
+            <ContentControl Content="{Binding Chosen}" ContentTemplate="{StaticResource AppIcon}" IsVisible="{Binding ShowAppOptions}" />
+          </Grid>
+          <PathIcon Classes="chevron" DockPanel.Dock="Right" Width="11" Height="7" Margin="8,0,0,0"
+                    Foreground="{DynamicResource TextMutedBrush}" Data="M0 1.5 L1.5 0 L6 4.5 L10.5 0 L12 1.5 L6 7.5 Z" />
+          <TextBlock Classes="quickLabel" Text="{Binding TargetLabel}" />
+        </DockPanel>
+      </Button>
+      <Button Name="ModePicker" IsEnabled="{Binding CanConfigureLaunch}" Grid.Column="1" Classes="quick" AutomationProperties.AutomationId="launch.modePicker"
+              AutomationProperties.Name="{Binding ModeSummary}" ToolTip.Tip="{Binding ModeSummary}">
+        <Button.Flyout>
+          <Flyout Placement="Bottom" Opened="OpenModes">
+            <StackPanel Width="272" Spacing="6">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <TextBlock Text="{Binding ModeLabel}" Classes="sectionTitle" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="{Binding ResetLabel}" Command="{Binding Clear}" IsVisible="{Binding HasSelection}"
+                        AutomationProperties.AutomationId="launch.reset" />
+              </Grid>
+              <TextBlock Text="{Binding SessionHint}" Classes="muted" />
+              <ListBox Name="ModeList" Classes="modes" ItemsSource="{Binding Modes}" SelectionMode="AlwaysSelected"
+                       SelectedIndex="{Binding Preset, Mode=TwoWay}" Tapped="TapMode"
+                       Background="Transparent" BorderThickness="0" Padding="0" Margin="-5,0"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       AutomationProperties.Name="{Binding ModeLabel}" AutomationProperties.AutomationId="launch.modes">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:LaunchModeChoice">
+                    <Grid ColumnDefinitions="30,*,Auto">
+                      <PathIcon Classes="symbol" Width="19" Height="19" HorizontalAlignment="Left" />
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Hint.Label}" TextWrapping="Wrap" Classes="muted" FontSize="{DynamicResource SmallFontSize}" />
+                      </StackPanel>
+                      <PathIcon Grid.Column="2" Width="14" Height="11" Margin="8,0,0,0"
+                                IsVisible="{Binding $parent[ListBoxItem].IsSelected}" Foreground="{DynamicResource AccentBrush}"
+                                Data="M0 4 L1.5 2.5 L4 5 L9 0 L10.5 1.5 L4 8 Z" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+        <DockPanel HorizontalAlignment="Center">
+          <Grid Classes="quickIcon">
+            <PathIcon Width="18" Height="16" Foreground="{DynamicResource AccentBrush}"
+                      Data="M0 4H5V1H12V4H24V6H12V9H5V6H0Z M7 3V7H10V3Z M0 17H12V14H19V17H24V19H19V22H12V19H0Z M14 16V20H17V16Z" />
+          </Grid>
+          <PathIcon Classes="chevron" DockPanel.Dock="Right" Width="11" Height="7" Margin="8,0,0,0"
+                    Foreground="{DynamicResource TextMutedBrush}" Data="M0 1.5 L1.5 0 L6 4.5 L10.5 0 L12 1.5 L6 7.5 Z" />
+          <TextBlock Classes="quickLabel" Text="{Binding PresetLabel}" />
+        </DockPanel>
+      </Button>
+      <ToggleButton Grid.Column="2" Classes="quick" IsEnabled="{Binding CanChangeSound}" IsChecked="{Binding Sound, Mode=TwoWay}"
+                    AutomationProperties.Name="{Binding SoundLabel}" AutomationProperties.AutomationId="launch.sound"
+                    ToolTip.Tip="{Binding SoundHint}">
+        <DockPanel HorizontalAlignment="Center">
+          <Grid Classes="quickIcon">
+            <PathIcon IsVisible="{Binding Sound}" Width="18" Height="16"
+                      Data="M0 8H5L12 2V22L5 16H0Z M2 10V14H6L10 17.5V6.5L6 10Z M15 7Q20 12 15 17L13.5 15.5Q17 12 13.5 8.5Z M19 3Q28 12 19 21L17.5 19.5Q25 12 17.5 4.5Z" />
+            <PathIcon IsVisible="{Binding !Sound}" Width="18" Height="16"
+                      Data="M0 8H5L12 2V22L5 16H0Z M2 10V14H6L10 17.5V6.5L6 10Z M15 9L16.5 7.5L19.5 10.5L22.5 7.5L24 9L21 12L24 15L22.5 16.5L19.5 13.5L16.5 16.5L15 15L18 12Z" />
+          </Grid>
+          <TextBlock Classes="quickLabel" Text="{Binding SoundLabel}" />
+        </DockPanel>
+      </ToggleButton>
+    </Grid>
+    <TextBlock Text="{Binding SoundError}" IsVisible="{Binding SoundError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+               TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource ErrorBrush}" />
+    <WrapPanel IsVisible="{Binding ShowAppOptions}" ItemSpacing="14" LineSpacing="6">
+      <Button Command="{Binding Star}" ToolTip.Tip="{Binding FavoriteLabel}" AutomationProperties.Name="{Binding FavoriteLabel}"
+              Foreground="{DynamicResource AccentBrush}" Background="Transparent">
+        <Grid>
+          <PathIcon Width="19" Height="19" IsVisible="{Binding IsFavorite}"
+                    Data="M12 1L15 8L23 9L17 15L19 23L12 19L5 23L7 15L1 9L9 8Z"/>
+          <PathIcon Width="19" Height="19" IsVisible="{Binding !IsFavorite}"
+                    Data="M12 1L15 8L23 9L17 15L19 23L12 19L5 23L7 15L1 9L9 8Z M12 6L10 10L5 11L9 14L8 19L12 17L16 19L15 14L19 11L14 10Z"/>
+        </Grid>
+      </Button>
+      <CheckBox IsChecked="{Binding Separate, Mode=TwoWay}">
+        <TextBlock Text="{Binding SeparateLabel}" TextWrapping="Wrap" />
+      </CheckBox>
+      <CheckBox IsChecked="{Binding AppAudio, Mode=TwoWay}" AutomationProperties.AutomationId="launch.audio">
+        <TextBlock Text="{Binding AudioLabel}" TextWrapping="Wrap" />
+      </CheckBox>
+    </WrapPanel>
+    <TextBlock IsVisible="{Binding AppAudio}" Text="{Binding AudioHint}" Classes="muted" />
+  </StackPanel>
+</UserControl>

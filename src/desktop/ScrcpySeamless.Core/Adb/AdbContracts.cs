@@ -35,6 +35,7 @@ public enum AdbFailureKind
     PairingRejected,
     ConnectionRejected,
     DeviceSerialPropertyMismatch,
+    QrExpired,
 }
 
 /** One transient ADB observation; transport IDs are server-scoped and never profile identities. */

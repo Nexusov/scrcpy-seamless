@@ -34,16 +34,30 @@ public sealed class NativeStartRequest
     public TransportKind SelectedTransport { get; }
     public NetworkEndpoint? ReconnectEndpoint { get; }
     public string? ConfigurationRevision { get; }
+    public string? AudioPackage { get; }
+    public bool StartMuted { get; }
     public MirroringPreferences Mirroring => new()
     {
         Reconnect = reconnect,
         Options = new Dictionary<string, JsonElement>(options, StringComparer.Ordinal),
     };
 
+    internal static bool HasAudioFilter(MirroringPreferences mirroring, string package)
+    {
+        var values = mirroring.Options;
+        return package.Length is > 0 and <= 255 &&
+            System.Text.RegularExpressions.Regex.IsMatch(package, @"\A[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*\z") &&
+            values.TryGetValue("start-app", out var app) && app.ValueKind == JsonValueKind.String && app.GetString() == package &&
+            values.TryGetValue("audio-source", out var source) && source.ValueKind == JsonValueKind.String && source.GetString() == "playback" &&
+            values.TryGetValue("require-audio", out var required) && required.ValueKind == JsonValueKind.True &&
+            !values.ContainsKey("no-audio");
+    }
+
     /// <summary>Captures validated mirroring preferences without retaining a mutable caller dictionary.</summary>
     public NativeStartRequest(SessionId sessionId, ConnectionPlan plan, MirroringPreferences mirroring,
         string selectedAdbSerial, TransportKind selectedTransport,
-        NetworkEndpoint? reconnectEndpoint, string? configurationRevision)
+        NetworkEndpoint? reconnectEndpoint, string? configurationRevision, string? audioPackage = null,
+        bool startMuted = false)
     {
         if (sessionId.Value == Guid.Empty)
         {
@@ -69,6 +83,13 @@ public sealed class NativeStartRequest
             throw new ArgumentException("A configuration revision cannot be empty.", nameof(configurationRevision));
         }
 
+        if (audioPackage is not null && !HasAudioFilter(mirroring, audioPackage))
+        {
+            throw new ArgumentException("App audio requires a matching app and mandatory playback capture.", nameof(audioPackage));
+        }
+
+        AudioPackage = audioPackage;
+        StartMuted = startMuted;
         SessionId = sessionId;
         Plan = plan;
         SelectedAdbSerial = selectedAdbSerial;
@@ -109,9 +130,36 @@ public sealed record NativeExit
     }
 }
 
+/// <summary>Classifies a Stop that did not end with an observed clean native lifecycle.</summary>
+public enum NativeStopFailure { Escalated, TerminalFailure, SettlementFailed }
+
+/// <summary>Reports a failed Stop and the exact native exit result, if one was obtained.</summary>
+public sealed class NativeStopException(
+    NativeStopFailure failure, NativeExit? exit, Exception? cause = null)
+    : Exception($"Native Stop failed: {failure}.", cause)
+{
+    public NativeStopFailure Failure { get; } = failure;
+    public NativeExit? Exit { get; } = exit;
+
+    /// <summary>Only a matching terminal failure describes the session outcome alone.</summary>
+    public bool MatchesTerminalFailure(SessionId sessionId, NativeExit completion) =>
+        Failure == NativeStopFailure.TerminalFailure &&
+        Exit is { Reason: NativeTerminationReason.NativeFailure } &&
+        Exit.SessionId == sessionId && Exit == completion;
+}
+
+/// <summary>Confirms exact child exit independently of the completion result and resource cleanup.</summary>
+public interface INativeExitEvidence
+{
+    bool ExactChildExitObserved { get; }
+}
+
 /// <summary>Starts one independently owned native child per requested session.</summary>
 public interface INativeHost
 {
+    /// <summary>Identifies machine mode before launch without making a readiness claim.</summary>
+    bool UsesMachineProtocol => false;
+
     /// <summary>Starts and transfers lifetime ownership of exactly one native child.</summary>
     Task<INativeSession> StartAsync(
         NativeStartRequest request,
@@ -140,7 +188,7 @@ public enum NativeLifecycleSubsystem { Protocol, Native, Connection, Video, Audi
 public enum NativeLifecycleEventType
 {
     NativeReady, Connecting, StreamStarted, TransportLost, ReconnectScheduled,
-    Reconnecting, StreamResumed, CapabilityDegraded, SessionStopped, FatalError,
+    Reconnecting, StreamResumed, CapabilityDegraded, SessionStopped, FatalError, GenerationRetired,
 }
 
 /// <summary>Typed limit of evidence for the observed transition.</summary>
@@ -159,7 +207,17 @@ public sealed record NativeLifecycleObservation(
     NativeLifecycleSubsystem Subsystem,
     NativeLifecycleEventType EventType,
     NativeLifecycleReason Reason,
-    NativeLifecycleError Error);
+    NativeLifecycleError Error,
+    NativeGenerationMetrics? GenerationMetrics = null);
+
+/// <summary>Optional PC playback control, independent of audio capture and recording.</summary>
+public interface INativePlaybackAudio
+{
+    bool SupportsPlaybackMute { get; }
+
+    /// <summary>Returns true only when native confirmed the requested playback state.</summary>
+    Task<bool> SetPlaybackMutedAsync(bool muted, CancellationToken cancellationToken);
+}
 
 /// <summary>Optional machine-session operations; legacy native sessions remain valid INativeSession instances.</summary>
 public interface INativeInteractiveSession : INativeSession

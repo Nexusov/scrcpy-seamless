@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using System.Runtime.CompilerServices;
 using Avalonia.Threading;
 using ScrcpySeamless.Core.Configuration;
 using ScrcpySeamless.Infrastructure.Configuration;
@@ -8,6 +9,7 @@ namespace ScrcpySeamless.Desktop.Presentation;
 /// <summary>Edits separate Desktop preferences without writing on selection or keystrokes.</summary>
 public sealed class DesktopPreferencesViewModel : ObservableViewModel
 {
+    private readonly PresentationText text;
     private readonly VersionedDesktopPreferencesStore store;
     private readonly Action<DesktopAppearancePreferences> previewAppearance;
     private readonly Action<DesktopShortcutPreferences> activateShortcuts;
@@ -18,8 +20,12 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
     private string? revision;
     private DesktopTheme theme = DesktopTheme.System;
     private string accentColor = string.Empty;
+    private string backgroundColor = string.Empty;
+    private string surfaceColor = string.Empty;
+    private string textColor = string.Empty;
     private string fontFamily = string.Empty;
     private int scalePercent = 100;
+    private bool showMirrorToolsOnStart = true;
     private string focusSearchBinding = "Control+F";
     private string showDevicesBinding = "Control+1";
     private string showSettingsBinding = "Control+2";
@@ -43,47 +49,52 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         this.activateShortcuts = activateShortcuts ?? throw new ArgumentNullException(nameof(activateShortcuts));
         this.resolveEffectiveFont = resolveEffectiveFont ?? (requested => requested);
         this.beforeCommit = beforeCommit;
-        Title = text.Get("preferences.title");
-        Subtitle = text.Get("preferences.subtitle");
-        AppearanceLabel = text.Get("preferences.appearance");
-        ShortcutsLabel = text.Get("preferences.shortcuts");
-        ThemeLabel = text.Get("preferences.theme");
-        AccentLabel = text.Get("preferences.accent");
-        FontLabel = text.Get("preferences.font");
-        ScaleLabel = text.Get("preferences.scale");
-        FocusSearchLabel = text.Get("preferences.focusSearch");
-        ShowDevicesLabel = text.Get("preferences.showDevices");
-        ShowSettingsLabel = text.Get("preferences.showSettings");
-        ApplyLabel = text.Get("preferences.apply");
-        CancelLabel = text.Get("preferences.cancel");
-        ResetLabel = text.Get("preferences.reset");
-        ReloadLabel = text.Get("preferences.reload");
-        DefaultHint = text.Get("preferences.defaultHint");
-        UnboundHint = text.Get("preferences.unboundHint");
-        ThemeChoices = Enum.GetValues<DesktopTheme>();
+        this.text = text;
+        ThemeChoices = Enum.GetValues<DesktopTheme>()
+            .Select(theme => new LocalizedChoice(text, $"app.theme.{theme.ToString().ToLowerInvariant()}"))
+            .ToArray();
         ScaleChoices = [100, 110, 125, 150];
         CancelCommand = new ActionCommand(CancelChanges);
         ResetCommand = new ActionCommand(ResetToDefaults);
+        text.Track(this);
     }
 
-    public string Title { get; }
-    public string Subtitle { get; }
-    public string AppearanceLabel { get; }
-    public string ShortcutsLabel { get; }
-    public string ThemeLabel { get; }
-    public string AccentLabel { get; }
-    public string FontLabel { get; }
-    public string ScaleLabel { get; }
-    public string FocusSearchLabel { get; }
-    public string ShowDevicesLabel { get; }
-    public string ShowSettingsLabel { get; }
-    public string ApplyLabel { get; }
-    public string CancelLabel { get; }
-    public string ResetLabel { get; }
-    public string ReloadLabel { get; }
-    public string DefaultHint { get; }
-    public string UnboundHint { get; }
-    public IReadOnlyList<DesktopTheme> ThemeChoices { get; }
+    public string Title => text.Get("preferences.title");
+    public LanguageSettingsViewModel? Languages { get; internal set; }
+    public string Subtitle => text.Get("preferences.subtitle");
+    public string AppearanceLabel => text.Get("preferences.appearance");
+    public string ShortcutsLabel => text.Get("preferences.shortcuts");
+    public string ThemeLabel => text.Get("preferences.theme");
+    public string AccentLabel => text.Get("preferences.accent");
+    public string BackgroundLabel => text.Get("preferences.background");
+    public string SurfaceLabel => text.Get("preferences.surface");
+    public string TextColorLabel => text.Get("preferences.textColor");
+    public string PaletteHint => text.Get("preferences.paletteHint");
+    public string FontLabel => text.Get("preferences.font");
+    public string MirrorToolsLabel => text.Get("launchUi.showTools");
+    public string ScaleLabel => text.Get("preferences.scale");
+    public string FocusSearchLabel => text.Get("preferences.focusSearch");
+    public string ShowDevicesLabel => text.Get("preferences.showDevices");
+    public string ShowSettingsLabel => text.Get("preferences.showSettings");
+    public string ApplyLabel => text.Get("preferences.apply");
+    public string CancelLabel => text.Get("preferences.cancel");
+    public string ResetLabel => text.Get("preferences.reset");
+    public string ReloadLabel => text.Get("preferences.reload");
+    public string DefaultHint => text.Get("preferences.defaultHint");
+    public string UnboundHint => text.Get("preferences.unboundHint");
+    public IReadOnlyList<LocalizedChoice> ThemeChoices { get; }
+    public string DefaultLabel => text.Get("settings.default");
+    public int ThemeIndex
+    {
+        get => (int)Theme;
+        set
+        {
+            if (value >= 0 && value < ThemeChoices.Count)
+            {
+                Theme = (DesktopTheme)value;
+            }
+        }
+    }
     public IReadOnlyList<int> ScaleChoices { get; }
     public ICommand CancelCommand { get; }
     public ICommand ResetCommand { get; }
@@ -94,6 +105,21 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
     public bool IsDirty => isReady && !MatchesBaseline();
     public bool CanApply => CanEdit && IsDirty && ValidationMessage.Length == 0;
     public bool CanCancel => CanEdit && IsDirty;
+
+    internal override void RefreshLanguage()
+    {
+        if (HasValidation)
+        {
+            ValidateDraft();
+        }
+
+        if (HasFontSubstitution)
+        {
+            UpdateFontSubstitution();
+        }
+
+        base.RefreshLanguage();
+    }
 
     /// <summary>Shares close-time edit ownership with the preference editor.</summary>
     public void AttachCloseSaveGuard(Func<bool> isActive) => closeSaveActive = isActive;
@@ -116,6 +142,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
 
             if (SetProperty(ref theme, value))
             {
+                OnPropertyChanged(nameof(ThemeIndex));
                 DraftChanged(preview: true);
             }
         }
@@ -124,17 +151,32 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
     public string AccentColor
     {
         get => accentColor;
-        set
-        {
-            if (!CanEdit)
-            {
-                return;
-            }
+        set => EditColor(ref accentColor, value);
+    }
 
-            if (SetProperty(ref accentColor, value ?? string.Empty))
-            {
-                DraftChanged(preview: true);
-            }
+    public string BackgroundColor
+    {
+        get => backgroundColor;
+        set => EditColor(ref backgroundColor, value);
+    }
+
+    public string SurfaceColor
+    {
+        get => surfaceColor;
+        set => EditColor(ref surfaceColor, value);
+    }
+
+    public string TextColor
+    {
+        get => textColor;
+        set => EditColor(ref textColor, value);
+    }
+
+    private void EditColor(ref string field, string value, [CallerMemberName] string? propertyName = null)
+    {
+        if (CanEdit && SetProperty(ref field, value ?? string.Empty, propertyName))
+        {
+            DraftChanged(preview: true);
         }
     }
 
@@ -151,6 +193,20 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
             if (SetProperty(ref fontFamily, value ?? string.Empty))
             {
                 DraftChanged(preview: true);
+            }
+        }
+    }
+
+    internal bool HideMirrorToolsOnLaunch => baseline?.Appearance.HideMirrorToolsOnStart == true;
+
+    public bool ShowMirrorToolsOnStart
+    {
+        get => showMirrorToolsOnStart;
+        set
+        {
+            if (CanEdit && SetProperty(ref showMirrorToolsOnStart, value))
+            {
+                DraftChanged(preview: false);
             }
         }
     }
@@ -282,9 +338,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
                     SetReady(true);
                     RestoreFromBaseline();
                     activateShortcuts(CloneShortcuts(baseline.Shortcuts));
-                    StatusMessage = loaded.Status == DesktopPreferencesReadStatus.Missing
-                        ? "No saved Desktop preferences; defaults are in memory."
-                        : "Desktop preferences loaded.";
+                    StatusMessage = string.Empty;
                     return;
                 }
 
@@ -294,8 +348,8 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
                 RestoreSafeDefaults();
                 activateShortcuts(CloneShortcuts(new DesktopPreferences().Shortcuts));
                 StatusMessage = loaded.Status == DesktopPreferencesReadStatus.Unsupported
-                    ? $"Desktop preferences use an unsupported version at {store.PreferencesFile}. Original file preserved; safe defaults are shown."
-                    : $"Desktop preferences are invalid at {store.PreferencesFile}. Original file preserved; safe defaults are shown.";
+                    ? string.Format(text.Get("preferences.unsupported"), store.PreferencesFile)
+                    : string.Format(text.Get("preferences.badFile"), store.PreferencesFile);
             });
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -306,7 +360,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
                 SetReady(false);
                 RestoreSafeDefaults();
                 activateShortcuts(CloneShortcuts(new DesktopPreferences().Shortcuts));
-                StatusMessage = $"Desktop preferences could not be read at {store.PreferencesFile} ({FailureCategory(error)}). Original state was not changed.";
+                StatusMessage = string.Format(text.Get("preferences.cannotRead"), FailureCategory(error), store.PreferencesFile);
             });
         }
         finally
@@ -336,13 +390,13 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
 
         if (issues.Count > 0)
         {
-            ValidationMessage = $"Check {string.Join(", ", issues.Select(issue => issue.Path))} before Apply.";
+            ValidationMessage = DescribeIssue(issues[0].Path);
             return false;
         }
 
         if (!IsDirty)
         {
-            StatusMessage = "No Desktop preference changes to save.";
+            StatusMessage = text.Get("preferences.unchanged");
             return true;
         }
 
@@ -361,12 +415,12 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            await OnUiThreadAsync(() => StatusMessage = $"Desktop preferences were not saved at {store.PreferencesFile} ({FailureCategory(error)}). The draft remains available.");
+            await OnUiThreadAsync(() => StatusMessage = string.Format(text.Get("preferences.cannotSave"), FailureCategory(error), store.PreferencesFile));
             return false;
         }
         catch (OperationCanceledException)
         {
-            await OnUiThreadAsync(() => StatusMessage = "Desktop preference save was cancelled before commit.");
+            await OnUiThreadAsync(() => StatusMessage = text.Get("preferences.canceled"));
             return false;
         }
         finally
@@ -384,7 +438,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         }
 
         RestoreFromBaseline();
-        StatusMessage = "Desktop preference changes discarded.";
+        StatusMessage = text.Get("preferences.discarded");
     }
 
     /// <summary>Explicitly discards the current draft and re-reads the selected file after a conflict.</summary>
@@ -402,7 +456,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         }
 
         AssignDraft(new DesktopPreferences());
-        StatusMessage = "Defaults are previewed; Apply to save them.";
+        StatusMessage = text.Get("preferences.previewDefaults");
     }
 
     /// <summary>Sets all draft fields without passing through per-field edit handlers.</summary>
@@ -410,15 +464,20 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
     {
         theme = preferences.Appearance.Theme;
         accentColor = preferences.Appearance.AccentColor ?? string.Empty;
+        backgroundColor = preferences.Appearance.BackgroundColor ?? string.Empty;
+        surfaceColor = preferences.Appearance.SurfaceColor ?? string.Empty;
+        textColor = preferences.Appearance.TextColor ?? string.Empty;
         fontFamily = preferences.Appearance.FontFamily ?? string.Empty;
         scalePercent = preferences.Appearance.ScalePercent;
+        showMirrorToolsOnStart = !preferences.Appearance.HideMirrorToolsOnStart;
         focusSearchBinding = preferences.Shortcuts.EffectiveBinding(DesktopCommandIds.FocusSettingsSearch);
         showDevicesBinding = preferences.Shortcuts.EffectiveBinding(DesktopCommandIds.ShowDevices);
         showSettingsBinding = preferences.Shortcuts.EffectiveBinding(DesktopCommandIds.ShowSettings);
 
         foreach (string property in new[]
         {
-            nameof(Theme), nameof(AccentColor), nameof(FontFamily), nameof(ScalePercent),
+            nameof(Theme), nameof(ThemeIndex), nameof(AccentColor), nameof(BackgroundColor), nameof(SurfaceColor),
+            nameof(TextColor), nameof(FontFamily), nameof(ScalePercent), nameof(ShowMirrorToolsOnStart),
             nameof(FocusSearchBinding), nameof(ShowDevicesBinding), nameof(ShowSettingsBinding),
         })
         {
@@ -451,9 +510,13 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
             Appearance = new DesktopAppearancePreferences
             {
                 Theme = Theme,
-                AccentColor = string.IsNullOrWhiteSpace(AccentColor) ? null : AccentColor.Trim(),
-                FontFamily = string.IsNullOrWhiteSpace(FontFamily) ? null : FontFamily.Trim(),
+                AccentColor = OptionalText(AccentColor),
+                BackgroundColor = OptionalText(BackgroundColor),
+                SurfaceColor = OptionalText(SurfaceColor),
+                TextColor = OptionalText(TextColor),
+                FontFamily = OptionalText(FontFamily),
                 ScalePercent = ScalePercent,
+                HideMirrorToolsOnStart = !ShowMirrorToolsOnStart,
             },
             Shortcuts = new DesktopShortcutPreferences
             {
@@ -466,6 +529,8 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
             },
         };
     }
+
+    private static string? OptionalText(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>Reports a field change and previews valid appearance without activating draft shortcuts.</summary>
     private void DraftChanged(bool preview)
@@ -491,9 +556,44 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
     private void ValidateDraft()
     {
         IReadOnlyList<ScrcpySeamless.Core.ValidationIssue> issues = CaptureDraft().Validate();
-        ValidationMessage = issues.Count == 0
-            ? string.Empty
-            : $"Check {string.Join(", ", issues.Select(issue => issue.Path))}: use an RGB accent, supported scale and unique safe shortcuts.";
+        ValidationMessage = issues.Count == 0 ? string.Empty : DescribeIssue(issues[0].Path);
+    }
+
+    private string DescribeIssue(string path)
+    {
+        string? color = path switch
+        {
+            "Appearance.AccentColor" => AccentLabel,
+            "Appearance.BackgroundColor" => BackgroundLabel,
+            "Appearance.SurfaceColor" => SurfaceLabel,
+            "Appearance.TextColor" => TextColorLabel,
+            _ => null,
+        };
+
+        if (color is not null)
+        {
+            return string.Format(text.Get("preferences.badColor"), color);
+        }
+
+        string? shortcut = path switch
+        {
+            "Shortcuts.Bindings." + DesktopCommandIds.FocusSettingsSearch => FocusSearchLabel,
+            "Shortcuts.Bindings." + DesktopCommandIds.ShowDevices => ShowDevicesLabel,
+            "Shortcuts.Bindings." + DesktopCommandIds.ShowSettings => ShowSettingsLabel,
+            _ => null,
+        };
+
+        if (shortcut is not null)
+        {
+            return string.Format(text.Get("preferences.badShortcut"), shortcut);
+        }
+
+        return path switch
+        {
+            "Appearance.FontFamily" => text.Get("preferences.badFont"),
+            "Appearance.ScalePercent" => text.Get("preferences.badScale"),
+            _ => text.Get("preferences.invalidDraft"),
+        };
     }
 
     /// <summary>Explains when the saved font request cannot be rendered on this machine.</summary>
@@ -503,7 +603,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         string? effective = resolveEffectiveFont(requested);
         FontSubstitutionMessage = requested is not null &&
             !string.Equals(requested, effective, StringComparison.OrdinalIgnoreCase)
-            ? $"Font ‘{requested}’ is unavailable; showing ‘{effective ?? "system default"}’. The requested name is preserved."
+            ? string.Format(text.Get("preferences.fontUnavailable"), requested, effective ?? text.Get("settings.default"))
             : string.Empty;
     }
 
@@ -516,18 +616,18 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
             revision = result.Revision;
             activateShortcuts(CloneShortcuts(candidate.Shortcuts));
             StatusMessage = result.Status == DesktopPreferencesCommitStatus.Unchanged
-                ? "Desktop preferences were already current."
-                : "Desktop preferences saved.";
+                ? text.Get("preferences.unchanged")
+                : text.Get("preferences.saved");
             NotifyDraftState();
             return true;
         }
 
         StatusMessage = result.Status switch
         {
-            DesktopPreferencesCommitStatus.RevisionConflict => "Desktop preferences changed elsewhere. Reload explicitly before saving again.",
-            DesktopPreferencesCommitStatus.Busy => "Desktop preferences are being saved elsewhere. Try again.",
-            DesktopPreferencesCommitStatus.InvalidExistingDocument => "The saved Desktop preferences are invalid; original file preserved.",
-            _ => "Desktop preferences are invalid and were not saved.",
+            DesktopPreferencesCommitStatus.RevisionConflict => text.Get("preferences.conflict"),
+            DesktopPreferencesCommitStatus.Busy => text.Get("preferences.busy"),
+            DesktopPreferencesCommitStatus.InvalidExistingDocument => text.Get("preferences.invalidSaved"),
+            _ => text.Get("preferences.invalidValues"),
         };
         return false;
     }
@@ -551,13 +651,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         }
 
         DesktopPreferences draft = CaptureDraft();
-        DesktopAppearancePreferences saved = baseline.Appearance;
-        DesktopAppearancePreferences edited = draft.Appearance;
-
-        return saved.Theme == edited.Theme &&
-            string.Equals(saved.AccentColor, edited.AccentColor, StringComparison.Ordinal) &&
-            string.Equals(saved.FontFamily, edited.FontFamily, StringComparison.Ordinal) &&
-            saved.ScalePercent == edited.ScalePercent &&
+        return baseline.Appearance == draft.Appearance &&
             DesktopCommandIds.Supported.All(commandId =>
                 string.Equals(baseline.Shortcuts.EffectiveBinding(commandId),
                     draft.Shortcuts.EffectiveBinding(commandId), StringComparison.Ordinal));
@@ -569,13 +663,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
         return new DesktopPreferences
         {
             SchemaVersion = source.SchemaVersion,
-            Appearance = new DesktopAppearancePreferences
-            {
-                Theme = source.Appearance.Theme,
-                AccentColor = source.Appearance.AccentColor,
-                FontFamily = source.Appearance.FontFamily,
-                ScalePercent = source.Appearance.ScalePercent,
-            },
+            Appearance = source.Appearance,
             Shortcuts = CloneShortcuts(source.Shortcuts),
         };
     }
@@ -631,8 +719,8 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
     }
 
     /// <summary>Describes an I/O category without including the exception's potentially sensitive text.</summary>
-    private static string FailureCategory(Exception error)
+    private string FailureCategory(Exception error)
     {
-        return error is UnauthorizedAccessException ? "access denied" : "I/O failure";
+        return error is UnauthorizedAccessException ? text.Get("preferences.denied") : text.Get("preferences.ioFailure");
     }
 }

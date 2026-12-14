@@ -42,6 +42,7 @@ struct fixture {
     struct test_gate frame_entered;
     struct test_gate frame_release;
     struct test_gate close_join_entered;
+    struct test_gate capacity_wait_entered;
     unsigned hold_metadata_width;
     bool hold_frame;
     bool reject_metadata;
@@ -83,6 +84,8 @@ void __wrap_av_frame_free(AVFrame **frame);
 sc_tick __wrap_sc_tick_now(void);
 bool __wrap_sc_cond_timedwait(sc_cond *condition, sc_mutex *mutex,
                               sc_tick deadline);
+void __real_sc_cond_wait(sc_cond *condition, sc_mutex *mutex);
+void __wrap_sc_cond_wait(sc_cond *condition, sc_mutex *mutex);
 void __real_sc_thread_join(sc_thread *thread, int *status);
 void __wrap_sc_thread_join(sc_thread *thread, int *status);
 void __real_free(void *pointer);
@@ -203,6 +206,15 @@ gate_wait(struct test_gate *gate) {
     }
 
     sc_mutex_unlock(&gate->mutex);
+}
+
+void
+__wrap_sc_cond_wait(sc_cond *condition, sc_mutex *mutex) {
+    if (active_fixture && condition == &active_fixture->delay.capacity_cond) {
+        gate_open(&active_fixture->capacity_wait_entered);
+    }
+
+    __real_sc_cond_wait(condition, mutex);
 }
 
 /** Release synchronization only after all borrowing threads have joined. */
@@ -378,6 +390,7 @@ fixture_prepare(struct fixture *fixture) {
     gate_init(&fixture->frame_entered);
     gate_init(&fixture->frame_release);
     gate_init(&fixture->close_join_entered);
+    gate_init(&fixture->capacity_wait_entered);
     assert(sc_mutex_init(&fixture->observations_mutex));
     assert(sc_cond_init(&fixture->observations_condition));
     fixture->displayed = __wrap_av_frame_alloc();
@@ -396,7 +409,7 @@ fixture_prepare(struct fixture *fixture) {
         .push = observer_frame, .push_session = observer_session,
     };
     fixture->observer.ops = &observer_ops;
-    sc_delay_buffer_init(&fixture->delay, TEST_BUFFER_DELAY, true);
+    assert(sc_delay_buffer_init(&fixture->delay, TEST_BUFFER_DELAY, true, false));
     sc_frame_source_add_sink(&fixture->delay.frame_source, &fixture->observer);
     sc_frame_source_init(&fixture->producer);
     sc_frame_source_add_sink(&fixture->producer, &fixture->delay.frame_sink);
@@ -438,10 +451,12 @@ fixture_release(struct fixture *fixture) {
     sc_video_ingress_destroy(&fixture->ingress);
     __wrap_av_frame_free(&fixture->displayed);
     assert(sc_dispatcher_destroy(&fixture->dispatcher));
+    sc_delay_buffer_destroy(&fixture->delay);
     sc_cond_destroy(&fixture->observations_condition);
     sc_mutex_destroy(&fixture->observations_mutex);
     gate_destroy(&fixture->frame_release);
     gate_destroy(&fixture->close_join_entered);
+    gate_destroy(&fixture->capacity_wait_entered);
     gate_destroy(&fixture->frame_entered);
     gate_destroy(&fixture->delay_release);
     gate_destroy(&fixture->delay_entered);
@@ -713,6 +728,7 @@ test_reference_and_queue_rejection(void) {
         sc_mutex_lock(&fixture.delay.mutex);
         assert(sc_vecdeque_is_empty(&fixture.delay.queue));
         assert(!fixture.delay.clock.range);
+        assert(!fixture.delay.retained_items && !fixture.delay.retained_bytes);
         sc_mutex_unlock(&fixture.delay.mutex);
         assert(sc_frame_source_sinks_push(&fixture.producer, frame));
         wait_calls(&fixture, 0, 1);
@@ -741,10 +757,148 @@ test_partial_open_and_worker_start(void) {
     }
 }
 
+/** A popped callback retains its slot until the real sink call returns. */
+static void
+test_retained_item_limit(void) {
+    const unsigned retained_limit = 256;
+    struct fixture fixture;
+    fixture_init(&fixture);
+    fixture.hold_frame = true;
+    atomic_uint releases = 0;
+    AVFrame *frame = create_frame(&releases, 0);
+    assert(sc_frame_source_sinks_push(&fixture.producer, frame));
+    gate_wait(&fixture.frame_entered);
+
+    for (unsigned index = 1; index < retained_limit; ++index) {
+        assert(sc_frame_source_sinks_push(&fixture.producer, frame));
+    }
+
+    bool overflow = sc_frame_source_sinks_push(&fixture.producer, frame);
+    printf("delay retained-count probe: %u admissions including blocked callback; overflow=%d\n",
+           retained_limit, overflow);
+    fflush(stdout);
+    assert(!overflow);
+    assert(av_buffer_get_ref_count(frame->buf[0]) == (int) retained_limit + 1);
+    gate_open(&fixture.frame_release);
+    fixture_destroy(&fixture);
+    __wrap_av_frame_free(&frame);
+    assert(atomic_load(&releases) == 1);
+}
+
+/** Count complete aliased backing buffers and side data, not visible pixels. */
+static void
+test_retained_byte_limit(void) {
+    struct fixture fixture;
+    fixture_init(&fixture);
+    fixture.hold_frame = true;
+    atomic_uint releases = 0;
+    AVFrame *frame = create_frame(&releases, 0);
+    const size_t backing_bytes = 4 * 1024 * 1024;
+    frame->buf[1] = av_buffer_alloc(backing_bytes);
+    assert(frame->buf[1]);
+    AVFrameSideData *side = av_frame_new_side_data(frame, AV_FRAME_DATA_SEI_UNREGISTERED,
+                                                  backing_bytes);
+    assert(side);
+    AVBufferRef *backing_probe = av_buffer_ref(frame->buf[1]);
+    AVBufferRef *side_probe = av_buffer_ref(side->buf);
+    assert(backing_probe && side_probe);
+    assert(sc_frame_source_sinks_push(&fixture.producer, frame));
+    gate_wait(&fixture.frame_entered);
+    unsigned accepted = 1;
+
+    while (sc_frame_source_sinks_push(&fixture.producer, frame)) {
+        ++accepted;
+    }
+
+    assert(accepted < SC_DELAY_BUFFER_MAX_RETAINED_ITEMS);
+    sc_mutex_lock(&fixture.delay.mutex);
+    assert(fixture.delay.retained_items == accepted);
+    assert(fixture.delay.retained_bytes <= SC_DELAY_BUFFER_MAX_RETAINED_BYTES);
+    assert(fixture.delay.retained_bytes >= accepted * 2 * backing_bytes);
+    sc_mutex_unlock(&fixture.delay.mutex);
+    assert(av_buffer_get_ref_count(backing_probe) == (int) accepted + 2);
+    assert(av_buffer_get_ref_count(side_probe) == (int) accepted + 2);
+    gate_open(&fixture.frame_release);
+    fixture_destroy(&fixture);
+    __wrap_av_frame_free(&frame);
+    assert(av_buffer_get_ref_count(backing_probe) == 1);
+    assert(av_buffer_get_ref_count(side_probe) == 1);
+    av_buffer_unref(&backing_probe);
+    av_buffer_unref(&side_probe);
+    assert(atomic_load(&releases) == 1);
+}
+
+static void
+test_receive_date_drives_clock(void) {
+    struct fixture fixture;
+    fixture_init(&fixture);
+    atomic_uint releases = 0;
+    AVFrame *frame = create_frame(&releases, 0);
+    sc_tick received = SC_TICK_FROM_MS(800);
+    frame->opaque_ref = av_buffer_alloc(sizeof(received));
+    assert(frame->opaque_ref);
+    memcpy(frame->opaque_ref->data, &received, sizeof(received));
+    assert(sc_frame_source_sinks_push(&fixture.producer, frame));
+    wait_calls(&fixture, 0, 1);
+    sc_mutex_lock(&fixture.delay.mutex);
+    assert(sc_clock_to_system_time(&fixture.delay.clock, 0) == received);
+    sc_mutex_unlock(&fixture.delay.mutex);
+    fixture_destroy(&fixture);
+    __wrap_av_frame_free(&frame);
+    assert(atomic_load(&releases) == 1);
+}
+
+static void
+test_backpressure_wakes_on_release_or_stop(void) {
+    for (unsigned stop = 0; stop < 2; ++stop) {
+        struct fixture fixture;
+        fixture_prepare(&fixture);
+        fixture.delay.wait_for_capacity = true;
+        fixture.hold_frame = true;
+        assert(fixture_open(&fixture));
+        atomic_uint releases = 0;
+        AVFrame *frame = create_frame(&releases, 0);
+        assert(sc_frame_source_sinks_push(&fixture.producer, frame));
+        gate_wait(&fixture.frame_entered);
+        for (unsigned index = 1; index < SC_DELAY_BUFFER_MAX_RETAINED_ITEMS; ++index) {
+            assert(sc_frame_source_sinks_push(&fixture.producer, frame));
+        }
+
+        struct push_operation operation = {.fixture = &fixture, .frame = frame};
+        sc_thread producer;
+        assert(sc_thread_create(&producer, producer_push, "capacity", &operation));
+        gate_wait(&fixture.capacity_wait_entered);
+        assert(av_buffer_get_ref_count(frame->buf[0]) == SC_DELAY_BUFFER_MAX_RETAINED_ITEMS + 1);
+
+        if (stop) {
+            sc_delay_buffer_stop(&fixture.delay);
+            sc_thread_join(&producer, NULL);
+            gate_open(&fixture.frame_release);
+        } else {
+            gate_open(&fixture.frame_release);
+            gate_open(&fixture.delay_release);
+            sc_thread_join(&producer, NULL);
+        }
+
+        assert(operation.accepted == !stop);
+
+        fixture_destroy(&fixture);
+        __wrap_av_frame_free(&frame);
+        assert(atomic_load(&releases) == 1);
+    }
+}
+
 /** Run the actual production composition without visible windows or devices. */
 int
 main(int argc, char **argv) {
     assert(SDL_Init(SDL_INIT_EVENTS));
+
+    if (argc == 2 && !strcmp(argv[1], "--limits")) {
+        test_retained_item_limit();
+        test_retained_byte_limit();
+        SDL_Quit();
+        return 0;
+    }
 
     if (argc == 2 && !strcmp(argv[1], "--admission")) {
         test_failed_frame_admission();
@@ -761,9 +915,13 @@ main(int argc, char **argv) {
     test_failed_frame_admission();
     test_reference_and_queue_rejection();
     test_partial_open_and_worker_start();
+    test_retained_item_limit();
+    test_retained_byte_limit();
+    test_receive_date_drives_clock();
+    test_backpressure_wakes_on_release_or_stop();
     assert(atomic_load(&frame_headers_allocated) ==
            atomic_load(&frame_headers_released));
-    puts("delay buffer ingress: 9 production-composition groups passed");
+    puts("delay buffer ingress: 13 production-composition groups passed");
     SDL_Quit();
     return 0;
 }

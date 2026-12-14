@@ -8,6 +8,24 @@ namespace ScrcpySeamless.Infrastructure.Tests.Configuration;
 /// <summary>Tests the real atomic filesystem boundary only inside isolated temp directories.</summary>
 public sealed class VersionedConfigurationStoreTests
 {
+    [Fact]
+    public async Task OversizedDocumentIsInvalidAndCannotBeReplacedAsMissing()
+    {
+        using TemporaryDirectory directory = new();
+        string path = Path.Combine(directory.Path, "configuration.v2.json");
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        VersionedConfigurationStore store = new(path);
+        await File.WriteAllTextAsync(path, "{}".PadRight(ConfigurationDocument.MaximumBytes + 1), cancellationToken);
+
+        ConfigurationReadResult read = await store.ReadAsync(cancellationToken);
+        ConfigurationCommitResult commit = store.Commit(null, MigrateFixture(), cancellationToken);
+
+        Assert.Equal(ConfigurationReadStatus.Invalid, read.Status);
+        Assert.Equal(ConfigurationCommitStatus.RevisionConflict, commit.Status);
+        Assert.Equal(ConfigurationDocument.MaximumBytes + 1, new FileInfo(path).Length);
+        Assert.False(File.Exists(path + ".bak"));
+    }
+
     /// <summary>Portable and installed locations derive from explicit roots.</summary>
     [Fact]
     public void ApplicationDataModesHaveIndependentRoots()
@@ -21,6 +39,55 @@ public sealed class VersionedConfigurationStoreTests
         Assert.Equal(Path.Combine(applicationRoot, "data", "configuration.v2.json"), portable.ConfigurationFile);
         Assert.Equal(Path.Combine(userRoot, "scrcpy-seamless", "configuration.v2.json"), installed.ConfigurationFile);
         Assert.Throws<ArgumentNullException>(() => ApplicationDataPaths.Resolve(ApplicationDataMode.Installed, applicationRoot));
+    }
+
+    [Fact]
+    public async Task MovingPortableDataToAFreshPackagePreservesConfigurationAndColors()
+    {
+        using TemporaryDirectory directory = new();
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        ApplicationDataPaths previous = ApplicationDataPaths.Resolve(ApplicationDataMode.Portable,
+            Path.Combine(directory.Path, "Old portable package"));
+        string newPackage = Directory.CreateDirectory(Path.Combine(directory.Path, "New portable package")).FullName;
+        ApplicationDataPaths current = ApplicationDataPaths.Resolve(ApplicationDataMode.Portable, newPackage);
+        ConfigurationV2 configuration = MigrateFixture();
+        DesktopPreferences preferences = new()
+        {
+            Appearance = new DesktopAppearancePreferences
+            {
+                Theme = DesktopTheme.Dark,
+                AccentColor = "#60C0FF",
+                BackgroundColor = "#253142",
+                SurfaceColor = "#354152",
+                TextColor = "#F0F5FF",
+            },
+        };
+        ConfigurationCommitResult savedConfiguration = new VersionedConfigurationStore(previous.ConfigurationFile)
+            .Commit(null, configuration, cancellationToken);
+        DesktopPreferencesCommitResult savedPreferences = new VersionedDesktopPreferencesStore(previous.DesktopPreferencesFile)
+            .Commit(null, preferences, cancellationToken);
+        Assert.Equal(ConfigurationCommitStatus.Committed, savedConfiguration.Status);
+        Assert.Equal(DesktopPreferencesCommitStatus.Committed, savedPreferences.Status);
+
+        Directory.Move(previous.Directory, current.Directory);
+
+        ConfigurationReadResult restoredConfiguration = await new VersionedConfigurationStore(current.ConfigurationFile)
+            .ReadAsync(cancellationToken);
+        DesktopPreferencesReadResult restoredPreferences = await new VersionedDesktopPreferencesStore(current.DesktopPreferencesFile)
+            .ReadAsync(cancellationToken);
+        Assert.Equal(ConfigurationReadStatus.Loaded, restoredConfiguration.Status);
+        Assert.Equal(DesktopPreferencesReadStatus.Loaded, restoredPreferences.Status);
+        Assert.Equal(savedConfiguration.Revision, restoredConfiguration.Revision);
+        Assert.Equal(savedPreferences.Revision, restoredPreferences.Revision);
+        DeviceProfile restoredProfile = Assert.Single(restoredConfiguration.Configuration!.Profiles);
+        Assert.Equal(Assert.Single(configuration.Profiles).Id, restoredProfile.Id);
+        Assert.Equal("TEST_DEVICE_01", restoredProfile.UsbIdentity?.Value);
+        DesktopAppearancePreferences restoredAppearance = restoredPreferences.Preferences!.Appearance;
+        Assert.Equal(DesktopTheme.Dark, restoredAppearance.Theme);
+        Assert.Equal("#60C0FF", restoredAppearance.AccentColor);
+        Assert.Equal("#253142", restoredAppearance.BackgroundColor);
+        Assert.Equal("#354152", restoredAppearance.SurfaceColor);
+        Assert.Equal("#F0F5FF", restoredAppearance.TextColor);
     }
 
     /// <summary>Only the exact snapshot revision may be replaced and the old bytes remain backed up.</summary>

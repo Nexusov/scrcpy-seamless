@@ -31,7 +31,7 @@ public sealed record NativeLaunchPreparation(
 public static class NativeLaunchPreflight
 {
     private static readonly HashSet<string> ReconnectIncompatibleSwitches =
-        ["no-window", "no-playback", "no-video", "no-video-playback", "record", "time-limit", "otg"];
+        ["otg"];
     private static readonly HashSet<string> AoaInputOptions = ["keyboard", "mouse", "gamepad"];
 
     /// <summary>Validates a detached persisted snapshot without mutating its options or selecting a device implicitly.</summary>
@@ -40,7 +40,7 @@ public static class NativeLaunchPreflight
         string? revision,
         ProfileId profileId,
         AdbDevice? selectedDevice,
-        SessionId sessionId)
+        SessionId sessionId, string? audioPackage = null, bool startMuted = false)
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
@@ -61,21 +61,26 @@ public static class NativeLaunchPreflight
             return Failed(NativeLaunchFailure.DeviceUnavailable);
         }
 
-        TransportKind? transport = ResolveTransport(profile, selectedDevice.Serial);
+        TransportKind? transport = ResolveTransport(profile, selectedDevice);
 
-        if (transport is null)
+        if (transport is null ||
+            (profile.Connection.PreferredTransport == TransportPreference.UsbOnly &&
+                (selectedDevice.TransportKind != AdbTransportKind.Usb || transport != TransportKind.Usb)) ||
+            (profile.Connection.PreferredTransport == TransportPreference.NetworkOnly &&
+                (selectedDevice.TransportKind != AdbTransportKind.Network || transport != TransportKind.Network)))
         {
             return Failed(NativeLaunchFailure.TargetDoesNotMatchProfile);
         }
 
-        if (!ConnectionPlan.TryCreate(profile, ConnectionPolicy.Default, out ConnectionPlan? plan, out _))
+        if (!ConnectionPlan.TryCreate(profile, ConnectionPolicy.Default, out ConnectionPlan? plan, out _, transport))
         {
             return Failed(NativeLaunchFailure.InvalidConnectionPlan);
         }
 
-        OptionSelectionResult options = OptionSelectionValidator.Evaluate(configuration.Mirroring);
+        OptionSelectionResult options = OptionSelectionValidator.EvaluateForDesktop(configuration.Mirroring);
 
-        if (!options.IsValid)
+        if (!options.IsValid || (audioPackage is not null &&
+            !NativeStartRequest.HasAudioFilter(configuration.Mirroring, audioPackage)))
         {
             return new NativeLaunchPreparation(null, NativeLaunchFailure.UnsupportedOption, options.Diagnostics);
         }
@@ -96,13 +101,21 @@ public static class NativeLaunchPreflight
         }
 
         NativeStartRequest request = new(sessionId, plan, configuration.Mirroring,
-            selectedDevice.Serial, transport.Value, reconnectEndpoint, revision);
+            selectedDevice.Serial, transport.Value, reconnectEndpoint, revision, audioPackage, startMuted);
         return new NativeLaunchPreparation(request, NativeLaunchFailure.None, []);
     }
 
     /// <summary>Matches USB and network selectors independently without treating one as physical identity proof.</summary>
-    private static TransportKind? ResolveTransport(DeviceProfile profile, string serial)
+    private static TransportKind? ResolveTransport(DeviceProfile profile, AdbDevice device)
     {
+        string serial = device.Serial;
+
+        if (device.TransportKind == AdbTransportKind.Network &&
+            profile.MdnsIdentity is { } service && service.MatchesConnectionSelector(serial))
+        {
+            return TransportKind.Network;
+        }
+
         if (profile.UsbIdentity is { } usb && string.Equals(serial, usb.Value, StringComparison.Ordinal))
         {
             return TransportKind.Usb;
@@ -117,20 +130,11 @@ public static class NativeLaunchPreflight
         return null;
     }
 
-    /// <summary>Rejects settings that the current native in-process reconnect explicitly excludes.</summary>
+    /// <summary>Retains USB-only OTG/AOA restrictions after generation recording and deadlines became supported.</summary>
     private static bool HasReconnectIncompatibleOptions(MirroringPreferences mirroring)
     {
         foreach ((string optionId, System.Text.Json.JsonElement value) in mirroring.Options)
         {
-            // Validated numeric zero disables the deadline without bypassing other restrictions.
-            bool disabledTimeLimit = optionId == "time-limit" &&
-                NativeIntegerSyntax.TryParse(value.GetString()!, out int timeLimit) && timeLimit == 0;
-
-            if (disabledTimeLimit)
-            {
-                continue;
-            }
-
             bool enabledSwitch = value.ValueKind == System.Text.Json.JsonValueKind.True ||
                 value.ValueKind == System.Text.Json.JsonValueKind.String && value.GetString()!.Length > 0;
 

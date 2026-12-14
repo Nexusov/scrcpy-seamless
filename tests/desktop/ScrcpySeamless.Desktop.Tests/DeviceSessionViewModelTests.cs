@@ -1,5 +1,7 @@
 using Avalonia.Headless.XUnit;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
+using Avalonia.Controls.Primitives;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using ScrcpySeamless.Core;
@@ -17,6 +19,88 @@ namespace ScrcpySeamless.Desktop.Tests;
 /// <summary>Exercises committed launch, duplicate ownership and shutdown without ADB or a phone.</summary>
 public sealed partial class DeviceSessionViewModelTests
 {
+    [AvaloniaFact]
+    public async Task FirstWifiRouteOffersAnExplicitActionInsteadOfOnlyReportingAvailability()
+    {
+        using Fixture fixture = new();
+        var composition = fixture.CreateComposition("absent-runtime");
+        await composition.InitializeAsync(TestContext.Current.CancellationToken);
+        var devices = composition.Devices;
+        fixture.Gateway.Transport = AdbTransportKind.Network;
+        fixture.Gateway.Selector = "192.0.2.15:37001";
+        devices.AttachLiveServices(new AdbDiscoveryService(fixture.Gateway),
+            new AdbPairingService(fixture.Gateway), action => action());
+        composition.Profiles.AttachObservedDevices(devices);
+        await devices.RefreshAsync(TestContext.Current.CancellationToken);
+        var route = Assert.Single(Assert.Single(devices.PhoneCards).Connections);
+        Assert.Null(devices.SelectedObservedDevice);
+        Assert.Equal("Use Wi-Fi", route.Label);
+        route.Select.Execute(null);
+        Assert.True(devices.ShowProfileStep);
+        Assert.False(File.Exists(composition.DataPaths.ConfigurationFile));
+        Assert.True(devices.CanSavePhone);
+        await devices.SavePhoneAsync();
+        Assert.Null(devices.SavePhoneError);
+        var saved = Assert.Single(composition.Configuration.Draft!.Profiles);
+        Assert.Equal("Synthetic phone", saved.Alias);
+        Assert.Equal(fixture.Gateway.Selector, saved.ConnectionEndpoint?.ToString());
+        Assert.Null(saved.UsbIdentity);
+        Assert.True(File.Exists(composition.DataPaths.ConfigurationFile));
+        Assert.False(composition.Configuration.IsDirty);
+        Assert.Equal(saved.Id, devices.SessionActions!.SelectedLaunchProfile?.Id);
+        Assert.False(devices.HasRunningMirror);
+        await devices.SavePhoneAsync();
+        Assert.Single(composition.Profiles.Profiles);
+        devices.SessionActions.SelectedLaunchProfile = null;
+        fixture.Gateway.Selector = "192.0.2.15:37002";
+        await devices.RefreshAsync(TestContext.Current.CancellationToken);
+        devices.PhoneCards.Single().Connections.Single().Select.Execute(null);
+        Assert.Null(devices.SessionActions.SelectedLaunchProfile);
+        fixture.Gateway.Selector = "192.0.2.15:37001";
+        await devices.RefreshAsync(TestContext.Current.CancellationToken);
+        devices.PhoneCards.Single().Connections.Single().Select.Execute(null);
+        Assert.Equal(saved.Id, devices.SessionActions.SelectedLaunchProfile?.Id);
+        Assert.True(await composition.ShutdownLiveAsync());
+    }
+
+    [AvaloniaFact]
+    public async Task FirstProfileUsesOnlyAnExplicitSelectionAndKeepsUnsavedEdits()
+    {
+        using Fixture fixture = new();
+        var composition = fixture.CreateComposition("absent-runtime");
+        await composition.InitializeAsync(TestContext.Current.CancellationToken);
+        var devices = composition.Devices;
+        var profiles = composition.Profiles;
+        fixture.Gateway.Transport = AdbTransportKind.Usb;
+        devices.AttachLiveServices(new AdbDiscoveryService(fixture.Gateway),
+            new AdbPairingService(fixture.Gateway), action => action());
+        profiles.AttachObservedDevices(devices);
+
+        Assert.Contains("Find a connected phone", devices.ConnectionHint);
+        Assert.Contains("Wi-Fi", devices.ConnectionHint);
+        Assert.False(devices.ShowProfileStep);
+        await devices.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.False(devices.ShowProfileStep);
+        devices.SelectedDeviceChoice = Assert.Single(devices.ObservedDevices);
+        Assert.True(devices.ShowProfileStep);
+        devices.SetupProfilesCommand!.Execute(null);
+        Assert.Same(profiles, composition.Shell.CurrentPage);
+        Assert.True(profiles.IsEditing);
+        Assert.Equal("synthetic-usb", profiles.UsbSerial);
+        Assert.Empty(profiles.ConnectionEndpoint);
+        profiles.Alias = "Demo phone";
+        Assert.False(devices.CanSavePhone);
+        await devices.SavePhoneAsync();
+        Assert.False(File.Exists(composition.DataPaths.ConfigurationFile));
+        composition.Shell.ShowDevices();
+        devices.SetupProfilesCommand.Execute(null);
+        Assert.Equal("Demo phone", profiles.Alias);
+        Assert.False(File.Exists(composition.DataPaths.ConfigurationFile));
+        Assert.True(profiles.TrySaveToDraft());
+        Assert.False(devices.ShowProfileStep);
+        Assert.True(await composition.ShutdownLiveAsync());
+    }
+
     /// <summary>Device runtime requires an explicit absolute path in the normal DEV scope.</summary>
     [Fact]
     public void DeviceRuntimeLaunchOptionCannotEnterPreviewOrImplicitStorageModes()
@@ -60,12 +144,132 @@ public sealed partial class DeviceSessionViewModelTests
         composition.Settings.SearchText = "max-size";
         Assert.Single(composition.Settings.VisibleRows).TextValue = "010";
 
+        composition.Devices.AttachSessionActions(actions);
+        composition.Devices.DoctorOpen = true;
+        Assert.Contains("Save or discard", LaunchGuidance(composition.Devices));
         await actions.MirrorAsync();
 
         Assert.Equal(0, host.Starts);
-        Assert.Contains("Apply or Cancel", actions.Status);
+        Assert.Contains("Save or discard", actions.Status);
         Assert.Equal(committed, File.ReadAllBytes(composition.DataPaths.ConfigurationFile));
     }
+
+    [AvaloniaFact]
+    public async Task NearbyServiceDoesNotOverrideExplicitUsbSelection()
+    {
+        using Fixture fixture = new();
+        var (composition, actions, host) = await fixture.CreatePreparedSessionAsync();
+        fixture.Gateway.Advertised = new("other", AdbServiceKind.Connection, NetworkEndpoint.Parse("other.local:37123"));
+        await composition.Devices.RefreshAsync();
+        Assert.Single(composition.Devices.ConnectionServices);
+        await actions.MirrorAsync();
+        Assert.Equal(1, host.Starts);
+        Assert.Null(host.Request!.ReconnectEndpoint);
+        Assert.True(await actions.StopAsync());
+    }
+
+    [AvaloniaTheory]
+    [InlineData(800, 510)]
+    [InlineData(1280, 800)]
+    public async Task DoctorUsesCurrentSelectionAndDraftWithoutLaunchingOrSaving(int width, int height)
+    {
+        using Fixture fixture = new();
+        var (composition, actions, host) = await fixture.CreatePreparedSessionAsync();
+        var devices = composition.Devices;
+        devices.AttachSessionActions(actions);
+        var window = new MainWindow(composition.Shell) { Width = width, Height = height };
+        window.Show();
+        try
+        {
+            var doctor = Assert.Single(window.GetVisualDescendants()
+                .OfType<ToggleButton>(), view => view.Name == "ConnectionDoctor");
+            Assert.True(doctor.Focus());
+            doctor.IsChecked = true;
+            window.UpdateLayout();
+            Assert.True(devices.DoctorOpen);
+            Assert.InRange(doctor.Bounds.Width, 100, width);
+            Assert.Contains(devices.DoctorRows, row => row.Value.Contains("matches", StringComparison.Ordinal));
+
+            composition.Configuration.Reconnect = false;
+            Assert.True(composition.Configuration.IsDirty);
+            Assert.Contains(devices.DoctorRows, row => row.Value.Contains("Save or discard", StringComparison.Ordinal));
+            composition.Configuration.CancelChanges();
+            Assert.True(composition.Configuration.Reconnect);
+            actions.SelectedLaunchProfile = Assert.Single(actions.ProfileChoices);
+            devices.OpenWirelessSetup();
+            devices.ShowManualConnection();
+            devices.ManualConnectionEndpoint = "other.local:37123";
+            Assert.Contains(devices.DoctorRows, row => row.Value.Contains("differs", StringComparison.Ordinal));
+            devices.CloseWirelessSetup();
+            Assert.Null(devices.SelectedConnectionEndpoint);
+            Assert.False(composition.HasDirtyGroups);
+            Assert.Equal(0, host.Starts);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task MirrorCannotSwitchToAnotherMatchingPairAfterTheClick()
+    {
+        using Fixture fixture = new();
+        WorkspaceScenario scenario = await CreateWorkspaceAsync(fixture);
+        var actions = scenario.Workspace.Entries[0];
+        var devices = scenario.Composition.Devices;
+        devices.AttachSessionActions(actions);
+        devices.DoctorOpen = true;
+        Assert.Contains("matches", LaunchGuidance(devices));
+
+        Task launch = actions.MirrorAsync();
+        devices.SelectedDeviceChoice = devices.ObservedDevices[1];
+        actions.SelectedLaunchProfile = actions.ProfileChoices[1];
+        await launch;
+
+        Assert.Equal(0, scenario.Hosts[0].Starts);
+        Assert.Contains("changed during launch", actions.Status);
+        Assert.Contains("matches", LaunchGuidance(devices));
+        await actions.MirrorAsync();
+        Assert.Equal("synthetic-b", scenario.Hosts[0].Request!.SelectedAdbSerial);
+        Assert.True(await scenario.Workspace.ShutdownAsync());
+    }
+
+    [AvaloniaFact]
+    public async Task DoctorAndMirrorRejectTheSameMismatchedTransport()
+    {
+        using Fixture fixture = new();
+        WorkspaceScenario scenario = await CreateWorkspaceAsync(fixture);
+        var actions = scenario.Workspace.Entries[0];
+        var devices = scenario.Composition.Devices;
+        devices.AttachSessionActions(actions);
+        devices.DoctorOpen = true;
+        devices.SelectedDeviceChoice = devices.ObservedDevices[1];
+
+        Assert.Contains("does not match", LaunchGuidance(devices));
+        await actions.MirrorAsync();
+        Assert.Contains(nameof(NativeLaunchFailure.TargetDoesNotMatchProfile), actions.Status);
+        Assert.Equal(0, scenario.Hosts[0].Starts);
+    }
+
+    [AvaloniaFact]
+    public async Task OnlyMirrorChecksForAChangedCommittedRevision()
+    {
+        using Fixture fixture = new();
+        var (composition, actions, host) = await fixture.CreatePreparedSessionAsync();
+        composition.Devices.AttachSessionActions(actions);
+        composition.Devices.DoctorOpen = true;
+        File.AppendAllText(composition.DataPaths.ConfigurationFile, Environment.NewLine);
+
+        Assert.Contains("matches", LaunchGuidance(composition.Devices));
+        await actions.MirrorAsync();
+        Assert.Contains("Reload them in Settings", actions.Status);
+        Assert.Equal(0, host.Starts);
+        Assert.False(actions.HasOwnedSession);
+    }
+
+    private static string LaunchGuidance(DevicesViewModel devices) =>
+        Assert.Single(devices.DoctorRows, row => row.AutomationId == "doctor.launch").Value;
 
     /// <summary>A newly chosen Wi-Fi endpoint cannot silently override the saved reconnect target.</summary>
     [AvaloniaFact]
@@ -78,10 +282,13 @@ public sealed partial class DeviceSessionViewModelTests
         composition.Devices.ShowManualConnection();
         composition.Devices.ManualConnectionEndpoint = "phone.local:38211";
 
+        composition.Devices.AttachSessionActions(actions);
+        composition.Devices.DoctorOpen = true;
+        Assert.Contains("differs", LaunchGuidance(composition.Devices));
         await actions.MirrorAsync();
 
         Assert.Equal(0, host.Starts);
-        Assert.Contains("differs from the saved profile", actions.Status);
+        Assert.Equal(new PresentationText().Get("doctor.endpoint"), actions.Status);
     }
 
     /// <summary>A selected committed profile starts once, remains owned and stops once.</summary>
@@ -849,12 +1056,15 @@ public sealed partial class DeviceSessionViewModelTests
     /// <summary>Returns one eligible synthetic transport without running ADB.</summary>
     private sealed class FakeGateway : IAdbGateway
     {
+        public string Selector { get; set; } = "synthetic-usb";
+        public AdbTransportKind Transport { get; set; } = AdbTransportKind.Unknown;
+        public AdbMdnsService? Advertised { get; set; }
         public TaskCompletionSource? ServicesRelease { get; set; }
         public TaskCompletionSource? ServicesEntered { get; set; }
 
         public Task<AdbResult<IReadOnlyList<AdbDevice>>> GetDevicesAsync(CancellationToken cancellationToken) =>
             Task.FromResult(AdbResult<IReadOnlyList<AdbDevice>>.Success(
-                [new AdbDevice("synthetic-usb", AdbDeviceState.Device, "Synthetic phone")]));
+                [new AdbDevice(Selector, AdbDeviceState.Device, "Synthetic phone", Transport)]));
         public async Task<AdbResult<IReadOnlyList<AdbMdnsService>>> GetServicesAsync(CancellationToken cancellationToken)
         {
             ServicesEntered?.TrySetResult();
@@ -864,7 +1074,7 @@ public sealed partial class DeviceSessionViewModelTests
                 await ServicesRelease.Task;
             }
 
-            return AdbResult<IReadOnlyList<AdbMdnsService>>.Success([]);
+            return AdbResult<IReadOnlyList<AdbMdnsService>>.Success(Advertised is null ? [] : [Advertised]);
         }
         public Task<AdbResult<bool>> PairAsync(NetworkEndpoint endpoint, string code, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Pairing is not part of this fixture.");
@@ -972,11 +1182,12 @@ public sealed partial class DeviceSessionViewModelTests
         public bool FailStopAfterExit { get; set; }
 
         public async Task EmitAsync(ulong sequence, NativeLifecycleEventType eventType,
-            ConnectionAttemptId? attempt = null, NativeLifecycleReason reason = NativeLifecycleReason.None)
+            ConnectionAttemptId? attempt = null, NativeLifecycleReason reason = NativeLifecycleReason.None,
+            NativeLifecycleSubsystem subsystem = NativeLifecycleSubsystem.Connection)
         {
             NativeLifecycleObservation observation = new(SessionId, sequence,
                 new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), sequence, attempt,
-                NativeLifecycleSubsystem.Connection, eventType, reason, NativeLifecycleError.None);
+                subsystem, eventType, reason, NativeLifecycleError.None);
             await lifecycle.Writer.WriteAsync(observation, TestContext.Current.CancellationToken);
         }
 

@@ -76,7 +76,7 @@ layout on the device to match that of the computer.
 
 The configuration page can be opened in one of the following ways:
  - from the scrcpy window (when `uhid` or `aoa` is used), by pressing
-   <kbd>MOD</kbd>+<kbd>k</kbd> (see [shortcuts](shortcuts.md))
+   <kbd>ALT</kbd>+<kbd>k</kbd> (see [shortcuts](shortcuts.md))
  - from the device, in Settings → System → Languages and input → Physical
    devices
  - from a terminal on the computer, by executing `adb shell am start -a

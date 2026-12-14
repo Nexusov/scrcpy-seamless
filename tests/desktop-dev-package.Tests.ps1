@@ -7,8 +7,8 @@ $packager = Join-Path $repositoryDirectory 'scripts\package-desktop-device-dev.p
 $sourceSha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 $runtimeNames = @(
     'scrcpy.exe', 'scrcpy-server', 'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll',
-    'SDL3.dll', 'avcodec-62.dll', 'avformat-62.dll', 'avutil-60.dll',
-    'swresample-6.dll', 'scrcpy.png', 'disconnected.png'
+    'SDL3.dll', 'avcodec-63.dll', 'avformat-63.dll', 'avutil-61.dll',
+    'swresample-7.dll', 'scrcpy.png', 'disconnected.png'
 )
 $noticeNames = @(
     'Android-Platform-Tools-NOTICE.txt', 'dav1d-COPYING.txt',
@@ -23,7 +23,7 @@ $fixtureRoot = Join-Path ([IO.Path]::GetTempPath()) ('scrcpy desktop package tes
 
 # Build only synthetic bytes; no test invokes ADB, native mirroring or a published Desktop executable.
 function New-SyntheticPackage {
-    param([string]$Directory)
+    param([string]$Directory, [switch]$LegacyAbi)
 
     New-Item -ItemType Directory -Path (Join-Path $Directory 'runtime'), (Join-Path $Directory 'licenses') -Force | Out-Null
     foreach ($name in @('ScrcpySeamless.Desktop.exe', 'ScrcpySeamless.Desktop.dll',
@@ -40,7 +40,14 @@ function New-SyntheticPackage {
     $hashes = [ordered]@{}
     $origins = [ordered]@{}
 
-    foreach ($name in $runtimeNames) {
+    $names = $runtimeNames
+
+    if ($LegacyAbi) {
+        $names = $runtimeNames -replace 'avcodec-63', 'avcodec-62' -replace 'avformat-63', 'avformat-62' `
+            -replace 'avutil-61', 'avutil-60' -replace 'swresample-7', 'swresample-6'
+    }
+
+    foreach ($name in $names) {
         $path = Join-Path $Directory ('runtime\' + $name)
         Set-Content -LiteralPath $path -Value ('synthetic:' + $name) -Encoding UTF8
         $hashes[$name] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -74,6 +81,38 @@ function Assert-RejectedPackage {
     if (-not $rejected -or (Test-Path -LiteralPath $Archive)) {
         throw 'Unsafe synthetic Desktop DEV package was accepted.'
     }
+}
+
+# Model an archive already produced by older tools, without running old binaries.
+function New-HistoricalSyntheticArchive {
+    param([string]$Directory, [string]$Archive)
+
+    $files = [string[]]@(Get-ChildItem -LiteralPath $Directory -File -Recurse |
+        Where-Object { $_.Name -ne 'dev-package-manifest.json' } |
+        ForEach-Object { $_.FullName.Substring($Directory.Length).TrimStart('\', '/').Replace('\', '/') })
+    [Array]::Sort($files, [StringComparer]::Ordinal)
+    $hashes = [ordered]@{}
+
+    foreach ($name in $files) {
+        $hashes[$name] = (Get-FileHash -LiteralPath (Join-Path $Directory $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+
+    [ordered]@{ SchemaVersion = 1; SourceSha = $sourceSha; Files = $hashes } |
+        ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $Directory 'dev-package-manifest.json') -Encoding UTF8
+    $zip = [IO.Compression.ZipFile]::Open($Archive, [IO.Compression.ZipArchiveMode]::Create)
+
+    try {
+        foreach ($name in @($files) + 'dev-package-manifest.json') {
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,
+                (Join-Path $Directory $name), $name) | Out-Null
+        }
+    }
+    finally {
+        $zip.Dispose()
+    }
+
+    $hash = (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$hash  $([IO.Path]::GetFileName($Archive))" | Set-Content -LiteralPath ($Archive + '.sha256') -Encoding Ascii
 }
 
 New-Item -ItemType Directory -Path $fixtureRoot | Out-Null
@@ -110,7 +149,7 @@ try {
     Assert-RejectedPackage -Directory $missingNotice -Archive (Join-Path $fixtureRoot 'notice.zip')
 
     $legacyRuntime = Join-Path $fixtureRoot 'legacy runtime'
-    New-SyntheticPackage -Directory $legacyRuntime
+    New-SyntheticPackage -Directory $legacyRuntime -LegacyAbi
     $legacyManifestPath = Join-Path $legacyRuntime 'runtime\runtime-dev-manifest.json'
     $legacyManifest = Get-Content -LiteralPath $legacyManifestPath -Raw | ConvertFrom-Json
     $legacyManifest.PSObject.Properties.Remove('MachineContract')
@@ -145,6 +184,74 @@ try {
     $legacyArchiveHash = (Get-FileHash -LiteralPath $legacyArchive -Algorithm SHA256).Hash.ToLowerInvariant()
     "$legacyArchiveHash  archived legacy.zip" | Set-Content -LiteralPath ($legacyArchive + '.sha256') -Encoding Ascii
     & $packager -SourceSha $sourceSha -ArchivePath $legacyArchive -VerifyOnly | Out-Null
+
+    foreach ($versionCase in @('missing', 'zero', 'future', 'null', 'text')) {
+        $oldMachine = Join-Path $fixtureRoot ('machine bootstrap ' + $versionCase)
+        New-SyntheticPackage -Directory $oldMachine
+        $oldManifestPath = Join-Path $oldMachine 'runtime\runtime-dev-manifest.json'
+        $oldManifest = Get-Content -LiteralPath $oldManifestPath -Raw | ConvertFrom-Json
+        $oldManifest.MachineContract.PSObject.Properties.Remove('ConnectionPlanVersion')
+        $oldManifest.MachineContract.PSObject.Properties.Remove('ShortcutBindingsVersion')
+
+        if ($versionCase -ne 'missing') {
+            $value = switch ($versionCase) {
+                'zero' { 0 }
+                'future' { 2 }
+                'null' { $null }
+                'text' { '1' }
+            }
+            $oldManifest.MachineContract | Add-Member -NotePropertyName 'ConnectionPlanVersion' -NotePropertyValue $value
+        }
+
+        $oldManifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $oldManifestPath -Encoding UTF8
+        Assert-RejectedPackage -Directory $oldMachine -Archive (Join-Path $fixtureRoot ('new-machine-' + $versionCase + '.zip'))
+
+        if ($versionCase -eq 'missing') {
+            $oldArchive = Join-Path $fixtureRoot 'historical four-field machine.zip'
+            New-HistoricalSyntheticArchive -Directory $oldMachine -Archive $oldArchive
+            $unchangedPaths = @($oldArchive, ($oldArchive + '.sha256'), $oldManifestPath)
+            $before = @($unchangedPaths | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash })
+            & $packager -SourceSha $sourceSha -ArchivePath $oldArchive -VerifyOnly | Out-Null
+
+            for ($index = 0; $index -lt $unchangedPaths.Count; $index++) {
+                if ((Get-FileHash -LiteralPath $unchangedPaths[$index] -Algorithm SHA256).Hash -cne $before[$index]) {
+                    throw 'Read-only historical machine verification changed retained bytes.'
+                }
+            }
+        }
+    }
+
+    foreach ($versionCase in @('missing', 'zero', 'future', 'null', 'text')) {
+        $oldMachine = Join-Path $fixtureRoot ('shortcut bootstrap ' + $versionCase)
+        New-SyntheticPackage -Directory $oldMachine
+        $oldManifestPath = Join-Path $oldMachine 'runtime\runtime-dev-manifest.json'
+        $oldManifest = Get-Content -LiteralPath $oldManifestPath -Raw | ConvertFrom-Json
+        $oldManifest.MachineContract.PSObject.Properties.Remove('ShortcutBindingsVersion')
+
+        if ($versionCase -ne 'missing') {
+            $value = switch ($versionCase) {
+                'zero' { 0 }
+                'future' { 2 }
+                'null' { $null }
+                'text' { '1' }
+            }
+            $oldManifest.MachineContract | Add-Member -NotePropertyName 'ShortcutBindingsVersion' -NotePropertyValue $value
+        }
+
+        $oldManifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $oldManifestPath -Encoding UTF8
+        Assert-RejectedPackage -Directory $oldMachine -Archive (Join-Path $fixtureRoot ('new-shortcut-' + $versionCase + '.zip'))
+
+        if ($versionCase -eq 'missing') {
+            $oldArchive = Join-Path $fixtureRoot 'historical five-field machine.zip'
+            New-HistoricalSyntheticArchive -Directory $oldMachine -Archive $oldArchive
+            $before = (Get-FileHash -LiteralPath $oldArchive -Algorithm SHA256).Hash
+            & $packager -SourceSha $sourceSha -ArchivePath $oldArchive -VerifyOnly | Out-Null
+
+            if ((Get-FileHash -LiteralPath $oldArchive -Algorithm SHA256).Hash -cne $before) {
+                throw 'Read-only historical five-field verification changed retained archive bytes.'
+            }
+        }
+    }
 
     $falseClaim = Join-Path $fixtureRoot 'false machine claim'
     New-SyntheticPackage -Directory $falseClaim

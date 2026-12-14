@@ -1,5 +1,7 @@
 #include "audio_player.h"
 
+#include <string.h>
+
 #include "util/log.h"
 #include "util/memory.h"
 #include "SDL3/SDL_hints.h"
@@ -27,6 +29,11 @@ sc_audio_player_stream_callback(void *userdata, SDL_AudioStream *stream,
         sc_audio_regulator_pull(&ap->audioreg, ap->aout_buffer,
                                 out_samples);
 
+        // Drain even while muted so unmuting never replays buffered PCM.
+        if (ap->muted && atomic_load_explicit(ap->muted, memory_order_relaxed)) {
+            memset(ap->aout_buffer, 0, chunk_size);
+        }
+
         assert(chunk_size <= len);
         len -= chunk_size;
         bool ok =
@@ -35,6 +42,7 @@ sc_audio_player_stream_callback(void *userdata, SDL_AudioStream *stream,
             LOGW("Audio stream error: %s", SDL_GetError());
             return;
         }
+        ap->samples_submitted += out_samples;
     }
 }
 
@@ -131,6 +139,7 @@ sc_audio_player_frame_sink_open(struct sc_frame_sink *sink,
         return false;
     }
 
+    ap->playback_started = true;
     return true;
 }
 
@@ -155,6 +164,9 @@ sc_audio_player_init(struct sc_audio_player *ap, sc_tick target_buffering,
                      sc_tick output_buffer_duration) {
     ap->target_buffering_delay = target_buffering;
     ap->output_buffer_duration = output_buffer_duration;
+    ap->playback_started = false;
+    ap->muted = NULL;
+    ap->samples_submitted = 0;
 
     static const struct sc_frame_sink_ops ops = {
         .open = sc_audio_player_frame_sink_open,

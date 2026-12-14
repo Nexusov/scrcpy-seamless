@@ -3,48 +3,149 @@
              xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
              x:Class="ScrcpySeamless.Desktop.Views.DesktopPreferencesView"
              x:DataType="vm:DesktopPreferencesViewModel">
-  <Grid RowDefinitions="Auto,*,Auto"
+  <UserControl.Styles>
+    <Style Selector="Border.colorSwatch">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TextMutedBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="*,Auto"
         RowSpacing="{DynamicResource SectionGap}">
-    <StackPanel Grid.Row="0" Spacing="5">
-      <TextBlock Classes="pageTitle" Text="{Binding Title}" TextWrapping="Wrap" />
-      <TextBlock Classes="muted" Text="{Binding Subtitle}" />
-      <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}"
-                 TextWrapping="Wrap" AutomationProperties.AutomationId="preferences.status" />
-      <TextBlock Text="{Binding ValidationMessage}" IsVisible="{Binding HasValidation}"
-                 Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap"
-                 AutomationProperties.AutomationId="preferences.validation" />
-    </StackPanel>
-
-    <ScrollViewer Name="PreferencesScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Spacing="18" IsEnabled="{Binding CanEdit}">
-        <Border Classes="card">
-          <StackPanel Spacing="12">
-            <TextBlock Classes="sectionTitle" Text="{Binding AppearanceLabel}" />
-            <TextBlock Text="{Binding ThemeLabel}" />
-            <ComboBox ItemsSource="{Binding ThemeChoices}" SelectedItem="{Binding Theme, Mode=TwoWay}"
-                      AutomationProperties.AutomationId="preferences.theme"
-                      AutomationProperties.Name="{Binding ThemeLabel}" />
-            <TextBlock Text="{Binding AccentLabel}" />
-            <TextBox Text="{Binding AccentColor, Mode=TwoWay}" PlaceholderText="#RRGGBB"
-                     AutomationProperties.AutomationId="preferences.accent"
-                     AutomationProperties.Name="{Binding AccentLabel}" />
+    <ScrollViewer Name="PreferencesScroll" Grid.Row="0" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="18">
+        <ContentControl Content="{Binding Languages}" HorizontalContentAlignment="Stretch">
+          <ContentControl.ContentTemplate>
+            <DataTemplate x:DataType="vm:LanguageSettingsViewModel">
+              <Border Classes="card">
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="sectionTitle" Text="{Binding Title}" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Current}" IsVisible="{Binding ShowCurrent}" TextWrapping="Wrap" />
+                  <WrapPanel ItemSpacing="10" LineSpacing="6" IsVisible="{Binding !Confirming}">
+                    <ComboBox ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
+                              DropDownOpened="OnLanguageListOpened"
+                              MinWidth="172" IsEnabled="{Binding !Busy}"
+                              AutomationProperties.AutomationId="language.choice"
+                              AutomationProperties.Name="{Binding ChooseLabel}">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LanguageRow">
+                          <StackPanel Orientation="Horizontal" Spacing="8" ToolTip.Tip="{Binding State}">
+                            <TextBlock Text="{Binding Pack.Name}" />
+                            <PathIcon IsVisible="{Binding Downloaded}" Width="14" Height="16"
+                                      AutomationProperties.Name="{Binding State}" Foreground="{DynamicResource AccentBrush}"
+                                      Data="{StaticResource DownloadedLanguageIcon}" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Command="{Binding UseCommand}" IsVisible="{Binding CanUse}" AutomationProperties.Name="{Binding UseLabel}"
+                            AutomationProperties.AutomationId="language.use">
+                      <TextBlock Text="{Binding UseLabel}" TextWrapping="Wrap" />
+                    </Button>
+                    <Button Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}" AutomationProperties.Name="{Binding RemoveLabel}">
+                      <TextBlock Text="{Binding RemoveLabel}" TextWrapping="Wrap" />
+                    </Button>
+                    <Button Command="{Binding CancelCommand}" Content="{Binding CancelLabel}" IsVisible="{Binding Busy}" />
+                    <TextBlock Text="{Binding State}" Classes="muted" VerticalAlignment="Center"
+                               IsVisible="{Binding !Busy}" TextWrapping="Wrap" />
+                  </WrapPanel>
+                  <StackPanel IsVisible="{Binding Confirming}" Spacing="6">
+                    <TextBlock Text="{Binding ConfirmText}" TextWrapping="Wrap" />
+                    <WrapPanel ItemSpacing="10" LineSpacing="6">
+                      <Button Command="{Binding ConfirmCommand}" Content="{Binding ConfirmLabel}" />
+                      <Button Command="{Binding KeepCommand}" Content="{Binding CancelLabel}" />
+                    </WrapPanel>
+                  </StackPanel>
+                  <ProgressBar Value="{Binding Progress}" Maximum="100" IsVisible="{Binding Busy}"
+                               AutomationProperties.Name="{Binding Status}" />
+                  <TextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" TextWrapping="Wrap"
+                             AutomationProperties.LiveSetting="Polite" />
+                  <TextBlock Classes="muted" Text="{Binding Hint}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ContentControl.ContentTemplate>
+        </ContentControl>
+        <TextBlock Classes="muted" Text="{Binding Subtitle}" TextWrapping="Wrap" />
+        <Border Classes="card" IsEnabled="{Binding CanEdit}">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="sectionTitle" Text="{Binding Title}" />
+            <WrapPanel ItemSpacing="20" LineSpacing="8">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding ThemeLabel}" />
+                <ComboBox ItemsSource="{Binding ThemeChoices}" SelectedIndex="{Binding ThemeIndex, Mode=TwoWay}"
+                          AutomationProperties.AutomationId="preferences.theme"
+                          AutomationProperties.Name="{Binding ThemeLabel}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LocalizedChoice">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding ScaleLabel}" TextWrapping="Wrap" />
+                <ComboBox ItemsSource="{Binding ScaleChoices}" SelectedItem="{Binding ScalePercent, Mode=TwoWay}"
+                          AutomationProperties.AutomationId="preferences.scale"
+                          AutomationProperties.Name="{Binding ScaleLabel}" />
+              </StackPanel>
+            </WrapPanel>
             <TextBlock Text="{Binding FontLabel}" />
-            <TextBox Text="{Binding FontFamily, Mode=TwoWay}" PlaceholderText="System default"
+            <TextBox Text="{Binding FontFamily, Mode=TwoWay}" PlaceholderText="{Binding DefaultLabel}"
                      AutomationProperties.AutomationId="preferences.font"
                      AutomationProperties.Name="{Binding FontLabel}" />
+            <TextBlock Text="{Binding DefaultHint}" Classes="muted" />
             <TextBlock Text="{Binding FontSubstitutionMessage}" IsVisible="{Binding HasFontSubstitution}"
                        Classes="muted" AutomationProperties.AutomationId="preferences.fontFallback" />
-            <TextBlock Text="{Binding ScaleLabel}" />
-            <ComboBox ItemsSource="{Binding ScaleChoices}" SelectedItem="{Binding ScalePercent, Mode=TwoWay}"
-                      AutomationProperties.AutomationId="preferences.scale"
-                      AutomationProperties.Name="{Binding ScaleLabel}" />
-            <TextBlock Text="{Binding DefaultHint}" Classes="muted" />
+            <CheckBox Name="ShowMirrorTools" IsChecked="{Binding ShowMirrorToolsOnStart, Mode=TwoWay}"
+                      AutomationProperties.AutomationId="preferences.showMirrorTools"
+                      AutomationProperties.Name="{Binding MirrorToolsLabel}">
+              <TextBlock Text="{Binding MirrorToolsLabel}" TextWrapping="Wrap" />
+            </CheckBox>
+          </StackPanel>
+        </Border>
+        <Border Classes="card" IsEnabled="{Binding CanEdit}">
+          <StackPanel Spacing="12">
+            <TextBlock Classes="sectionTitle" Text="{Binding AppearanceLabel}" />
+            <TextBlock Text="{Binding PaletteHint}" Classes="muted" />
+            <TextBlock Text="{Binding AccentLabel}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Text="{Binding AccentColor, Mode=TwoWay}" PlaceholderText="#RRGGBB"
+                       AutomationProperties.AutomationId="preferences.accent"
+                       AutomationProperties.Name="{Binding AccentLabel}" />
+              <Border Name="AccentSwatch" Grid.Column="1" Classes="colorSwatch" Background="{DynamicResource AccentBrush}" />
+            </Grid>
+            <TextBlock Text="{Binding BackgroundLabel}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Text="{Binding BackgroundColor, Mode=TwoWay}" PlaceholderText="#RRGGBB"
+                       AutomationProperties.AutomationId="preferences.background"
+                       AutomationProperties.Name="{Binding BackgroundLabel}" />
+              <Border Name="BackgroundSwatch" Grid.Column="1" Classes="colorSwatch" Background="{DynamicResource CanvasBrush}" />
+            </Grid>
+            <TextBlock Text="{Binding SurfaceLabel}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Text="{Binding SurfaceColor, Mode=TwoWay}" PlaceholderText="#RRGGBB"
+                       AutomationProperties.AutomationId="preferences.surface"
+                       AutomationProperties.Name="{Binding SurfaceLabel}" />
+              <Border Name="SurfaceSwatch" Grid.Column="1" Classes="colorSwatch" Background="{DynamicResource SurfaceBrush}" />
+            </Grid>
+            <TextBlock Text="{Binding TextColorLabel}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Text="{Binding TextColor, Mode=TwoWay}" PlaceholderText="#RRGGBB"
+                       AutomationProperties.AutomationId="preferences.textColor"
+                       AutomationProperties.Name="{Binding TextColorLabel}" />
+              <Border Name="TextSwatch" Grid.Column="1" Classes="colorSwatch" Background="{DynamicResource TextPrimaryBrush}" />
+            </Grid>
           </StackPanel>
         </Border>
 
-        <Border Classes="card">
+        <Border Classes="card" IsEnabled="{Binding CanEdit}">
           <StackPanel Spacing="12">
             <TextBlock Classes="sectionTitle" Text="{Binding ShortcutsLabel}" />
+            <TextBlock Text="{Binding UnboundHint}" Classes="muted" />
             <TextBlock Text="{Binding FocusSearchLabel}" />
             <TextBox Text="{Binding FocusSearchBinding, Mode=TwoWay}"
                      AutomationProperties.AutomationId="preferences.focusSearch"
@@ -57,25 +158,37 @@
             <TextBox Text="{Binding ShowSettingsBinding, Mode=TwoWay}"
                      AutomationProperties.AutomationId="preferences.showSettings"
                      AutomationProperties.Name="{Binding ShowSettingsLabel}" />
-            <TextBlock Text="{Binding UnboundHint}" Classes="muted" />
           </StackPanel>
         </Border>
+        <WrapPanel>
+          <Button Content="{Binding ResetLabel}" Command="{Binding ResetCommand}"
+                  IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="preferences.reset"
+                  AutomationProperties.Name="{Binding ResetLabel}" Margin="0,0,8,8" />
+          <Button Content="{Binding ReloadLabel}" Click="OnReloadClicked"
+                  IsEnabled="{Binding CanReload}" AutomationProperties.AutomationId="preferences.reload"
+                  AutomationProperties.Name="{Binding ReloadLabel}" Margin="0,0,8,8" />
+        </WrapPanel>
       </StackPanel>
     </ScrollViewer>
 
-    <WrapPanel Grid.Row="2" Orientation="Horizontal">
-      <Button Name="PreferencesApply" Content="{Binding ApplyLabel}" Click="OnApplyClicked"
-              IsEnabled="{Binding CanApply}" AutomationProperties.AutomationId="preferences.apply"
-              AutomationProperties.Name="{Binding ApplyLabel}" Margin="0,0,8,8" />
-      <Button Content="{Binding CancelLabel}" Command="{Binding CancelCommand}"
-              IsEnabled="{Binding CanCancel}" AutomationProperties.AutomationId="preferences.cancel"
-              AutomationProperties.Name="{Binding CancelLabel}" Margin="0,0,8,8" />
-      <Button Content="{Binding ResetLabel}" Command="{Binding ResetCommand}"
-              IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="preferences.reset"
-              AutomationProperties.Name="{Binding ResetLabel}" Margin="0,0,8,8" />
-      <Button Content="{Binding ReloadLabel}" Click="OnReloadClicked"
-              IsEnabled="{Binding CanReload}" AutomationProperties.AutomationId="preferences.reload"
-              AutomationProperties.Name="{Binding ReloadLabel}" Margin="0,0,8,8" />
-    </WrapPanel>
+    <StackPanel Grid.Row="1">
+      <ScrollViewer MaxHeight="64" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+          <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}"
+                     TextWrapping="Wrap" AutomationProperties.AutomationId="preferences.status" />
+          <TextBlock Text="{Binding ValidationMessage}" IsVisible="{Binding HasValidation}"
+                     Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap"
+                     AutomationProperties.AutomationId="preferences.validation" />
+        </StackPanel>
+      </ScrollViewer>
+      <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="4">
+        <Button Name="PreferencesApply" FontWeight="SemiBold" Content="{Binding ApplyLabel}" Click="OnApplyClicked"
+                IsEnabled="{Binding CanApply}" AutomationProperties.AutomationId="preferences.apply"
+                AutomationProperties.Name="{Binding ApplyLabel}" />
+        <Button Content="{Binding CancelLabel}" Command="{Binding CancelCommand}"
+                IsEnabled="{Binding CanCancel}" AutomationProperties.AutomationId="preferences.cancel"
+                AutomationProperties.Name="{Binding CancelLabel}" />
+      </WrapPanel>
+    </StackPanel>
   </Grid>
 </UserControl>

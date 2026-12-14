@@ -1,5 +1,4 @@
 using ScrcpySeamless.Core.Application.NativeHost;
-using ScrcpySeamless.Infrastructure.NativeHost;
 
 namespace ScrcpySeamless.Desktop.Presentation;
 
@@ -29,7 +28,7 @@ public sealed record SessionCleanupEvidence(
     SessionCleanupIntent Intent,
     SessionCleanupState State,
     SessionStopCallState StopCallState,
-    MachineNativeSession.StopFailure? StopFailure,
+    NativeStopFailure? StopFailure,
     SessionCleanupFailureCategory FailureCategory,
     bool? ExactChildExitObserved,
     bool OwnershipReleased,

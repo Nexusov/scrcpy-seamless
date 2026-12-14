@@ -5,7 +5,9 @@
 #include <string.h>
 
 #include "adb/adb.h"
+#include "controller.h"
 #include "util/log.h"
+#include "util/utf8.h"
 
 #define DEFAULT_PUSH_TARGET "/sdcard/Download/"
 
@@ -15,7 +17,8 @@ sc_file_pusher_request_destroy(struct sc_file_pusher_request *req) {
 }
 
 bool
-sc_file_pusher_init(struct sc_file_pusher *fp, const char *serial,
+sc_file_pusher_init(struct sc_file_pusher *fp, struct sc_controller *controller,
+                    const char *serial,
                     const char *push_target) {
     assert(serial);
 
@@ -54,6 +57,7 @@ sc_file_pusher_init(struct sc_file_pusher *fp, const char *serial,
     fp->stopped = false;
 
     fp->push_target = push_target ? push_target : DEFAULT_PUSH_TARGET;
+    fp->controller = controller;
 
     return true;
 }
@@ -70,6 +74,9 @@ sc_file_pusher_destroy(struct sc_file_pusher *fp) {
         assert(req);
         sc_file_pusher_request_destroy(req);
     }
+
+    // Release queue backing after the joined worker and all owned requests.
+    sc_vecdeque_destroy(&fp->queue);
 }
 
 bool
@@ -106,6 +113,35 @@ sc_file_pusher_request(struct sc_file_pusher *fp,
     sc_mutex_unlock(&fp->mutex);
 
     return true;
+}
+
+static void
+request_media_scan(struct sc_file_pusher *fp) {
+    if (!fp->controller) {
+        return;
+    }
+
+    size_t length = strlen(fp->push_target);
+    if (!length || length > SC_CONTROL_MSG_SCAN_FILE_PATH_MAX_LENGTH
+            || !sc_utf8_validate_text((const uint8_t *) fp->push_target, length)) {
+        LOGW("Media scan skipped because the destination is not a valid protocol path");
+        return;
+    }
+
+    char *path = strdup(fp->push_target);
+    if (!path) {
+        LOG_OOM();
+        return;
+    }
+
+    struct sc_control_msg message = {
+        .type = SC_CONTROL_MSG_TYPE_SCAN_FILE,
+        .scan_file = {.path = path},
+    };
+    if (!sc_controller_push_msg(fp->controller, &message)) {
+        free(path);
+        LOGD("Media scan request was not queued");
+    }
 }
 
 static int
@@ -147,6 +183,7 @@ run_file_pusher(void *data) {
             bool ok = sc_adb_push(intr, serial, req.file, push_target, 0);
             if (ok) {
                 LOGI("%s successfully pushed to %s", req.file, push_target);
+                request_media_scan(fp);
             } else {
                 LOGE("Failed to push %s to %s", req.file, push_target);
             }

@@ -7,6 +7,46 @@ namespace ScrcpySeamless.Infrastructure.Tests.Configuration;
 /// <summary>Exercises the separate Desktop preferences document through real temporary files.</summary>
 public sealed class VersionedDesktopPreferencesStoreTests
 {
+    [Fact]
+    public async Task LoadsExistingAppearanceWithoutRewritingItOrRequiringNewPaletteFields()
+    {
+        using TemporaryDirectory directory = new();
+        string path = Path.Combine(directory.Path, "desktop-preferences.json");
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        const string saved = """
+            {"SchemaVersion":1,"Appearance":{"Theme":"Dark","AccentColor":"#1166AA","FontFamily":null,"ScalePercent":125},"Shortcuts":{"Bindings":{}}}
+            """;
+        await File.WriteAllTextAsync(path, saved, cancellationToken);
+        VersionedDesktopPreferencesStore store = new(path);
+
+        DesktopPreferencesReadResult result = await store.ReadAsync(cancellationToken);
+
+        Assert.Equal(DesktopPreferencesReadStatus.Loaded, result.Status);
+        Assert.Equal("#1166AA", result.Preferences!.Appearance.AccentColor);
+        Assert.Null(result.Preferences.Appearance.BackgroundColor);
+        Assert.Null(result.Preferences.Appearance.SurfaceColor);
+        Assert.Null(result.Preferences.Appearance.TextColor);
+        Assert.Equal(saved, await File.ReadAllTextAsync(path, cancellationToken));
+    }
+
+    [Fact]
+    public async Task OversizedExistingPreferencesArePreserved()
+    {
+        using TemporaryDirectory directory = new();
+        string path = Path.Combine(directory.Path, "desktop-preferences.json");
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        VersionedDesktopPreferencesStore store = new(path);
+        await File.WriteAllTextAsync(path, "{}".PadRight(ConfigurationDocument.MaximumBytes + 1), cancellationToken);
+
+        DesktopPreferencesReadResult read = await store.ReadAsync(cancellationToken);
+        DesktopPreferencesCommitResult commit = store.Commit(null, new DesktopPreferences(), cancellationToken);
+
+        Assert.Equal(DesktopPreferencesReadStatus.Invalid, read.Status);
+        Assert.Equal(DesktopPreferencesCommitStatus.InvalidExistingDocument, commit.Status);
+        Assert.Equal(ConfigurationDocument.MaximumBytes + 1, new FileInfo(path).Length);
+        Assert.False(File.Exists(path + ".bak"));
+    }
+
     /// <summary>Missing preferences use safe defaults without creating a directory or document.</summary>
     [Fact]
     public async Task MissingPreferencesRemainInMemoryOnly()

@@ -8,15 +8,23 @@ namespace ScrcpySeamless.Infrastructure.NativeHost;
 /// <summary>Starts one explicitly selected machine-protocol native child.</summary>
 public sealed class MachineNativeHost : INativeHost
 {
+    internal const string StartMutedVariable = "SCRCPY_SEAMLESS_START_MUTED";
     private readonly string nativeExecutablePath;
     private readonly string serverPath;
     private readonly string adbExecutablePath;
     private readonly bool enableOpenScreenMdnsCompatibility;
+    private readonly Func<IReadOnlyDictionary<string, string>>? panelLabels;
+    private readonly Func<bool>? hideMirrorToolsOnLaunch;
+
+    public bool UsesMachineProtocol => true;
 
     /// <summary>Captures absolute, existing runtime components before any child is created.</summary>
     public MachineNativeHost(string nativeExecutablePath, string serverPath, string adbExecutablePath,
-        bool enableOpenScreenMdnsCompatibility = false)
+        bool enableOpenScreenMdnsCompatibility = false, Func<IReadOnlyDictionary<string, string>>? panelLabels = null,
+        Func<bool>? hideMirrorToolsOnLaunch = null)
     {
+        this.panelLabels = panelLabels;
+        this.hideMirrorToolsOnLaunch = hideMirrorToolsOnLaunch;
         this.nativeExecutablePath = RequireFile(nativeExecutablePath);
         this.serverPath = RequireFile(serverPath);
         this.adbExecutablePath = RequireFile(adbExecutablePath);
@@ -40,7 +48,7 @@ public sealed class MachineNativeHost : INativeHost
     /// <summary>Builds discrete, validated arguments from a committed launch snapshot.</summary>
     internal ProcessStartInfo CreateStartInfo(NativeStartRequest request)
     {
-        OptionSelectionResult selection = OptionSelectionValidator.Evaluate(request.Mirroring);
+        OptionSelectionResult selection = OptionSelectionValidator.EvaluateForDesktop(request.Mirroring);
 
         if (!selection.IsValid)
         {
@@ -63,6 +71,7 @@ public sealed class MachineNativeHost : INativeHost
         startInfo.ArgumentList.Add($"--seamless-session-id={request.SessionId.Value:D}");
         startInfo.ArgumentList.Add($"--seamless-parent-pid={parent.Id.ToString(CultureInfo.InvariantCulture)}");
         startInfo.ArgumentList.Add($"--seamless-parent-created={parentCreated.ToString(CultureInfo.InvariantCulture)}");
+        startInfo.ArgumentList.Add($"--seamless-connection-plan={NativeConnectionPlanSerializer.Serialize(request)}");
         startInfo.ArgumentList.Add("-s");
         startInfo.ArgumentList.Add(request.SelectedAdbSerial);
 
@@ -82,9 +91,41 @@ public sealed class MachineNativeHost : INativeHost
         startInfo.Environment.Remove("SCRCPY_STOP_EVENT");
         startInfo.Environment.Remove("SCRCPY_RECONNECT_SERIAL");
 
-        if (request.Mirroring.Reconnect && request.ReconnectEndpoint is not null)
+        startInfo.Environment.Remove("ANDROID_SERIAL");
+        startInfo.Environment.Remove("SC_AUDIO_PACKAGE");
+        startInfo.Environment.Remove(StartMutedVariable);
+
+        if (request.StartMuted)
         {
-            startInfo.Environment["SCRCPY_RECONNECT_SERIAL"] = request.ReconnectEndpoint.ToString();
+            startInfo.Environment[StartMutedVariable] = "1";
+        }
+
+        if (request.AudioPackage is { } package)
+        {
+            startInfo.Environment["SC_AUDIO_PACKAGE"] = package;
+        }
+
+        foreach (string key in startInfo.Environment.Keys.Where(key =>
+            key.StartsWith("SC_PANEL_", StringComparison.OrdinalIgnoreCase)).ToArray())
+        {
+            startInfo.Environment.Remove(key);
+        }
+
+        if (hideMirrorToolsOnLaunch?.Invoke() == true)
+        {
+            startInfo.Environment["SC_PANEL_START_HIDDEN"] = "1";
+        }
+
+        if (panelLabels is not null)
+        {
+            foreach (var (key, value) in panelLabels())
+            {
+                if (key.Length is > 0 and <= 32 && key.All(char.IsAsciiLetterOrDigit) &&
+                    value.Length is > 0 and <= 60 && !value.Any(char.IsControl))
+                {
+                    startInfo.Environment["SC_PANEL_" + key] = value;
+                }
+            }
         }
 
         if (enableOpenScreenMdnsCompatibility)

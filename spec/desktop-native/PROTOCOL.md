@@ -76,14 +76,15 @@ process's machine stream and must not reset on reconnect.
 | `helloResult` native → Desktop, first response | `messageType`, `product`, `protocolMajor`, `protocolMinor`, `status`, `capabilities` | none | Native accepts or states a typed mismatch. |
 | `command` Desktop → native | `messageType`, `requestId`, `sessionId`, `command` | none | One named request. |
 | `commandResult` native → Desktop | `messageType`, `requestId`, `sessionId`, `command`, `status` | none | Correlates with exactly one request; not a process-exit receipt. |
-| `lifecycle` native → Desktop | `messageType`, `sequence`, `utc`, `monotonicMicroseconds`, `sessionId`, `connectionAttemptId`, `subsystem`, `eventType`, `reason`, `error` | `connectionAttemptId` only | An observation at the stated native emission boundary. |
+| `lifecycle` native → Desktop | `messageType`, `sequence`, `utc`, `monotonicMicroseconds`, `sessionId`, `connectionAttemptId`, `subsystem`, `eventType`, `reason`, `error`, `generationMetrics` (only for `GenerationRetired`) | `connectionAttemptId` only, when permitted for the event | An observation at the stated native emission boundary. |
 
 `product` is `scrcpy-seamless`; protocol version is major 1, minor 0. Version
 fields are unsigned decimal JSON integer tokens containing only ASCII digits,
 with value 0..65535, independent of product and configuration versions.
 Negative-zero spelling, decimal points and exponent notation are invalid
 version tokens. Capabilities in v1 are `stop`, `focus-window` and
-`lifecycle-v1`. Native
+`lifecycle-v1`, and optional `generation-metrics-v1` and `audio-mute-v1` extensions. The
+runtime sidecar continues to list the three mandatory capabilities. Native
 accepts the same major if all required capabilities are supported, ignores
 unknown *optional* supported capabilities, and negotiates the smaller minor.
 Every required capability must also appear in `supportedCapabilities`;
@@ -95,7 +96,7 @@ mismatch is explicit, not a silent fallback. Before successful handshake only
 `hello` is legal. A duplicate `hello` afterward is a protocol error.
 Unexpected `helloResult`, command or lifecycle direction is a protocol error.
 
-`command` is `Stop` or `FocusWindow`. An unknown but bounded command token is
+`command` is `Stop`, `FocusWindow`, `MuteAudio` or `UnmuteAudio`. An unknown but bounded command token is
 decoded so the native dispatcher can return `unsupportedCommand`; no generic
 shell/ADB/CLI tunnel is implied. `requestId` is unique among in-flight
 commands and a duplicate in-flight ID fails. Result `requestId`, `sessionId`
@@ -104,6 +105,12 @@ and `command` must match the original. `commandResult.status` is `accepted`,
 `accepted` means a Stop request was accepted for work, **not** that all workers
 or the process have exited. `applied` means the FocusWindow attempt ran on
 the native main thread, **not** that Windows granted foreground focus.
+`MuteAudio` and `UnmuteAudio` require negotiated `audio-mute-v1`. Without it
+the result is `unsupportedCommand`. Disabled playback or stopping yields
+`invalidState`. For these two idempotent commands `applied` confirms the new
+PC playback flag for the owned process, including subsequent reconnects.
+It does not confirm audio availability or physical output. Desktop requires
+this extension when starting muted, otherwise it is optional.
 `Stop` is valid in ready/connecting/active/reconnecting states and becomes
 idempotent while stopping; `FocusWindow` is valid only while a presentation
 window exists, otherwise `noWindow`. Commands after terminal stop fail with
@@ -112,14 +119,15 @@ selected machine route.
 
 Lifecycle `eventType` is one of `NativeReady`, `Connecting`, `StreamStarted`,
 `TransportLost`, `ReconnectScheduled`, `Reconnecting`, `StreamResumed`,
-`CapabilityDegraded`, `SessionStopped`, `FatalError`. `subsystem` is one of
+`CapabilityDegraded`, `SessionStopped`, `FatalError` and negotiated
+`GenerationRetired`. `subsystem` is one of
 `protocol`, `native`, `connection`, `video`, `audio`, `control`. `reason` is
 one of `none`, `userStop`, `windowClosed`, `transportLost`, `protocolError`,
 `nativeFailure`, `unknown`. `error` is one of `none`, `unknown`,
 `invalidMessage`, `unsupported`, `internalFailure`. `unknown` or
 `unsupported` is an explicit limit of evidence, never a success assertion.
 `Connecting`, `StreamStarted`, `TransportLost`, `Reconnecting` and
-`StreamResumed` require a real `connectionAttemptId`; for other events it may
+`StreamResumed` and `GenerationRetired` require a real `connectionAttemptId`; for other events it may
 be null when no attempt exists. A reconnect attempt is distinct from the
 application-lifetime `sessionId` and the protocol connection.
 
@@ -129,12 +137,35 @@ application-lifetime `sessionId` and the protocol connection.
 | `Connecting` | A concrete transport connection attempt begins. |
 | `StreamStarted` | First valid video frame reaches presentation; process creation is insufficient. |
 | `TransportLost` | Active transport loss observed for the stated attempt. |
-| `ReconnectScheduled` | Recovery was scheduled, not yet connected. |
+| `ReconnectScheduled` | Recovery or planned USB return was scheduled. A planned switch names the current attempt with reason and error `none`, without a synthetic `TransportLost`. The replacement still needs its own `Reconnecting` and frame observation. |
 | `Reconnecting` | Replacement attempt begins with its own attempt ID. |
 | `StreamResumed` | First valid replacement video frame reaches presentation. |
 | `CapabilityDegraded` | Named native channel capability is unavailable; not a blanket media failure. |
 | `SessionStopped` | Native session teardown completed; process exit remains independently observable. |
 | `FatalError` | Native terminal error with typed reason/error; does not imply cleanup completed. |
+| `GenerationRetired` | Native connection owner has joined its workers and released its resources. Emits measured counters for that owner on a negotiated connection when the writer is idle. It reports no session terminal reason. |
+
+`GenerationRetired` is legal only after both parties negotiate
+`generation-metrics-v1`. It uses subsystem `native` with reason and error `none`.
+Its `generationMetrics` object requires positive `nativeGeneration` and
+nonnegative `retirementMicroseconds` (time from the retirement request to the main-thread
+settlement observation). The optional keys, in canonical wire order after
+those two, are `audioPacketsRead`, `audioFramesDecoded`,
+`audioSamplesSubmitted`, `audioUnderflowSamples`,
+`audioOverflowSamplesDropped`, `audioPcmPeakSamples`, `videoFramesDecoded`,
+`controlMessagesWritten`, `processWorkingSetBytes`, and `processPrivateBytes`.
+Every value uses the existing exact unsigned decimal string syntax. Null,
+unknown keys and duplicate keys are invalid. An absent optional key means no
+measurement at that boundary. This object is invalid on other events and on
+other message types. The native generation is local to its native process
+and distinct from the attempt and session IDs. See the
+[runtime diagnostics guide](../../docs/development/desktop-native-runtime.md#explicit-local-jsonl-diagnostics)
+for measurement limits.
+
+The native writer may omit this optional record when already busy, when
+admission closes or when the record cannot be encoded. Omission does not
+change the outcome or use another protocol reader. Older peers retain the
+previous lifecycle vocabulary and framing.
 
 Audio packet receipt or decoding never proves audible Windows output.
 `SessionStopped` and observed process exit may arrive in either order on a

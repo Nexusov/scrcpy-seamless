@@ -29,6 +29,74 @@ public static class TestApplicationBuilder
 /// <summary>Checks that the product shell and typed views load under Avalonia.Headless.</summary>
 public sealed class FoundationTests
 {
+    [AvaloniaFact]
+    public void StartupAndMainWindowUseTheSameApplicationIcon()
+    {
+        var startup = new Window();
+        var main = new MainWindow();
+
+        try
+        {
+            startup.Show();
+            main.Show();
+            Assert.NotNull(main.Icon);
+            Assert.Same(main.Icon, startup.Icon);
+        }
+        finally
+        {
+            main.Close();
+            startup.Close();
+        }
+    }
+
+    [Fact]
+    public void SyncOnCopyStartsCheckedAndResetRestoresInheritance()
+    {
+        var draft = new InMemoryOptionDraft();
+        var option = GeneratedOptionCatalog.All.Single(item => item.Id == "clipboard-sync-on-copy");
+        var row = new OptionRowViewModel(option, draft, new PresentationText(), () => { });
+        Assert.True(row.BooleanValue);
+        Assert.False(row.HasOverride);
+        row.BooleanValue = false;
+        row.LoadValue();
+        Assert.False(row.BooleanValue);
+        Assert.True(row.HasOverride);
+        row.ResetCommand.Execute(null);
+        Assert.True(row.BooleanValue);
+        Assert.False(row.HasOverride);
+    }
+
+    [AvaloniaFact]
+    public void CompactNavigationWidensTheCurrentSettingsPageAndKeepsItsSearch()
+    {
+        var shell = DesktopComposition.Create(new DesktopLaunchOptions(true, AppTheme.Dark, null, true), _ => { });
+        var window = new MainWindow(shell) { Width = 800, Height = 500 };
+        window.Show();
+        window.UpdateLayout();
+
+        var workspace = window.FindControl<ContentControl>("WorkspaceContent")!;
+        var settings = Assert.Single(workspace.GetVisualDescendants().OfType<ScrcpySeamless.Desktop.Views.SettingsView>());
+        var sidebar = window.FindControl<Border>("SidebarPanel")!;
+        var toggle = window.FindControl<Button>("ToggleSidebarButton")!;
+        var search = settings.FindControl<TextBox>("OptionSearch")!;
+        search.Text = "buffer";
+        double expandedWidth = sidebar.Bounds.Width;
+
+        toggle.Command!.Execute(null);
+        window.UpdateLayout();
+
+        Assert.True(sidebar.Bounds.Width < expandedWidth);
+        Assert.Same(settings, Assert.Single(workspace.GetVisualDescendants().OfType<ScrcpySeamless.Desktop.Views.SettingsView>()));
+        Assert.Equal("buffer", search.Text);
+        Assert.Equal(shell.SettingsLabel, Avalonia.Automation.AutomationProperties.GetName(window.FindControl<Button>("SettingsNavigation")!));
+        Assert.True(window.FindControl<Button>("DevicesNavigation")!.IsEnabled);
+
+        toggle.Command.Execute(null);
+        window.UpdateLayout();
+        Assert.Equal(expandedWidth, sidebar.Bounds.Width);
+        window.Close();
+    }
+
     /// <summary>Keeps the complete product name inside the sidebar at normal and enlarged metrics.</summary>
     [AvaloniaFact]
     public void SidebarBrandRemainsFullyLaidOutAtReferenceMetrics()
@@ -174,7 +242,7 @@ public sealed class FoundationTests
             var scroll = settings.FindControl<ScrollViewer>("OptionScroll")!;
             var reset = settings.FindControl<Button>("ResetDraftButton")!;
             var picker = settings.FindControl<ComboBox>("CompactCategoryPicker")!;
-            var theme = window.FindControl<ComboBox>("ThemePicker")!;
+            var theme = Assert.IsType<Button>(window.FindControl<Button>("ToggleThemeButton"));
             var option = window.GetVisualDescendants().OfType<ScrcpySeamless.Desktop.Views.OptionRowView>().First();
             var editor = option.FindControl<StackPanel>("OptionControls")!;
             Assert.True(picker.IsVisible);
@@ -184,6 +252,7 @@ public sealed class FoundationTests
                 $"Window={window.Bounds} Settings={settings.Bounds} Scroll={scroll.Bounds} Viewport={scroll.Viewport} Reset={reset.Bounds}");
             Assert.True(scroll.Extent.Height > scroll.Viewport.Height);
             Assert.True(theme.Bounds.Height > 0);
+            Assert.True(theme.Focus(NavigationMethod.Tab));
             Assert.Contains(window.GetVisualDescendants().OfType<ScrollViewer>(),
                 viewer => viewer.Extent.Height > viewer.Viewport.Height);
 
@@ -222,6 +291,10 @@ public sealed class FoundationTests
         {
             window.Show();
             window.UpdateLayout();
+            Assert.True(shell.IsSidebarCompact);
+            shell.ToggleSidebarCommand.Execute(null);
+            window.UpdateLayout();
+            Assert.True(shell.IsSidebarExpanded);
             ScrcpySeamless.Desktop.Views.SettingsView settings = Assert.Single(
                 window.GetVisualDescendants().OfType<ScrcpySeamless.Desktop.Views.SettingsView>());
             TextBlock title = Assert.Single(settings.GetVisualDescendants().OfType<TextBlock>(),
@@ -403,12 +476,16 @@ public sealed class FoundationTests
         var window = new MainWindow(shell);
         window.Show();
         var settings = Assert.Single(window.GetVisualDescendants().OfType<ScrcpySeamless.Desktop.Views.SettingsView>());
-        var binding = Assert.Single(settings.KeyBindings);
+        var binding = Assert.Single(window.KeyBindings);
         Assert.Equal(SettingsShortcuts.FocusSearch, binding.Gesture);
         Assert.Contains(SettingsShortcuts.FocusSearch.ToString(), shell.Settings.ShortcutHelp);
-        settings.FindControl<Button>("ResetDraftButton")!.Focus();
-        window.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
-        Assert.True(settings.FindControl<TextBox>("OptionSearch")!.IsFocused);
+        foreach (Button start in new[] { settings.FindControl<Button>("ResetDraftButton")!, window.FindControl<Button>("SettingsNavigation")! })
+        {
+            start.Focus();
+            window.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.True(settings.FindControl<TextBox>("OptionSearch")!.IsFocused);
+        }
         window.Close();
     }
 

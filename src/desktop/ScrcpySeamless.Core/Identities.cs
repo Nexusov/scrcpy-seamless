@@ -104,6 +104,25 @@ public readonly record struct UsbSerial
 [JsonConverter(typeof(MdnsServiceNameJsonConverter))]
 public readonly record struct MdnsServiceName
 {
+    private const string ConnectionSuffix = "._adb-tls-connect._tcp";
+
+    private string ConnectionInstance
+    {
+        get
+        {
+            string name = Value?.TrimEnd('.') ?? string.Empty;
+            return name.EndsWith(ConnectionSuffix, StringComparison.Ordinal) ? name[..^ConnectionSuffix.Length] : name;
+        }
+    }
+
+    /// <summary>ADB service listings separate the instance from the connection type.</summary>
+    public bool MatchesConnectionInstance(string instance) =>
+        instance.Length > 0 && instance == ConnectionInstance;
+
+    /// <summary>The selected network transport uses the full typed service name.</summary>
+    public bool MatchesConnectionSelector(string selector) =>
+        ConnectionInstance.Length > 0 && selector.TrimEnd('.') == ConnectionInstance + ConnectionSuffix;
+
     public string Value { get; }
 
     /// <summary>Preserves a nonempty external service name without normalizing it.</summary>

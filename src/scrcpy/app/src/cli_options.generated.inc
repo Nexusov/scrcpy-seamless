@@ -95,6 +95,13 @@ enum {
     OPT_SEAMLESS_SESSION_ID = 1090,
     OPT_SEAMLESS_PARENT_PID = 1091,
     OPT_SEAMLESS_PARENT_CREATED = 1092,
+    OPT_SEAMLESS_CONNECTION_PLAN = 1093,
+    OPT_SHORTCUT_BINDINGS = 1094,
+    OPT_IGNORE_VIDEO_ENCODER_CONSTRAINTS = 1095,
+    OPT_HWDEC = 1096,
+    OPT_NO_TERMINAL_TITLE = 1097,
+    OPT_CLIPBOARD_SYNC_ON_COPY = 1098,
+    OPT_VD_NAME = 1099,
 };
 
 static const struct sc_option options[] = {
@@ -406,6 +413,11 @@ static const struct sc_option options[] = {
         .text = "By default, scrcpy automatically synchronizes the computer clipboard to the device clipboard before injecting Ctrl+v, and the device clipboard to the computer clipboard whenever it changes.\nThis option disables this automatic synchronization.",
     },
     {
+        .longopt_id = OPT_CLIPBOARD_SYNC_ON_COPY,
+        .longopt = "clipboard-sync-on-copy",
+        .text = "Automatically send newly copied PC text to Android during a controllable mirror session on Windows, even while the mirror is unfocused. Enabled by default in Seamless Desktop. This can share sensitive text with connected devices. Disabled by --no-clipboard-autosync.",
+    },
+    {
         .longopt_id = OPT_NO_DOWNSIZE_ON_ERROR,
         .longopt = "no-downsize-on-error",
         .text = "By default, on MediaCodec error, scrcpy automatically tries again with a lower definition.\nThis option disables this behavior.",
@@ -424,6 +436,11 @@ static const struct sc_option options[] = {
         .longopt_id = OPT_NO_MOUSE_HOVER,
         .longopt = "no-mouse-hover",
         .text = "Do not forward mouse hover (mouse motion without any clicks) events.",
+    },
+    {
+        .longopt_id = OPT_NO_TERMINAL_TITLE,
+        .longopt = "no-terminal-title",
+        .text = "Do not change the terminal title when running in a console.",
     },
     {
         .longopt_id = OPT_NO_POWER_ON,
@@ -563,6 +580,12 @@ static const struct sc_option options[] = {
         .text = "Set the screen off timeout while scrcpy is running (restore the initial value on exit).",
     },
     {
+        .longopt_id = OPT_SHORTCUT_BINDINGS,
+        .longopt = "shortcut-bindings",
+        .argdesc = "json",
+        .text = "Override focused mirror keyboard actions with a bounded JSON object of action IDs to gestures. An empty gesture disables an action; omitted actions keep their defaults. Use Settings Shortcuts for the action list and validation. This does not install global shortcuts.",
+    },
+    {
         .longopt_id = OPT_SHORTCUT_MOD,
         .longopt = "shortcut-mod",
         .argdesc = "key[+...][,...]",
@@ -632,6 +655,18 @@ static const struct sc_option options[] = {
         .text = "Add a buffering delay (in milliseconds) before pushing frames. This increases latency to compensate for jitter.\nThis option is similar to --video-buffer, but specific to V4L2 sink.\nDefault is 0 (no buffering).\nThis option is only available on Linux.",
     },
     {
+        .longopt_id = OPT_HWDEC,
+        .longopt = "hwdec",
+        .argdesc = "mode",
+        .text = "Select video decoding on the computer (auto, disabled or d3d11va).\nAuto tries D3D11VA on Windows and allows software fallback.\nDisabled uses software decoding. D3D11VA requires a compatible Windows GPU and H.264, H.265 or VP9 video.",
+    },
+    {
+        .longopt_id = OPT_VD_NAME,
+        .longopt = "vd-name",
+        .argdesc = "name",
+        .text = "Set the name of the virtual display created by scrcpy.\nDefault is \"scrcpy\".",
+    },
+    {
         .longopt_id = OPT_VIDEO_BUFFER,
         .longopt = "video-buffer",
         .argdesc = "ms",
@@ -641,7 +676,12 @@ static const struct sc_option options[] = {
         .longopt_id = OPT_VIDEO_CODEC,
         .longopt = "video-codec",
         .argdesc = "name",
-        .text = "Select a video codec (h264, h265 or av1).\nDefault is h264.",
+        .text = "Select a video codec (h264, h265, av1, vp8 or vp9).\nDefault is h264.",
+    },
+    {
+        .longopt_id = OPT_IGNORE_VIDEO_ENCODER_CONSTRAINTS,
+        .longopt = "ignore-video-encoder-constraints",
+        .text = "Ignore video encoder capability and alignment reports. Use this if the reported capabilities are incorrect. An explicit --min-size-alignment still applies.",
     },
     {
         .longopt_id = OPT_VIDEO_CODEC_OPTIONS,
@@ -724,5 +764,10 @@ static const struct sc_option options[] = {
         .longopt_id = OPT_SEAMLESS_PARENT_CREATED,
         .longopt = "seamless-parent-created",
         .argdesc = "filetime",
+    },
+    {
+        .longopt_id = OPT_SEAMLESS_CONNECTION_PLAN,
+        .longopt = "seamless-connection-plan",
+        .argdesc = "json",
     },
 };

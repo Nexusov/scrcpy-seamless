@@ -32,6 +32,7 @@ public class Options {
     private AudioCodec audioCodec = AudioCodec.OPUS;
     private VideoSource videoSource = VideoSource.DISPLAY;
     private AudioSource audioSource = AudioSource.OUTPUT;
+    private String audioPackage;
     private boolean audioDup;
     private int videoBitRate = 8000000;
     private int audioBitRate = 128000;
@@ -67,9 +68,11 @@ public class Options {
     private NewDisplay newDisplay;
     private boolean vdDestroyContent = true;
     private boolean vdSystemDecorations = true;
+    private String vdName = "scrcpy";
     private boolean flexDisplay;
 
     private boolean keepActive;
+    private boolean ignoreVideoEncoderConstraints;
 
     private Orientation.Lock captureOrientationLock = Orientation.Lock.Unlocked;
     private Orientation captureOrientation = Orientation.Orient0;
@@ -79,6 +82,7 @@ public class Options {
     private boolean listCameras;
     private boolean listCameraSizes;
     private boolean listApps;
+    private boolean desktopCatalog;
 
     // Options not used by the scrcpy client, but useful to use scrcpy-server directly
     private boolean sendDeviceMeta = true; // send device name and size
@@ -124,6 +128,10 @@ public class Options {
 
     public AudioSource getAudioSource() {
         return audioSource;
+    }
+
+    public String getAudioPackage() {
+        return audioPackage;
     }
 
     public boolean getAudioDup() {
@@ -266,12 +274,20 @@ public class Options {
         return vdSystemDecorations;
     }
 
+    public String getVDName() {
+        return vdName;
+    }
+
     public boolean getKeepActive() {
         return keepActive;
     }
 
     public boolean getFlexDisplay() {
         return flexDisplay;
+    }
+
+    public boolean getIgnoreVideoEncoderConstraints() {
+        return ignoreVideoEncoderConstraints;
     }
 
     public boolean getList() {
@@ -292,6 +308,10 @@ public class Options {
 
     public boolean getListCameraSizes() {
         return listCameraSizes;
+    }
+
+    public boolean getDesktopCatalog() {
+        return desktopCatalog;
     }
 
     public boolean getListApps() {
@@ -375,6 +395,20 @@ public class Options {
                     options.videoSource = videoSource;
                     break;
                 case "audio_source":
+                    if (options.audioPackage != null) {
+                        throw new IllegalArgumentException("Application playback source cannot be replaced");
+                    }
+                    // Keep the filter inseparable from the source. Older servers reject this value.
+                    String prefix = "playback:";
+                    if (value.startsWith(prefix)) {
+                        String packageName = value.substring(prefix.length());
+                        if (packageName.length() > 255 || !packageName.matches("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)*")) {
+                            throw new IllegalArgumentException("Invalid audio package");
+                        }
+                        options.audioPackage = packageName;
+                        options.audioSource = AudioSource.PLAYBACK;
+                        break;
+                    }
                     AudioSource audioSource = AudioSource.findByName(value);
                     if (audioSource == null) {
                         throw new IllegalArgumentException("Audio source " + value + " not supported");
@@ -476,7 +510,8 @@ public class Options {
                     options.listCameraSizes = Boolean.parseBoolean(value);
                     break;
                 case "list_apps":
-                    options.listApps = Boolean.parseBoolean(value);
+                    options.desktopCatalog = "desktop".equals(value);
+                    options.listApps = options.desktopCatalog || Boolean.parseBoolean(value);
                     break;
                 case "camera_id":
                     if (!value.isEmpty()) {
@@ -525,6 +560,12 @@ public class Options {
                 case "vd_system_decorations":
                     options.vdSystemDecorations = Boolean.parseBoolean(value);
                     break;
+                case "vd_name":
+                    if (value.isEmpty()) {
+                        throw new IllegalArgumentException("vd_name must not be empty");
+                    }
+                    options.vdName = value;
+                    break;
                 case "flex_display":
                     options.flexDisplay = Boolean.parseBoolean(value);
                     break;
@@ -538,6 +579,9 @@ public class Options {
                     break;
                 case "keep_active":
                     options.keepActive = Boolean.parseBoolean(value);
+                    break;
+                case "ignore_video_encoder_constraints":
+                    options.ignoreVideoEncoderConstraints = Boolean.parseBoolean(value);
                     break;
                 case "send_device_meta":
                     options.sendDeviceMeta = Boolean.parseBoolean(value);
@@ -564,6 +608,10 @@ public class Options {
                     Ln.w("Unknown server option: " + key);
                     break;
             }
+        }
+
+        if (options.audioPackage != null && !options.audio) {
+            throw new IllegalArgumentException("Application playback requires audio");
         }
 
         if (options.newDisplay != null) {

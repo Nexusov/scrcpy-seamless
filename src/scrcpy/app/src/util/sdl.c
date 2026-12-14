@@ -37,23 +37,30 @@ sc_sdl_create_window(const char *title, int64_t x, int64_t y, int64_t width,
     return window;
 }
 
-struct sc_size
-sc_sdl_get_window_size(SDL_Window *window) {
+static struct sc_size
+get_window_size(SDL_Window *window, bool pixels) {
     int width;
     int height;
-    bool ok = SDL_GetWindowSize(window, &width, &height);
+    bool ok = pixels ? SDL_GetWindowSizeInPixels(window, &width, &height)
+                     : SDL_GetWindowSize(window, &width, &height);
+
     if (!ok) {
         LOGE("Could not get window size: %s", SDL_GetError());
         LOGE("Please report the error");
-        // fatal error
         abort();
     }
 
-    struct sc_size size = {
-        .width = width,
-        .height = height,
-    };
-    return size;
+    return (struct sc_size) {width, height};
+}
+
+struct sc_size
+sc_sdl_get_window_size(SDL_Window *window) {
+    return get_window_size(window, false);
+}
+
+struct sc_size
+sc_sdl_get_window_size_in_pixels(SDL_Window *window) {
+    return get_window_size(window, true);
 }
 
 void
@@ -81,6 +88,19 @@ sc_sdl_get_window_position(SDL_Window *window) {
         .y = y,
     };
     return point;
+}
+
+float
+sc_sdl_get_window_pixel_density(SDL_Window *window) {
+    float density = SDL_GetWindowPixelDensity(window);
+    if (density == 0) {
+        LOGE("Could not get window pixel density: %s", SDL_GetError());
+        LOGE("Please report the error");
+        assert(!"unexpected");
+        density = 1;
+    }
+
+    return density;
 }
 
 void

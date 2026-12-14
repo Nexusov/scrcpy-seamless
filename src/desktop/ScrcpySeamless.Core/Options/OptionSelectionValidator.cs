@@ -35,7 +35,13 @@ public static class OptionSelectionValidator
     private static readonly TimeSpan PatternTimeout = TimeSpan.FromMilliseconds(100);
 
     /// <summary>Validates stored options and returns arguments only when every selection is safe to use.</summary>
-    public static OptionSelectionResult Evaluate(MirroringPreferences preferences)
+    public static OptionSelectionResult Evaluate(MirroringPreferences preferences) =>
+        Evaluate(preferences, desktopDefaults: false);
+
+    public static OptionSelectionResult EvaluateForDesktop(MirroringPreferences preferences) =>
+        Evaluate(preferences, desktopDefaults: true);
+
+    private static OptionSelectionResult Evaluate(MirroringPreferences preferences, bool desktopDefaults)
     {
         ArgumentNullException.ThrowIfNull(preferences);
         ArgumentNullException.ThrowIfNull(preferences.Options);
@@ -78,6 +84,18 @@ public static class OptionSelectionValidator
             }
         }
 
+        const string syncOnCopy = "clipboard-sync-on-copy";
+
+        if (activeOptions.Contains("no-clipboard-autosync"))
+        {
+            activeOptions.Remove(syncOnCopy);
+        }
+        else if (desktopDefaults && !preferences.Options.ContainsKey(syncOnCopy) &&
+            GeneratedOptionCatalog.TryGet(syncOnCopy, out OptionDescriptor sync) && sync.DefaultValue == "true")
+        {
+            activeOptions.Add(syncOnCopy);
+        }
+
         foreach (OptionDescriptor descriptor in GeneratedOptionCatalog.All)
         {
             if (!activeOptions.Contains(descriptor.Id))
@@ -116,8 +134,14 @@ public static class OptionSelectionValidator
                 continue;
             }
 
+            if (descriptor.ArgumentShape == OptionArgumentShape.None)
+            {
+                arguments.Add($"--{descriptor.LongName}");
+                continue;
+            }
+
             JsonElement value = preferences.Options[descriptor.Id];
-            string argument = descriptor.ArgumentShape == OptionArgumentShape.None || value.GetString()!.Length == 0
+            string argument = value.GetString()!.Length == 0
                 ? $"--{descriptor.LongName}"
                 : $"--{descriptor.LongName}={value.GetString()}";
             arguments.Add(argument);

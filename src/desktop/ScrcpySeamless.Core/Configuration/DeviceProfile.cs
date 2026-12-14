@@ -8,6 +8,8 @@ public enum TransportPreference
     Automatic,
     Usb,
     Network,
+    UsbOnly,
+    NetworkOnly,
 }
 
 /// <summary>User choices that may inform a later connection plan.</summary>
@@ -19,7 +21,8 @@ public sealed class ConnectionPreferences
     /// <summary>Checks the saved enum without assuming a connection plan.</summary>
     public IReadOnlyList<ValidationIssue> Validate(string path)
     {
-        if (!Enum.IsDefined(PreferredTransport))
+        if (!Enum.IsDefined(PreferredTransport) ||
+            (AllowFallback && PreferredTransport is TransportPreference.UsbOnly or TransportPreference.NetworkOnly))
         {
             return [new ValidationIssue(CoreErrorCode.InvalidConfiguration, $"{path}.{nameof(PreferredTransport)}")];
         }
@@ -42,6 +45,14 @@ public sealed class DeviceProfile
     public NetworkEndpoint? ConnectionEndpoint { get; init; }
     public string? Alias { get; init; }
     public ConnectionPreferences Connection { get; init; } = new();
+
+    /// <summary>Strict modes require their route even if another identifier is saved.</summary>
+    public bool HasRequiredRoute() => Connection?.PreferredTransport switch
+    {
+        TransportPreference.UsbOnly => UsbIdentity.HasValue,
+        TransportPreference.NetworkOnly => MdnsIdentity.HasValue || ConnectionEndpoint is not null,
+        _ => true,
+    };
 
     /// <summary>Checks a profile without binding its stable ID to a current transport.</summary>
     public IReadOnlyList<ValidationIssue> Validate(string path)
@@ -70,7 +81,7 @@ public sealed class DeviceProfile
 
         bool hasConnectionIdentity = DeviceIdentity.HasValue || UsbIdentity.HasValue || MdnsIdentity.HasValue || ConnectionEndpoint is not null;
 
-        if (!hasConnectionIdentity)
+        if (!hasConnectionIdentity || !HasRequiredRoute())
         {
             issues.Add(new ValidationIssue(CoreErrorCode.InvalidConfiguration, path));
         }

@@ -9,6 +9,77 @@ adds device operations only for `--dev-data-dir=<absolute>` together with
 `--device-runtime=<absolute>`. Preview still constructs no persistent, ADB,
 activation or native adapters.
 
+## Release metadata and updates
+
+`IReleaseChecker` takes the actual current product SemVer and an explicit
+Stable/Prerelease channel. Constructing its GitHub adapter performs no request.
+The primary normal window checks once after opening, without delaying startup.
+Changing the release channel clears the last offer until another check finishes.
+Stable builds check stable releases by default. Prerelease builds also check
+prereleases. Settings → Updates offers the channel and a manual check. Both
+paths share one in-flight request to the fixed official repository endpoint.
+The metadata request has no periodic poll, redirect, remote HTML display or
+automatic retry. The adapter owns and disposes request, response, body and cancellation
+timer; one call is bounded to ten seconds, 256 KiB, 30 entries and JSON depth 32.
+Returned links are constructed under the official release-tag URL after
+validation, rather than trusting remote `html_url`. NoNewerRelease describes
+the checked 30-entry window. A newer release adds an **Update available** button
+to the sidebar. In a portable installation it opens a local installation
+confirmation. Approved installations use the same close-time save decision and
+session shutdown as ordinary Close. Preview, secondary activation and
+navigation do not check for releases. Normal close cancels and joins outstanding
+checks, downloads and link operations before disposing the adapter. See
+[portable updates](portable-packaging.md#update-a-portable-installation) for the
+supported package and local rollback procedure.
+
+## Desktop language and window controls
+
+The main Desktop window draws its own caption and accessible minimize,
+restore/maximize and close buttons. Closing still uses the normal save and
+session-settlement guard. Native mirror windows have a separate lifetime.
+
+The English UI and generated option resources ship in the Desktop assembly.
+The embedded `lang/catalog.json` pins the locale, display name, exact byte
+count and SHA-256 of each optional JSON pack. The package excludes the pack
+files. The application reads only its current data root and never requests
+translations at startup. Preview uses English without a persistent adapter.
+
+Selecting a language in the sidebar or **Settings → Appearance** downloads a missing pack from
+`Nexusov/scrcpy-seamless`, commit `18e0639120d2879a86f3315d1f42cde2563275a7`, under `lang/`. The
+download has a 30-second budget and a 256 KiB cap. Redirects are disabled.
+Locale, schema, complete key set, nonblank messages and formatting fields
+must match before a separate temporary file replaces the destination.
+The catalog and packs must be published together for the corresponding
+build. A changed upstream file cannot replace an older pinned pack.
+The pinned v1 translations predate scrcpy 5.1. Desktop supplies the three
+`vd-name` strings for each supported locale from a small embedded resource
+only when the entire triplet is absent. Installed RC4 and RC5 packs are
+recognized by their pinned digests. Embedded supplements fill only complete
+missing groups, including the RC6 toolbar, grid and app audio messages and
+the `launchUi` group for launch choices and language search.
+Partial groups fail. Downloads use only the current byte count and hash.
+A new mirror receives a snapshot of the current toolbar labels at launch.
+An open mirror retains its language until the next launch.
+
+The portable cache and selection live under `data/translations/`. The
+selection is independent of Apply/Cancel for appearance or mirroring drafts.
+Switching to English or another valid installed language requires no network.
+The sidebar opens a centered modal with the active language highlighted.
+The dialog and Appearance list mark downloaded packs only after local validation.
+English is built in. Searching the list filters the same rows without disk reads.
+An outside press on the dimmed area dismisses the modal and consumes the click.
+A successful choice closes the dialog. Errors leave it open for another choice.
+Closing the dialog cancels a download started there and restores sidebar focus.
+A missing or incompatible selected pack falls back to English and can be
+downloaded again. Never remove English or the current selection. Close cancels
+and awaits an outstanding download. Previously reported status messages and
+external diagnostic identifiers can retain their original wording.
+
+The sidebar theme button offers the opposite of the effective window theme,
+including when Windows controls the current theme. It previews a change in
+the existing appearance draft. Only saving the draft persists the choice.
+Appearance retains all three options, with System as the initial default.
+
 ## Storage and authority
 
 `ApplicationDataPaths.Resolve` takes explicit roots. Portable mode stores
@@ -16,46 +87,151 @@ activation or native adapters.
 `%LOCALAPPDATA%/scrcpy-seamless/`. The path resolver does not probe for a
 `portable.flag`; callers select a mode explicitly. Tests use synthetic roots
 and isolated temporary directories, never the owner's portable installation.
-Desktop normal startup requires exactly one of `--portable`, `--installed`, or
-`--dev-data-dir=<absolute directory>`. The development override uses its exact
+Desktop normal startup defaults to portable. An explicit `--installed` or
+`--dev-data-dir=<absolute directory>` selects a different root. The development override uses its exact
 directory without appending `data`. Paths derive from the executable directory
 or an explicit selected root, never the current working directory. A missing
 document stays absent until Apply. Malformed or ambiguous launch arguments are
 rejected. `--preview` accepts no storage selection and remains in memory even
 when a real configuration exists nearby.
 
+## Connection Doctor and mirroring settings
+
+**Devices → Troubleshoot connection** opens Connection Doctor. It reads the current runtime result, latest device
+and wireless discovery snapshots, last pairing and connection actions, and
+the selected session entry. Opening it does no I/O. **Find devices** inside
+Doctor only refreshes observations. An unavailable mDNS service is distinct from
+an empty list. A nearby Wi-Fi service is never an implicit launch override.
+A selection in open wireless setup must agree with the effective route.
+An explicit manual address must also agree with the saved address. A port
+refresh for one launch requires independent evidence from that scan.
+
+Doctor and Mirror share the selection checks in `CaptureLaunchTarget` and
+the profile, endpoint, option and reservation checks in `PrepareLaunch`.
+Doctor evaluates the loaded profile and cannot certify connectivity, handshake
+or recovery. Mirror captures the selection at click time, rechecks it after
+reading the committed revision and reserves the profile before starting.
+
+**Profiles → Connection mode** stores the existing v2 preference and
+switching flag. New profiles use `Automatic` with `AllowFallback=true`.
+`UsbOnly` and `NetworkOnly` require a matching identity, a matching
+observed transport and `AllowFallback=false`. A strict selection keeps
+the other address for later editing but excludes it from the launch plan.
+Older builds cannot read these new enum values. Back up data before upgrading.
+
+Legacy `Usb`, `Network` and `Automatic` profiles with switching disabled
+keep the explicitly selected route even when the old preference differs.
+The editor shows a manual placeholder until a new mode is chosen. Changing
+an alias leaves these choices intact. Existing profiles permitting fallback
+use automatic switching. The separate global Reconnect switch still applies. Unsupported option names
+appear under Settings → Mirroring for individual removal from the draft.
+**Save changes** saves the change and **Discard** restores the original values.
+
+The unfiltered list starts with resolution, frame rate, playback sound,
+clipboard sync and window visibility. Search matches the short label and hint,
+the original catalogue text and the CLI name. **Details** exposes the exact
+option, default and explicit override control. **Use default** removes the
+override. An explicitly saved false or empty value can differ from absence.
+The UI realizes a viewport of option editors. Recycled cards bind to row
+drafts and disclosure state so scrolling cannot move edits between options.
+
+On Windows the Desktop machine launch uses the generated default for
+`clipboard-sync-on-copy` when absent. Explicit false and
+`no-clipboard-autosync` suppress it. The CLI and legacy argument path remain
+opt-in. After each binding, the first observed clipboard revision is a
+baseline. New plain text may reach multiple active devices while unfocused.
+Transient read or queue failures leave the same revision eligible until the
+clipboard changes or the input binding is replaced.
+
 ## Phase 5C DEV device boundary
 
 An explicit device runtime is validated against its separate DEV hash manifest
 before ADB services or a native host are attached. An absent or invalid runtime,
 including malformed or missing manifest fields, leaves normal settings editable
-and blocks Mirror without rewriting the input files. Startup does not probe ADB:
-Refresh, Pair, Connect and Mirror each require a user action. Opening Wireless
-setup is an explicit action that runs one discovery snapshot; use Refresh after
+and blocks Mirror without rewriting the input files. After the primary window
+opens with a validated runtime, Devices starts one cancellable search. The
+main **Find devices** button repeats that search on demand. Preview, secondary
+activation, configuration loading and navigation do not start a search.
+
+The ready phone summary replaces the route list. Use **Switch phone** to
+reopen the list when there are alternatives. The refresh icon repeats
+**Find devices**. Connection details show fallback guidance and the optional
+USB launch checkbox. One primary button switches between Start and Stop.
+During mirroring the summary uses the acquired profile, with observed channel
+details available on demand. A later discovery result cannot establish the
+live transport after a handover.
+
+An authoritative empty device list permits at most one connection attempt.
+A saved service needs one unambiguous current connection advertisement.
+Without a saved service, only a sole profile's exact connection address can
+be tried. USB-only profiles, pairing ports, competing matches, pending edits
+and an active setup flow exclude automatic connection. After a successful
+command, a fresh device list must confirm the route. An unavailable phone
+can be searched for again or reached through **Enter Wi-Fi address**.
+There is no background pairing, recurring reconnect loop or automatic
+mirror launch from this search.
+
+**Set up Wi-Fi** takes one wireless discovery
+snapshot. Choose **Search again** after
 opening the phone's pairing-code dialog if that first snapshot was too early.
 The interface distinguishes not searched, searching, empty, failed and cancelled
 pairing discovery from USB transport observations. One fresh pairing service is
 visibly preselected, multiple services require selection, and manual pairing
 address entry is an explicit fallback. Pair eligibility and its visible reason
-use the same validation; changing or losing a target clears the pairing code.
+use the same validation. Changing or losing the selected pairing target clears
+the code. The eye button hides or reveals the six digits, initially visible.
+Closing Wi-Fi setup keeps the draft and visibility choice in memory. Reopening
+refreshes discovery unless a QR operation is active. An unrelated service
+disappearing does not invalidate a manual address.
+
+An active QR invitation keeps its original two-minute discovery deadline
+while collapsed. The owner can still cancel it from the Wi-Fi card. Reopening
+does not start a second scan. Cancellation, expiry and leaving the Devices
+view clear the invitation. Neither the invitation nor the code is saved to disk.
 Pair never needs a connection endpoint and never connects automatically.
 Refresh distinguishes a
 failed/stale observation from an authoritative empty result; selecting a saved
 profile does not select an ADB transport. Pairing and connection endpoints have
 different purposes. An already paired endpoint can be connected manually when
-mDNS discovery is unavailable. Pairing and Connect neither save a profile nor
-start mirroring; use the Profiles editor and its existing revision-checked Apply
-to persist changes.
+mDNS discovery is unavailable. Pairing alone never saves a phone.
+Starting a mirror remains a separate action.
 
-Phase 5D labels a discovered row with its model, route and actual ADB selector
-as separate concepts. In the normal Profiles editor, **Use selected ADB
-transport in this profile draft** copies a fresh, explicitly selected USB
+Use either QR or a six-digit code. Pairing advances to the connection step.
+Already paired phones can skip the first step. **Pair a different phone**
+clears the previous target. A successful connect command needs a fresh
+matching, available network observation before the UI reports readiness.
+
+The main search can select one available phone and a uniquely matching
+saved profile. Verified dual routes prefer USB in Automatic mode. Several
+phones require a card selection. Ambiguous profiles require a manual choice.
+A subsequent search can recompute its own selection but respects a manual
+choice.
+
+**Connect and save phone** can save the first profile after an explicit
+Wi-Fi connection. The UI waits for publication of a fresh device list.
+A single available route must match the requested address, with the same
+selection, revision and setup context, and no other pending edits. A unique
+existing profile can be selected without rewriting it. On success the wizard
+closes. Ambiguity or a failed save leaves manual selection available.
+**Save this phone** remains available for a first manual selection. Both
+paths use the same association and revision-checked save. The device model
+is optional display text only.
+The profile is selected for a separate **Start mirroring** action. If ADB
+lists a chosen service as a direct endpoint, first save can retain its
+unique verified service name too. Discovery never rewrites an existing
+profile. A current service selector mapping uniquely to a saved direct
+address is valid for this launch only. Normal launch checks still apply.
+
+**Enter details manually** opens a new
+editor for the selected available device. It uses the same checks as
+**Use selected device** in Profiles. The action copies a fresh, selected USB
 serial into only the USB field, or a concrete network endpoint into only the
 connection field. An opaque or unknown route remains manual; its display name
 is never treated as identity. The action refuses to replace an unstaged editor
-buffer. It neither pairs nor saves: Save to draft and Apply remain separate,
-revision-checked steps. The pairing endpoint remains distinct from the
-connection endpoint.
+buffer. It neither pairs nor saves. **Keep as draft** stages an edit in memory.
+**Save changes** stages any valid pending editor input and saves the shared
+configuration against its loaded revision. The pairing endpoint remains
+distinct from the connection endpoint.
 
 Some ADB long listings omit the USB devpath. For an otherwise unknown row with
 one valid `transport_id`, discovery asks the configured ADB server once for
@@ -68,41 +244,47 @@ does not change the independently reported ADB authorization state or select a
 row on the user's behalf. Multiple USB devices without explicit devpaths can
 remain Unknown when ADB cannot select a unique USB transport.
 
-For a Phase 6C explicit device runtime, normal Desktop preflight additionally
-requires a machine-contract claim compatible with the current protocol and
-required capabilities. A hash-valid older DEV runtime without that claim is
+Portable and installed startup validate the adjacent runtime using
+`runtime/runtime-manifest.json`. Explicit DEV runtime selection uses
+`runtime-dev-manifest.json`. Both require a compatible machine claim and
+hashes for each runtime component. A hash-valid older DEV runtime without that claim is
 reported as incompatible while Settings and stored configuration stay available.
 No legacy child is launched as an automatic fallback. An explicit Mirror
 still negotiates the actual child; preflight metadata alone is not proof of
 runtime capability. Preview never constructs this validation path.
 
-Mirror requires a selected saved profile, a fresh explicitly selected eligible
+Mirror requires a selected saved profile, a fresh selected eligible
 ADB transport and no pending profile/mirroring edits. It rereads the committed
 v2 document and checks its byte revision against the loaded editor before
-building an immutable native request. A selected Wi-Fi endpoint that differs
-from the saved profile blocks launch until the profile is explicitly updated.
-Unknown/managed options and currently
-unsupported legacy reconnect combinations block execution without deleting
-their stored values. Appearance edits do not block Mirror. One active mirror
-is permitted per control center. Process existence reports only process
-evidence; video, audio and control remain unverified until hardware observation.
-For a selected USB transport, the legacy reconnect target is exported only
-when the saved profile permits fallback and the connection plan includes a
-network candidate with a saved endpoint. A selected network transport may
+building an immutable native request. A fresh, uniquely associated connection
+service or verified pair of USB and network observations can refresh an existing
+route for this launch only. A changed port alone, model name or pairing service
+cannot do this. An inconsistent manual target still blocks launch. No device
+scan writes back to the profile or its draft.
+Unknown or unsupported options block execution and retain their stored values.
+Appearance edits do not block Mirror. The control center can own up to eight
+session entries and reserves at most one live session per profile until cleanup
+settles. Observed video presentation, audio and control have independent states.
+For a selected USB transport, the machine launch plan includes a network
+candidate only when the committed profile permits fallback. With reconnect
+enabled this also permits [return to USB](../architecture/CONNECTION_MANAGER.md#returning-to-the-original-usb-route)
+after stable network playback, including an initial Wi-Fi connection. A selected network transport may
 retry its own saved endpoint even when cross-transport fallback is disabled.
 Reconnect-specific option restrictions apply only when a reconnect target is
 actually enabled; an unused saved endpoint does not block USB recording.
 
-The compatibility adapter owns only its native child, stop event and bounded
-sanitized lifecycle JSONL in the selected DEV data root. It does not stop the
-shared ADB daemon or replace the native client's existing in-process reconnect.
+The machine adapter owns its exact native child, bounded lifecycle stream and
+command channel. A shared ADB server remains outside that ownership. The old
+named-event adapter is held by the historical test fixtures.
 Same-user normal Desktop activation is scoped to the selected data root;
 preview creates no activation endpoint. Accepted exit decisions cancel/settle
 live work and stop the owned child. Superseded Pair/Connect operations remain
 tracked through actual command cleanup even after cancellation or a rejected
 replacement. A late native child remains owned if stopping it fails, and an
 explicit Stop can retry. A failed native stop keeps the window and live device
-actions available for a later Stop. If native stop succeeds but ADB work has
+actions available for a later Stop. If process exit was observed but the I/O
+join timed out, disposal can rejoin the original tasks. The failed completion
+stays failed and ownership is released only after cleanup settles. If native stop succeeds but ADB work has
 not settled, the window stays open in a restricted state: device actions remain
 disabled, drafts remain in memory, and Close can be retried after settlement.
 Abnormal parent death is not yet a proven orphan-prevention mechanism.
@@ -124,9 +306,12 @@ the complete dictionary, even when the visible editor is filtered.
 Saved profiles share the configuration draft and keep stable `ProfileId` values.
 The editor stages changes before Apply; a profile's displayed fields are saved
 identities, not evidence of an available phone. Global mirroring options do
-not become per-profile preferences. Explicit `--legacy-dev-dir=<absolute app
-directory>` enables inspection of synthetic/selected DEV legacy files; the UI
-shows counts for a prepared proposal and requires confirmation. Migration uses
+not become per-profile preferences. Start portable or installed Desktop with
+`--import-legacy=<absolute app directory>` to offer a one-way import in Settings.
+For example, use `ScrcpySeamless.Desktop.exe "--import-legacy=C:\Legacy copy\app" --page=settings`.
+An isolated DEV root uses `--legacy-dev-dir=<absolute app directory>` instead.
+The selection alone performs no import. The UI shows counts for a prepared
+proposal and requires a separate confirmation. Migration uses
 `LegacyMigrationCoordinator`, rechecks v1 snapshots under its established lock
 order and reloads committed v2 before further editing. It never rewrites v1.
 Preparation and confirmation both refuse an unstaged profile edit, including
@@ -134,8 +319,11 @@ invalid input. A prepared proposal remains available while that edit is
 pending; after the edit is explicitly cancelled, confirmation may proceed.
 
 The separate profile editor keeps unstaged input across page navigation and
-blocks profile switching until that input is staged or cancelled. Settings
-Apply cannot omit an unstaged profile edit, and Settings Reload is unavailable
+blocks profile switching until that input is staged or cancelled. Cancelling
+the current editor preserves staged profiles. **Undo all profile edits**
+restores the saved profile list, while retaining pending reconnect and
+mirroring option edits. **Save changes** on Profiles saves the shared group.
+Saving from Settings cannot omit an unstaged profile edit. Reload is unavailable
 while either the configuration draft or profile editor has pending changes.
 After a failed authority reload, a clearly labelled "Discard edits and reload"
 retry remains available so repaired files can be reopened. Apply or Cancel the
@@ -158,6 +346,21 @@ rendering; shortcut edits become active only after successful Apply. The
 requested font remains saved even when the local font is unavailable and a
 system font renders instead. Only implemented local command IDs can be bound;
 disabled shortcuts have an explicit empty binding.
+
+The Windows mirror toolbar opens by default. Settings → Appearance stores
+`HideMirrorToolsOnStart` only when the user turns this off. Desktop reads
+the committed preference for each new child and sets `SC_PANEL_START_HIDDEN=1`
+only for a hidden start. The native screen reads this once at initialization.
+A reconnect retains the current visibility, including changes made with
+the close button or the default Alt+F8 binding.
+
+In Settings → Appearance, enter `#RRGGBB` colors for the accent,
+window background, cards, and text. The swatches show the effective colors
+in the active theme. Light and dark themes can adjust rendering for contrast
+while saving the requested RGB values. A blank field uses its theme default.
+Preference files written before the palette was added still load their
+existing accent, theme, and other settings.
+
 Settings → Shortcuts links to this existing Desktop editor and presents a
 read-only, offline [native mirror shortcut reference](desktop-shortcuts.md).
 The native modifier remains the generated `shortcut-mod` mirroring option;
@@ -293,3 +496,55 @@ start/stop/completion contract. Phase 5C wires the Windows same-user activation
 channel and an isolated legacy native process adapter. Phase 6 still owns the
 new Desktop/native machine protocol and crash-lifetime contract.
 No Win32, named-pipe, HWND or legacy environment-variable detail enters Core.
+
+### Wi-Fi mirroring when Wireless debugging is off
+
+Android's Wireless debugging switch controls the paired TLS ADB route.
+A saved pairing or connection endpoint does not start a listener when the
+device disables that route. The Android 17 ADB Wi-Fi improvements apply to
+trusted networks with Wireless debugging enabled.
+[Android ADB documentation](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi).
+
+Classic ADB TCP/IP is a distinct route. On compatible devices, an authorized
+USB debugging connection can enable it before the cable is removed. The
+native CLI already supports this through `scrcpy --tcpip`. The Desktop
+manual connection action can connect to an existing ADB TCP listener by
+address. It does not enable that listener, and an endpoint saved for TLS
+pairing is not interchangeable with the classic TCP/IP endpoint. Classic ADB
+TCP/IP does not encrypt the mirroring traffic. Device policy, OEM behavior
+and network isolation can prevent or end the route.
+[scrcpy connection guide](https://github.com/Genymobile/scrcpy/blob/v5.1/doc/connection.md#tcpip-wireless).
+[Android mirroring documentation](https://developer.android.com/studio/run/device#device-mirroring).
+
+Without ADB, a companion Android app could capture the screen using
+MediaProjection and send video to a desktop receiver over an authenticated,
+encrypted connection. The Android user approves every projection session.
+MediaProjection grants capture only. Playback audio needs a separate
+capture API and is subject to the source app's capture policy. Clipboard and
+remote input would need separate, permitted mechanisms. This would be a
+separate product path with its own permissions, pairing and recovery behavior.
+[Android MediaProjection guide](https://developer.android.com/media/grow/media-projection).
+[Android audio playback capture guide](https://developer.android.com/media/platform/av-capture).
+
+## Phone tools and session choices
+
+The Devices page can query the selected transport for launchable packages.
+Names and icons stay in memory. Up to 256 starred package names are kept in
+`favorite-apps.txt` under the current data root. App, mode and audio choices
+overlay a copy of the committed launch options. Acquisition captures their
+summary per session and clears pending choices. The app and preset stay fixed.
+The Audio button can change local playback for the selected session after
+negotiation. A quick mute or Presentation preset starts the player muted
+without suppressing capture or recording. An explicit saved no-audio or
+no-playback setting still requires enabling audio before launch. The button
+reports the requested mix state confirmed by the player, not audible output.
+These controls never write the profile, settings or reconnect policy.
+The optional USB watch runs only while Desktop stays open and disarms
+on incompatible edits, selection changes or a launch. It requires a newly
+observed USB absence and return for the chosen profile.
+
+Image operations are explicit. Read text runs Windows OCR locally. Send
+image writes a separate PNG under Android Download and removes its local
+temporary copy. Neither action runs as a result of a clipboard notification.
+The Windows Desktop uses the Windows 10 2004 SDK surface for OCR. Core and
+the IPC libraries keep their platform-independent target.

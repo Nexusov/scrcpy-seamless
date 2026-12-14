@@ -33,6 +33,20 @@ enum sc_input_binding_state {
 
 struct sc_input_gamepad;
 
+/* Represent every SDL physical key plus bounded unknown-scancode aliases. */
+#define SC_SHORTCUT_MAX_PRESSED (SDL_SCANCODE_COUNT + SC_SHORTCUT_ACTION_COUNT * SC_SHORTCUT_MAX_ALIASES)
+
+struct sc_shortcut_press {
+    SDL_Scancode scancode;
+    SDL_Keycode key;
+    enum sc_shortcut_action action;
+    uint64_t generation;
+    bool active;
+    bool paired_down;
+    bool repeat_admitted;
+    bool text_claim;
+};
+
 struct sc_input_manager {
     // P7.2: the only generation endpoint binding; SDL main-thread access only.
     struct sc_input_binding binding;
@@ -45,8 +59,12 @@ struct sc_input_manager {
     struct sc_mouse_bindings mouse_bindings;
     bool legacy_paste;
     bool clipboard_autosync;
+    bool clipboard_sync_on_copy;
+    uint32_t clipboard_revision;
 
     uint16_t sdl_shortcut_mods;
+    struct sc_shortcut_map shortcuts;
+    struct sc_shortcut_press shortcut_presses[SC_SHORTCUT_MAX_PRESSED];
 
     bool vfinger_down;
     bool vfinger_invert_x;
@@ -71,7 +89,9 @@ struct sc_input_manager_params {
     struct sc_mouse_bindings mouse_bindings;
     bool legacy_paste;
     bool clipboard_autosync;
+    bool clipboard_sync_on_copy;
     uint8_t shortcut_mods; // OR of enum sc_shortcut_mod values
+    const struct sc_shortcut_bindings *shortcut_bindings;
 };
 
 void
@@ -97,6 +117,12 @@ sc_input_manager_mark_presented(struct sc_input_manager *im,
 bool
 sc_input_manager_is_ready(const struct sc_input_manager *im);
 
+/** Observe a local clipboard revision on the main thread. */
+void
+sc_input_manager_observe_clipboard(struct sc_input_manager *im,
+                                   uint32_t revision, bool owned_by_us,
+                                   char *(*read_text)(uint32_t revision));
+
 /** Resolve relative capture compatibility through the live binding. */
 bool
 sc_input_manager_is_relative(const struct sc_input_manager *im);
@@ -105,6 +131,11 @@ sc_input_manager_is_relative(const struct sc_input_manager *im);
 bool
 sc_input_manager_request_resize(struct sc_input_manager *im, uint16_t width,
                                 uint16_t height);
+
+/** Execute a button tap only if its captured endpoint is still ready. */
+void
+sc_input_manager_tap(struct sc_input_manager *im, uint64_t generation,
+                     enum sc_shortcut_action action);
 
 /** Release local router resources; initialized endpoints remain borrowed. */
 void

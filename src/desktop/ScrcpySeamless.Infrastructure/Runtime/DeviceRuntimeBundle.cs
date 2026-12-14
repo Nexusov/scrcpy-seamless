@@ -38,6 +38,8 @@ public sealed class MachineRuntimeContract
     public string Product { get; init; } = string.Empty;
     public int ProtocolMajor { get; init; }
     public int ProtocolMinor { get; init; }
+    public int ConnectionPlanVersion { get; init; }
+    public int ShortcutBindingsVersion { get; init; }
     public string[]? Capabilities { get; init; }
 }
 
@@ -45,12 +47,37 @@ public sealed class MachineRuntimeContract
 public sealed class DeviceRuntimeBundle
 {
     public const string ManifestFileName = "runtime-dev-manifest.json";
-    private static readonly string[] RequiredFiles =
-    [
-        "scrcpy.exe", "scrcpy-server", "adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll",
-        "SDL3.dll", "avcodec-62.dll", "avformat-62.dll", "avutil-60.dll",
-        "swresample-6.dll", "scrcpy.png", "disconnected.png",
-    ];
+    public const string ProductionManifestFileName = "runtime-manifest.json";
+    private const int MaximumManifestBytes = 32 * 1024;
+    private const int HashReadBytes = 64 * 1024;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    public const int RequiredConnectionPlanVersion = 1;
+    public const int RequiredShortcutBindingsVersion = 1;
+    // A null digest denotes one of the source-built artifacts, verified against this build's manifest.
+    private static readonly IReadOnlyDictionary<string, string?> RequiredFiles = LoadCatalog();
+
+    private static IReadOnlyDictionary<string, string?> LoadCatalog()
+    {
+        using Stream catalog = typeof(DeviceRuntimeBundle).Assembly.GetManifestResourceStream(
+            "ScrcpySeamless.Infrastructure.Runtime.portable-runtime.json")
+            ?? throw new InvalidDataException("Missing runtime catalog.");
+        using JsonDocument document = JsonDocument.Parse(catalog);
+        var files = new Dictionary<string, string?>(StringComparer.Ordinal);
+
+        foreach (var name in document.RootElement.GetProperty("SourceBinaries").EnumerateArray())
+        {
+            files.Add(name.GetString()!, null);
+        }
+
+        foreach (var entry in document.RootElement.GetProperty("Imports").EnumerateObject())
+        {
+            files.Add(entry.Name, entry.Value.GetProperty("Sha256").GetString()
+                ?? throw new InvalidDataException("Missing reviewed import digest."));
+        }
+
+        return files;
+    }
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -69,8 +96,18 @@ public sealed class DeviceRuntimeBundle
     public string AdbExecutablePath => Path.Combine(Directory, "adb.exe");
 
     /// <summary>Reads only a caller-selected directory and checks every required component before ADB or native launch.</summary>
-    public static RuntimeBundleResult Validate(string directory)
+    public static RuntimeBundleResult Validate(string directory, CancellationToken cancellationToken = default) =>
+        Validate(directory, ManifestFileName, RequiredFiles, cancellationToken);
+
+    /// <summary>Requires the canonical product manifest at the adjacent runtime root.</summary>
+    public static RuntimeBundleResult ValidateProduction(string directory, CancellationToken cancellationToken = default) =>
+        Validate(directory, ProductionManifestFileName, RequiredFiles, cancellationToken);
+
+    internal static RuntimeBundleResult Validate(string directory, string manifestFileName,
+        IReadOnlyDictionary<string, string?> requiredFiles, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory))
         {
             return new RuntimeBundleResult(null, RuntimeBundleStatus.InvalidManifest, null);
@@ -86,11 +123,11 @@ public sealed class DeviceRuntimeBundle
         {
             return new RuntimeBundleResult(null, RuntimeBundleStatus.InvalidManifest, null);
         }
-        string manifestPath = Path.Combine(fullDirectory, ManifestFileName);
+        string manifestPath = Path.Combine(fullDirectory, manifestFileName);
 
         if (!File.Exists(manifestPath))
         {
-            return new RuntimeBundleResult(null, RuntimeBundleStatus.Missing, ManifestFileName);
+            return new RuntimeBundleResult(null, RuntimeBundleStatus.Missing, manifestFileName);
         }
 
         DeviceRuntimeManifest? manifest;
@@ -98,15 +135,31 @@ public sealed class DeviceRuntimeBundle
 
         try
         {
-            string manifestJson = File.ReadAllText(manifestPath);
+            using FileStream stream = File.OpenRead(manifestPath);
+            byte[] bytes = new byte[MaximumManifestBytes + 1];
+            int length = stream.ReadAtLeast(bytes, bytes.Length, false);
+
+            if (length > MaximumManifestBytes)
+            {
+                return new RuntimeBundleResult(null, RuntimeBundleStatus.InvalidManifest, manifestFileName);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            ReadOnlySpan<byte> json = bytes.AsSpan(0, length);
+            string manifestJson = StrictUtf8.GetString(json.StartsWith(Encoding.UTF8.Preamble) ? json[3..] : json);
             using JsonDocument document = JsonDocument.Parse(manifestJson);
             machineContractDeclared = document.RootElement.ValueKind == JsonValueKind.Object &&
                 document.RootElement.TryGetProperty(nameof(DeviceRuntimeManifest.MachineContract), out _);
             manifest = JsonSerializer.Deserialize<DeviceRuntimeManifest>(manifestJson, JsonOptions);
         }
-        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException or DecoderFallbackException)
         {
-            return new RuntimeBundleResult(null, RuntimeBundleStatus.InvalidManifest, ManifestFileName);
+            return new RuntimeBundleResult(null, RuntimeBundleStatus.InvalidManifest, manifestFileName);
+        }
+
+        if (manifest?.Files?.ContainsKey("avcodec-62.dll") == true)
+        {
+            return new RuntimeBundleResult(null, RuntimeBundleStatus.IncompatibleMachineContract, manifestFileName);
         }
 
         bool invalidManifest = manifest is null || manifest.SchemaVersion != 1 ||
@@ -116,19 +169,21 @@ public sealed class DeviceRuntimeBundle
             manifest.ServerSourceFingerprint is not { Length: 64 } ||
             !manifest.ServerSourceFingerprint.All(Uri.IsHexDigit) ||
             manifest.Files is null || manifest.Origins is null ||
-            manifest.Files.Count != RequiredFiles.Length || manifest.Origins.Count != RequiredFiles.Length ||
-            RequiredFiles.Any(name => !manifest.Files.TryGetValue(name, out string? hash) ||
+            manifest.Files.Count != requiredFiles.Count || manifest.Origins.Count != requiredFiles.Count ||
+            requiredFiles.Any(file => !manifest.Files.TryGetValue(file.Key, out string? hash) ||
                 hash is null || hash.Length != 64 || !hash.All(Uri.IsHexDigit) ||
-                !manifest.Origins.TryGetValue(name, out string? origin) ||
-                origin != (name is "scrcpy.exe" or "scrcpy-server" ? "source-built" : "reviewed-import"));
+                !manifest.Origins.TryGetValue(file.Key, out string? origin) ||
+                origin != (file.Value is null ? "source-built" : "reviewed-import"));
 
         if (invalidManifest)
         {
-            return new RuntimeBundleResult(null, RuntimeBundleStatus.InvalidManifest, ManifestFileName);
+            return new RuntimeBundleResult(null, RuntimeBundleStatus.InvalidManifest, manifestFileName);
         }
 
-        foreach (string name in RequiredFiles)
+        byte[] hashBuffer = new byte[HashReadBytes];
+        foreach (var (name, reviewedHash) in requiredFiles)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             string path = Path.Combine(fullDirectory, name);
 
             if (!File.Exists(path))
@@ -138,9 +193,21 @@ public sealed class DeviceRuntimeBundle
 
             try
             {
-                string actual = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+                using FileStream stream = File.OpenRead(path);
+                using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                int count;
+                while ((count = stream.Read(hashBuffer)) != 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    hash.AppendData(hashBuffer, 0, count);
+                }
 
-                if (!string.Equals(actual, manifest!.Files![name], StringComparison.OrdinalIgnoreCase))
+                string actual = Convert.ToHexString(hash.GetHashAndReset());
+
+                bool unreviewedImport = manifestFileName == ProductionManifestFileName && reviewedHash is not null &&
+                    !string.Equals(actual, reviewedHash, StringComparison.OrdinalIgnoreCase);
+
+                if (unreviewedImport || !string.Equals(actual, manifest!.Files![name], StringComparison.OrdinalIgnoreCase))
                 {
                     return new RuntimeBundleResult(null, RuntimeBundleStatus.HashMismatch, name);
                 }
@@ -159,13 +226,15 @@ public sealed class DeviceRuntimeBundle
             RuntimeBundleStatus status = machineContractDeclared
                 ? RuntimeBundleStatus.InvalidManifest
                 : RuntimeBundleStatus.IncompatibleMachineContract;
-            return new RuntimeBundleResult(null, status, ManifestFileName);
+            return new RuntimeBundleResult(null, status, manifestFileName);
         }
 
         bool malformedContract = string.IsNullOrWhiteSpace(contract.Product) ||
             Encoding.UTF8.GetByteCount(contract.Product) > 256 || contract.Product.Contains('\0') ||
             contract.ProtocolMajor is < 0 or > ushort.MaxValue ||
             contract.ProtocolMinor is < 0 or > ushort.MaxValue ||
+            contract.ConnectionPlanVersion is < 0 or > ushort.MaxValue ||
+            contract.ShortcutBindingsVersion is < 0 or > ushort.MaxValue ||
             contract.Capabilities is null || contract.Capabilities.Length is < 1 or > 16 ||
             contract.Capabilities.Any(capability => string.IsNullOrEmpty(capability) ||
                 Encoding.UTF8.GetByteCount(capability) > 64 || capability.Contains('\0')) ||
@@ -173,18 +242,20 @@ public sealed class DeviceRuntimeBundle
 
         if (malformedContract)
         {
-            return new RuntimeBundleResult(null, RuntimeBundleStatus.InvalidManifest, ManifestFileName);
+            return new RuntimeBundleResult(null, RuntimeBundleStatus.InvalidManifest, manifestFileName);
         }
 
         bool compatibleContract = contract.Product == ProtocolCompatibility.Product &&
             contract.ProtocolMajor == ProtocolCompatibility.Major &&
             contract.ProtocolMinor >= ProtocolCompatibility.Minor &&
+            contract.ConnectionPlanVersion == RequiredConnectionPlanVersion &&
+            contract.ShortcutBindingsVersion == RequiredShortcutBindingsVersion &&
             ProtocolCompatibility.RequiredCapabilities.All(capability =>
                 contract.Capabilities!.Contains(capability, StringComparer.Ordinal));
 
         if (!compatibleContract)
         {
-            return new RuntimeBundleResult(null, RuntimeBundleStatus.IncompatibleMachineContract, ManifestFileName);
+            return new RuntimeBundleResult(null, RuntimeBundleStatus.IncompatibleMachineContract, manifestFileName);
         }
 
         return new RuntimeBundleResult(new DeviceRuntimeBundle(fullDirectory, manifest), RuntimeBundleStatus.Ready, null);

@@ -1,6 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using ScrcpySeamless.Core.Configuration;
 using ScrcpySeamless.Desktop;
@@ -14,6 +18,48 @@ namespace ScrcpySeamless.Desktop.Tests;
 /// <summary>Checks detached Desktop preference edits and reachable controls under Avalonia.Headless.</summary>
 public sealed class DesktopPreferencesTests
 {
+    [AvaloniaFact]
+    public async Task MirrorToolsVisibilityIsSavedOnlyOnApply()
+    {
+        using PreferencesTestDirectory directory = new();
+        VersionedDesktopPreferencesStore store = new(Path.Combine(directory.Path, "desktop-preferences.json"));
+        var cancellation = TestContext.Current.CancellationToken;
+        DesktopPreferencesViewModel model = new(new PresentationText(), store, _ => { }, _ => { });
+        await model.LoadAsync(cancellation);
+        DesktopPreferencesView view = new() { DataContext = model };
+        Window window = new() { Width = 380, Height = 620, Content = view };
+        window.Show();
+        try
+        {
+            var toggle = Assert.IsType<CheckBox>(view.FindControl<CheckBox>("ShowMirrorTools"));
+            Assert.True(toggle.IsChecked);
+            Assert.True(toggle.Focus(NavigationMethod.Tab));
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Assert.False(toggle.IsChecked);
+            Assert.False(model.HideMirrorToolsOnLaunch);
+            Assert.True(model.CanApply);
+            model.CancelChanges();
+            Assert.True(toggle.IsChecked);
+            toggle.IsChecked = false;
+            Assert.True(await model.ApplyAsync(cancellation));
+            Assert.True(model.HideMirrorToolsOnLaunch);
+            model.ResetToDefaults();
+            Assert.True(toggle.IsChecked);
+            Assert.True(model.HideMirrorToolsOnLaunch);
+            await model.ReloadAsync(cancellation);
+            Assert.False(toggle.IsChecked);
+            Assert.False(model.IsDirty);
+            model.ResetToDefaults();
+            Assert.True(await model.ApplyAsync(cancellation));
+            Assert.False(model.HideMirrorToolsOnLaunch);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>Cancel restores the last applied appearance while draft shortcuts remain inactive.</summary>
     [AvaloniaFact]
     public async Task ApplyThenEditThenCancelRestoresLastCommit()
@@ -30,21 +76,32 @@ public sealed class DesktopPreferencesTests
         Assert.Equal("Control+F", activeShortcuts[^1].EffectiveBinding(DesktopCommandIds.FocusSettingsSearch));
 
         model.Theme = DesktopTheme.Dark;
+        model.AccentColor = "#CC88FF";
+        model.BackgroundColor = "#141023";
+        model.SurfaceColor = "#251E38";
+        model.TextColor = "#F0E5FD";
         model.ScalePercent = 125;
         model.FocusSearchBinding = "Control+3";
 
         Assert.True(model.IsDirty);
         Assert.Equal(DesktopTheme.Dark, appearances[^1].Theme);
+        Assert.Equal("#141023", appearances[^1].BackgroundColor);
         Assert.Equal("Control+F", activeShortcuts[^1].EffectiveBinding(DesktopCommandIds.FocusSettingsSearch));
         Assert.True(await model.ApplyAsync(TestContext.Current.CancellationToken));
         Assert.False(model.IsDirty);
         Assert.Equal("Control+3", activeShortcuts[^1].EffectiveBinding(DesktopCommandIds.FocusSettingsSearch));
 
         model.Theme = DesktopTheme.Light;
+        model.BackgroundColor = "#F3ECFF";
+        model.SurfaceColor = "invalid";
+        Assert.True(model.HasValidation);
+        Assert.False(model.CanApply);
         model.FocusSearchBinding = "Control+4";
         model.CancelChanges();
 
         Assert.Equal(DesktopTheme.Dark, model.Theme);
+        Assert.Equal("#141023", model.BackgroundColor);
+        Assert.Equal("#251E38", model.SurfaceColor);
         Assert.Equal(125, model.ScalePercent);
         Assert.Equal("Control+3", model.FocusSearchBinding);
         Assert.Equal(DesktopTheme.Dark, appearances[^1].Theme);
@@ -54,6 +111,76 @@ public sealed class DesktopPreferencesTests
         VersionedDesktopPreferencesStore restarted = new(Path.Combine(directory.Path, "desktop-preferences.json"));
         DesktopPreferencesReadResult read = await restarted.ReadAsync(TestContext.Current.CancellationToken);
         Assert.Equal(DesktopTheme.Dark, read.Preferences!.Appearance.Theme);
+        Assert.Equal("#CC88FF", read.Preferences.Appearance.AccentColor);
+        Assert.Equal("#141023", read.Preferences.Appearance.BackgroundColor);
+        Assert.Equal("#251E38", read.Preferences.Appearance.SurfaceColor);
+        Assert.Equal("#F0E5FD", read.Preferences.Appearance.TextColor);
+
+        model.ResetToDefaults();
+        Assert.True(model.IsDirty);
+        Assert.Null(appearances[^1].BackgroundColor);
+        Assert.Null(appearances[^1].SurfaceColor);
+        Assert.Null(appearances[^1].TextColor);
+    }
+
+    [AvaloniaFact]
+    public void PaletteSwatchesFollowTheRenderedThemeAndRestoreItsDefaults()
+    {
+        App application = Assert.IsType<App>(Application.Current);
+        ThemeVariant? originalTheme = application.RequestedThemeVariant;
+        DesktopPreferencesView view = new();
+        Window window = new() { Width = 800, Height = 500, Content = view };
+
+        try
+        {
+            application.ApplyAppearance(new DesktopAppearancePreferences { Theme = DesktopTheme.Dark });
+            window.Show();
+            Color defaultBackground = ReadSwatch("BackgroundSwatch");
+            Color defaultText = ReadSwatch("TextSwatch");
+            Button apply = view.FindControl<Button>("PreferencesApply")!;
+            TextBox input = view.GetVisualDescendants().OfType<TextBox>().First();
+            Color standardButtonText = Assert.IsAssignableFrom<ISolidColorBrush>(apply.Foreground).Color;
+            Color standardInputText = Assert.IsAssignableFrom<ISolidColorBrush>(input.Foreground).Color;
+            application.ApplyAppearance(new DesktopAppearancePreferences
+            {
+                Theme = DesktopTheme.Dark,
+                BackgroundColor = "#100B19",
+                SurfaceColor = "#241A35",
+                TextColor = "#EDE0FF",
+                AccentColor = "#E09AFF",
+            });
+
+            Assert.Equal(Color.Parse("#100B19"), ReadSwatch("BackgroundSwatch"));
+            Assert.Equal(Color.Parse("#241A35"), ReadSwatch("SurfaceSwatch"));
+            Assert.Equal(Color.Parse("#EDE0FF"), ReadSwatch("TextSwatch"));
+            Assert.Equal(Color.Parse("#E09AFF"), ReadSwatch("AccentSwatch"));
+            Assert.Equal(Color.Parse("#EDE0FF"), Assert.IsAssignableFrom<ISolidColorBrush>(window.Foreground).Color);
+            Assert.Equal(standardButtonText, Assert.IsAssignableFrom<ISolidColorBrush>(apply.Foreground).Color);
+            Assert.Equal(standardInputText, Assert.IsAssignableFrom<ISolidColorBrush>(input.Foreground).Color);
+
+            application.ApplyAppearance(new DesktopAppearancePreferences
+            {
+                Theme = DesktopTheme.Dark,
+                BackgroundColor = "#FFFFFF",
+                TextColor = "#000000",
+            });
+
+            Assert.NotEqual(Colors.White, ReadSwatch("BackgroundSwatch"));
+            Assert.NotEqual(Colors.Black, ReadSwatch("TextSwatch"));
+
+            application.ApplyAppearance(new DesktopAppearancePreferences { Theme = DesktopTheme.Dark });
+            Assert.Equal(defaultBackground, ReadSwatch("BackgroundSwatch"));
+            Assert.Equal(defaultText, ReadSwatch("TextSwatch"));
+        }
+        finally
+        {
+            window.Close();
+            application.ApplyAppearance(new DesktopAppearancePreferences());
+            application.RequestedThemeVariant = originalTheme;
+        }
+
+        Color ReadSwatch(string name) =>
+            Assert.IsAssignableFrom<ISolidColorBrush>(view.FindControl<Border>(name)!.Background).Color;
     }
 
     /// <summary>Collision and stale revision keep the working draft and do not activate shortcut edits.</summary>

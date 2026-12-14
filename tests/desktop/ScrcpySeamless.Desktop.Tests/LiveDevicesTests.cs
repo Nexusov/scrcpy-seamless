@@ -1,7 +1,14 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 using ScrcpySeamless.Core;
 using ScrcpySeamless.Core.Adb;
 using ScrcpySeamless.Core.Configuration;
 using ScrcpySeamless.Desktop.Presentation;
+using ScrcpySeamless.Desktop.Views;
 using ScrcpySeamless.Infrastructure.Adb;
 using ScrcpySeamless.Infrastructure.Configuration;
 using Xunit;
@@ -11,6 +18,37 @@ namespace ScrcpySeamless.Desktop.Tests;
 /// <summary>Protects explicit device selection and secret-free pairing presentation.</summary>
 public sealed class LiveDevicesTests
 {
+    [Fact]
+    public async Task DoctorSeparatesWirelessDiscoveryFromAdbAndNeverPairsOrConnects()
+    {
+        FakeGateway gateway = new()
+        {
+            Devices = AdbResult<IReadOnlyList<AdbDevice>>.Success(
+                [new AdbDevice("synthetic-selector", AdbDeviceState.Unauthorized, "Test", AdbTransportKind.Usb)]),
+            Services = AdbResult<IReadOnlyList<AdbMdnsService>>.Error(AdbFailureKind.MdnsUnavailable),
+        };
+        var devices = CreateDevices(gateway);
+        devices.DoctorOpen = true;
+        Assert.Equal(0, gateway.DiscoveryCalls);
+        await devices.RefreshAsync(TestContext.Current.CancellationToken);
+        devices.SelectedDeviceChoice = Assert.Single(devices.ObservedDevices);
+        Assert.Contains(devices.DoctorRows, row => row.Value.Contains("authorization", StringComparison.Ordinal));
+        Assert.Contains(devices.DoctorRows, row => row.Value.Contains("mDNS is unavailable", StringComparison.Ordinal));
+        Assert.DoesNotContain(devices.DoctorRows, row => row.Value.Contains("synthetic-selector", StringComparison.Ordinal));
+
+        gateway.Devices = AdbResult<IReadOnlyList<AdbDevice>>.Error(AdbFailureKind.TimedOut);
+        gateway.Services = AdbResult<IReadOnlyList<AdbMdnsService>>.Success(
+            [new("private-pair", AdbServiceKind.Pairing, NetworkEndpoint.Parse("private.local:41000"))]);
+        await devices.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.Contains(devices.DoctorRows, row => row.Value.Contains("timed out", StringComparison.Ordinal));
+        Assert.Contains(devices.DoctorRows, row => row.Value.Contains("Pairing service found", StringComparison.Ordinal));
+        Assert.DoesNotContain(devices.DoctorRows, row => row.Value.Contains("private", StringComparison.Ordinal));
+        Assert.Null(devices.SelectedObservedDevice);
+        Assert.Equal(2, gateway.ServiceCalls);
+        Assert.Equal(0, gateway.PairingCalls);
+        Assert.Null(gateway.ConnectedEndpoint);
+    }
+
     /// <summary>A USB-scoped transport ID can recover a route omitted from Windows long listings.</summary>
     [Fact]
     public async Task MissingUsbPathUsesScopedEvidenceBeforeExplicitProfileAssociation()
@@ -29,7 +67,7 @@ public sealed class LiveDevicesTests
             profiles.UsbSerial = "previous-usb";
             profiles.PairingEndpoint = "192.0.2.8:37123";
             profiles.ConnectionEndpoint = "192.0.2.8:5555";
-            profiles.AllowFallback = false;
+            profiles.SelectedTransport = profiles.TransportChoices.Single(item => item.Value == TransportPreference.UsbOnly);
             Assert.True(profiles.TrySaveToDraft());
             Assert.Equal(ConfigurationSessionApplyStatus.Applied,
                 (await profiles.ApplyAsync(TestContext.Current.CancellationToken))?.Status);
@@ -44,13 +82,13 @@ public sealed class LiveDevicesTests
             profiles.AttachObservedDevices(devices);
 
             Assert.Equal(AdbTransportKind.Usb, devices.SelectedObservedDevice?.TransportKind);
-            Assert.Contains("USB route", devices.SelectedDeviceChoice.Label);
+            Assert.Contains("USB · Available", devices.SelectedDeviceChoice.Label);
             Assert.True(profiles.TryUseSelectedTransport());
             Assert.Equal("SYNTHETIC_USB", profiles.UsbSerial);
             Assert.Equal("Friendly phone", profiles.Alias);
             Assert.Equal("192.0.2.8:37123", profiles.PairingEndpoint);
             Assert.Equal("192.0.2.8:5555", profiles.ConnectionEndpoint);
-            Assert.False(profiles.AllowFallback);
+            Assert.Equal(TransportPreference.UsbOnly, profiles.SelectedTransport?.Value);
             Assert.Equal(committed, File.ReadAllBytes(path));
             Assert.Equal("previous-usb", Assert.Single(session.Draft!.Profiles).UsbIdentity?.Value);
 
@@ -59,8 +97,10 @@ public sealed class LiveDevicesTests
             Assert.Equal(ConfigurationSessionApplyStatus.Applied,
                 (await profiles.ApplyAsync(TestContext.Current.CancellationToken))?.Status);
             Assert.Equal("SYNTHETIC_USB", Assert.Single(session.Baseline!.Profiles).UsbIdentity?.Value);
+            Assert.False(Assert.Single(session.Baseline.Profiles).Connection.AllowFallback);
             Assert.Equal(["mdns services", "mdns check", "devices -l", "-d transport-id",
-                "devices -l"], runner.Calls);
+                "devices -l", "-t 24 shell getprop ro.serialno", "-t 22 shell getprop ro.serialno"], runner.Calls);
+            Assert.Equal(2, Assert.Single(devices.PhoneCards).Connections.Count);
         }
         finally
         {
@@ -117,7 +157,7 @@ public sealed class LiveDevicesTests
             DevicesViewModel devices = CreateDevices(gateway);
             await devices.RefreshAsync(TestContext.Current.CancellationToken);
             devices.SelectedDeviceChoice = Assert.Single(devices.ObservedDevices);
-            Assert.Contains("Friendly phone · USB route · USB serial: actual-usb", devices.SelectedDeviceChoice.Label);
+            Assert.Contains("Friendly phone · USB · Available · USB serial: actual-usb", devices.SelectedDeviceChoice.Label);
             profiles.AttachObservedDevices(devices);
 
             Assert.True(profiles.TryUseSelectedTransport());
@@ -230,6 +270,56 @@ public sealed class LiveDevicesTests
         Assert.Contains("Save the endpoint", devices.ConnectionMessage);
         Assert.Contains("phone.local:38211", devices.ConnectedEndpointLabel);
         Assert.Empty(devices.ObservedDevices);
+        Assert.False(devices.ConnectionVerified);
+        Assert.True(devices.HasConnectionNotice);
+        Assert.DoesNotContain("Connected", devices.ConnectionFeedback);
+    }
+
+    [Fact]
+    public async Task StartingAnotherPhoneCannotReuseThePreviousConnection()
+    {
+        FakeGateway gateway = new();
+        DevicesViewModel devices = CreateDevices(gateway);
+        devices.OpenWirelessSetup();
+        devices.ShowManualConnection();
+        devices.ManualConnectionEndpoint = "phone.local:39001";
+        devices.PairingStepCommand.Execute(null);
+        devices.ShowManualPairing();
+        devices.ManualPairingEndpoint = "other.local:38002";
+        devices.PairingCode = "012345";
+        await devices.PairAsync(TestContext.Current.CancellationToken);
+        Assert.True(devices.ShowPairSuccess);
+        Assert.Empty(devices.ManualConnectionEndpoint);
+        Assert.Null(devices.SelectedConnectionEndpoint);
+        Assert.False(devices.CanConnect);
+        Assert.Null(gateway.ConnectedEndpoint);
+        devices.CloseWirelessSetup();
+        devices.OpenWirelessSetup();
+        Assert.True(devices.ShowPairSuccess);
+        devices.DisposeLive();
+    }
+
+    [Fact]
+    public async Task VerifiedWifiFeedbackRequiresTheCurrentAddressAndLiveDevice()
+    {
+        FakeGateway gateway = new()
+        {
+            Devices = AdbResult<IReadOnlyList<AdbDevice>>.Success(
+                [new AdbDevice("192.0.2.7:39001", AdbDeviceState.Device, "Demo", AdbTransportKind.Network)]),
+        };
+        DevicesViewModel devices = CreateDevices(gateway);
+        devices.OpenWirelessSetup();
+        devices.ShowManualConnection();
+        devices.ManualConnectionEndpoint = "192.0.2.7:39001";
+        await devices.ConnectAsync(TestContext.Current.CancellationToken);
+        Assert.True(devices.ConnectionVerified);
+        Assert.Contains("Select the connection", devices.ConnectionFeedback);
+        gateway.Devices = AdbResult<IReadOnlyList<AdbDevice>>.Success([]);
+        await devices.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.False(devices.ConnectionVerified);
+        Assert.True(devices.HasConnectionNotice);
+        devices.ManualConnectionEndpoint = "192.0.2.7:39002";
+        Assert.Null(devices.ConnectionFeedback);
     }
 
     /// <summary>Close cancellation prevents a late connect result from updating the workspace.</summary>
@@ -447,8 +537,13 @@ public sealed class LiveDevicesTests
         Assert.Contains("No pairing device found", devices.PairingDiscoveryStatusLabel);
         Assert.False(devices.CanPair);
         Assert.Contains("No pairing device found", devices.PairEligibilityMessage);
+        Assert.False(devices.ShowPairCode);
+        Assert.False(devices.ShowConnectionAction);
 
         devices.ShowManualPairing();
+        Assert.True(devices.ShowPairCode);
+        devices.ShowManualConnection();
+        Assert.True(devices.ShowConnectionAction);
         devices.ManualPairingEndpoint = "192.0.2.8:37123";
         devices.PairingCode = "123456";
         Assert.True(devices.CanPair);
@@ -685,6 +780,106 @@ public sealed class LiveDevicesTests
         Assert.True(await shutdown.WaitAsync(TestContext.Current.CancellationToken));
     }
 
+    [AvaloniaTheory]
+    [InlineData(420)]
+    [InlineData(980)]
+    public void PairingCodeStartsVisibleAndCanBeHiddenWithoutLosingDigits(int width)
+    {
+        var devices = CreateDevices(new FakeGateway());
+        PrepareManualPairing(devices, "phone.local:37123");
+        devices.PairingCode = "012345";
+        var view = new DevicesView { DataContext = devices };
+        var window = new Window { Width = width, Height = 680, Content = view };
+
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var input = Assert.Single(view.GetVisualDescendants().OfType<TextBox>(),
+                control => AutomationProperties.GetAutomationId(control) == "devices.pairingCode");
+            Assert.True(input.RevealPassword);
+            var toggle = Assert.Single(view.GetVisualDescendants().OfType<Button>(),
+                control => AutomationProperties.GetAutomationId(control) == "devices.togglePairingCode");
+            Assert.True(toggle.IsEffectivelyVisible);
+            Assert.Equal("Hide pairing code", AutomationProperties.GetName(toggle));
+            Assert.True(toggle.Focus());
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Assert.False(input.RevealPassword);
+            Assert.Equal("Show pairing code", AutomationProperties.GetName(toggle));
+            devices.CloseWirelessSetup();
+            devices.OpenWirelessSetup();
+            Assert.False(input.RevealPassword);
+            Assert.Equal("012345", input.Text);
+            Assert.True(devices.CanPair);
+            Assert.True(toggle.Focus());
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Assert.True(input.RevealPassword);
+            Assert.Equal("012345", input.Text);
+        }
+        finally
+        {
+            window.Close();
+            devices.DisposeLive();
+        }
+    }
+
+    [Fact]
+    public void ReopeningSetupKeepsManualDraftWhenAnUnrelatedServiceDisappears()
+    {
+        FakeGateway gateway = new()
+        {
+            Services = AdbResult<IReadOnlyList<AdbMdnsService>>.Success(
+                [PairingService("pair-a", "192.0.2.8:37123")]),
+        };
+        var devices = CreateDevices(gateway);
+        PrepareManualPairing(devices, "phone.local:37123");
+        devices.ShowManualConnection();
+        devices.ManualConnectionEndpoint = "phone.local:39123";
+        devices.CloseWirelessSetup();
+        Assert.False(devices.CanPair);
+        Assert.False(devices.CanConnect);
+        Assert.Null(devices.SelectedConnectionEndpoint);
+
+        gateway.Services = AdbResult<IReadOnlyList<AdbMdnsService>>.Success([]);
+        devices.OpenWirelessSetup();
+        Assert.True(devices.IsManualPairing);
+        Assert.True(devices.IsManualConnection);
+        Assert.Equal("phone.local:37123", devices.ManualPairingEndpoint);
+        Assert.Equal("phone.local:39123", devices.ManualConnectionEndpoint);
+        Assert.Equal("123456", devices.PairingCode);
+        Assert.True(devices.CanPair);
+        Assert.True(devices.CanConnect);
+        devices.DisposeLive();
+        Assert.Empty(devices.PairingCode);
+    }
+
+    [Fact]
+    public void ReopeningSetupRetainsCodeOnlyForTheSameAdvertisedService()
+    {
+        FakeGateway gateway = new()
+        {
+            Services = AdbResult<IReadOnlyList<AdbMdnsService>>.Success(
+                [PairingService("pair-a", "192.0.2.8:37123")]),
+        };
+        var devices = CreateDevices(gateway);
+        devices.OpenWirelessSetup();
+        devices.PairingCode = "012345";
+        devices.CloseWirelessSetup();
+        devices.OpenWirelessSetup();
+        Assert.Equal("012345", devices.PairingCode);
+        Assert.True(devices.CanPair);
+
+        devices.CloseWirelessSetup();
+        gateway.Services = AdbResult<IReadOnlyList<AdbMdnsService>>.Success(
+            [PairingService("pair-b", "192.0.2.9:37124")]);
+        devices.OpenWirelessSetup();
+        Assert.Empty(devices.PairingCode);
+        Assert.False(devices.CanPair);
+        devices.DisposeLive();
+    }
+
     /// <summary>Closing setup cannot cancel a separate transport refresh or hide an active pair.</summary>
     [Fact]
     public async Task ClosingWirelessSetupKeepsOtherOperationsVisibleAndOwned()
@@ -740,11 +935,79 @@ public sealed class LiveDevicesTests
         Assert.Equal(string.Empty, devices.PairingCode);
         Assert.True(devices.PairingOutcome?.Paired);
         Assert.Null(devices.PairingOutcome?.ConnectedEndpoint);
-        Assert.Contains("Connection and profile save remain separate", devices.PairingMessage,
-            StringComparison.OrdinalIgnoreCase);
+        Assert.True(devices.ShowConnectionStep);
+        Assert.True(devices.ShowPairSuccess);
+        Assert.Contains("Wireless debugging", devices.ConnectionAdvice);
+        Assert.Contains("Phone paired", devices.PairingMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(devices.ConnectLabel, devices.PairingMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("No profile was saved", devices.PairingMessage, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("123456", devices.PairingMessage);
         Assert.Equal("phone.local:37123", gateway.PairedEndpoint?.ToString());
         Assert.Null(gateway.ConnectedEndpoint);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(420)]
+    [InlineData(980)]
+    public void ReopeningEmptyAddressStepOffersQrAgain(int width)
+    {
+        var devices = CreateDevices(new FakeGateway());
+        var view = new DevicesView { DataContext = devices };
+        var window = new Window { Width = width, Height = 680, Content = view };
+
+        try
+        {
+            window.Show();
+            devices.OpenWirelessSetup();
+            devices.ConnectionStepCommand.Execute(null);
+            Assert.True(devices.IsManualConnection && devices.ShowConnectionStep);
+            devices.CloseWirelessSetup();
+            Assert.True(devices.IsWirelessSetupClosed);
+            devices.OpenWirelessSetupCommand.Execute(null);
+            window.UpdateLayout();
+
+            var qr = Assert.Single(view.GetVisualDescendants().OfType<Button>(),
+                control => AutomationProperties.GetAutomationId(control) == "devices.pairQr");
+            Assert.True(qr.IsEffectivelyVisible);
+            Assert.True(qr.Focus());
+            Assert.False(devices.IsPairing);
+        }
+        finally
+        {
+            window.Close();
+            devices.DisposeLive();
+        }
+    }
+
+    [Fact]
+    public void AlreadyPairedStepExplainsMissingAddressAndDoesNotUseHiddenInput()
+    {
+        var devices = CreateDevices(new FakeGateway());
+        devices.OpenWirelessSetup();
+        Assert.False(devices.ShowConnectionStep);
+        Assert.False(devices.ShowCodeEntry);
+        devices.ConnectionStepCommand.Execute(null);
+        Assert.True(devices.ShowConnectionStep);
+        Assert.False(devices.ShowPairSuccess);
+        Assert.True(devices.IsManualConnection);
+        devices.ManualConnectionEndpoint = "phone.local:wrong";
+        Assert.False(devices.CanConnect);
+        Assert.True(devices.HasConnectionNotice);
+        Assert.Contains("port", devices.ConnectionFeedback);
+        devices.ManualConnectionEndpoint = "phone.local:39123";
+        Assert.True(devices.CanConnect);
+        Assert.False(devices.HasConnectionNotice);
+        devices.CloseWirelessSetup();
+        devices.OpenWirelessSetup();
+        Assert.True(devices.ShowConnectionStep);
+        Assert.Equal("phone.local:39123", devices.SelectedConnectionEndpoint?.ToString());
+        devices.PairingStepCommand.Execute(null);
+        Assert.Null(devices.SelectedConnectionEndpoint);
+        Assert.False(devices.CanConnect);
+        Assert.False(devices.ShowConnectionStep);
+        devices.EnterCodeCommand.Execute(null);
+        Assert.True(devices.ShowCodeEntry);
+        devices.DisposeLive();
     }
 
     /// <summary>A successful connection shows its endpoint but never claims profile persistence.</summary>
@@ -983,6 +1246,7 @@ public sealed class LiveDevicesTests
                     192.0.2.8:5555 device product:synthetic model:Friendly_Phone device:synthetic transport_id:22
                     """, string.Empty, false),
                 "-d transport-id" => new(0, "24\n", string.Empty, false),
+                "-t 24 shell getprop ro.serialno" or "-t 22 shell getprop ro.serialno" => new(0, "SYNTHETIC_USB\n", string.Empty, false),
                 _ => throw new InvalidOperationException($"Unexpected synthetic ADB command: {command}"),
             };
             return Task.FromResult(response);

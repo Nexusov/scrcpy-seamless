@@ -1,5 +1,8 @@
 # Building for Windows x64
 
+For the 2.0 product archive and source-build requirements, see the
+[Windows x64 portable package guide](development/portable-packaging.md).
+
 The portable 1.x application does not require a compiler. This guide covers
 development and rebuilding the modified client. The Phase 2 source-build paths
 are documented separately:
@@ -16,16 +19,16 @@ not substituted into that package merely because its build succeeds.
 ## Dependencies
 
 Install a C11-capable GCC toolchain, binutils (`ar`, `windres`), pkg-config, Meson,
-Ninja, and the SDL3 and FFmpeg development headers and libraries. The validated
-build used GCC from w64devkit 2.9.1, Meson 1.12.0, Ninja 1.13.2, SDL 3.4.8, and
-FFmpeg 8.1.1. Build tools are installed separately and are not tracked in Git.
+Ninja, and the SDL3 and FFmpeg development headers and libraries. The pinned 2.0
+build used GCC from w64devkit 2.9.1, Meson 1.12.0, Ninja 1.13.2, SDL 3.4.22, and
+FFmpeg 9.1. Build tools are installed separately and are not tracked in Git.
 
 An MSYS2 MinGW64 environment can also provide the required tools through
 `mingw-w64-x86_64-gcc`, `mingw-w64-x86_64-pkg-config`,
 `mingw-w64-x86_64-meson`, `mingw-w64-x86_64-ninja`,
 `mingw-w64-x86_64-sdl3`, and `mingw-w64-x86_64-ffmpeg`.
 Use matching headers, import libraries, and runtime DLLs for the same architecture.
-See the [upstream build instructions](https://github.com/Genymobile/scrcpy/blob/v4.0/doc/build.md).
+See the [upstream build instructions](https://github.com/Genymobile/scrcpy/blob/v5.1/doc/build.md).
 
 ## Build the client
 
@@ -57,7 +60,10 @@ output across different compiler and dependency versions.
 
 ## Create a portable package
 
-The client executable also needs compatible runtime DLLs, ADB, and the
+Use the [2.0 source-build package procedure](development/portable-packaging.md) from the current checkout.
+The following historical instructions apply only to a matching 1.x source checkout.
+
+The 1.x client executable needs compatible runtime DLLs, ADB, and the
 **scrcpy v4.0** Android server. Use a separate, validated runtime directory.
 Download the [v4.0 Android server](https://github.com/Genymobile/scrcpy/releases/download/v4.0/scrcpy-server-v4.0).
 

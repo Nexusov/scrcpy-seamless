@@ -81,79 +81,79 @@ sc_cli_option_get_test_info(size_t index, struct sc_cli_option_test_info *info) 
 
 static const struct sc_shortcut shortcuts[] = {
     {
-        .shortcuts = { "MOD+q" },
+        .shortcuts = { "ALT+q" },
         .text = "Quit",
     },
     {
-        .shortcuts = { "MOD+f", "F11" },
+        .shortcuts = { "ALT+f", "F11" },
         .text = "Switch fullscreen mode",
     },
     {
-        .shortcuts = { "MOD+Left" },
+        .shortcuts = { "ALT+Left" },
         .text = "Rotate display left",
     },
     {
-        .shortcuts = { "MOD+Right" },
+        .shortcuts = { "ALT+Right" },
         .text = "Rotate display right",
     },
     {
-        .shortcuts = { "MOD+Shift+Left", "MOD+Shift+Right" },
+        .shortcuts = { "ALT+Shift+Left", "ALT+Shift+Right" },
         .text = "Flip display horizontally",
     },
     {
-        .shortcuts = { "MOD+Shift+Up", "MOD+Shift+Down" },
+        .shortcuts = { "ALT+Shift+Up", "ALT+Shift+Down" },
         .text = "Flip display vertically",
     },
     {
-        .shortcuts = { "MOD+z" },
+        .shortcuts = { "ALT+z" },
         .text = "Pause or re-pause display",
     },
     {
-        .shortcuts = { "MOD+Shift+z" },
+        .shortcuts = { "ALT+Shift+z" },
         .text = "Unpause display",
     },
     {
-        .shortcuts = { "MOD+Shift+r" },
+        .shortcuts = { "ALT+Shift+r" },
         .text = "Reset video capture/encoding",
     },
     {
-        .shortcuts = { "MOD+g" },
+        .shortcuts = { "ALT+g" },
         .text = "Resize window to 1:1 (pixel-perfect)",
     },
     {
-        .shortcuts = { "MOD+w", "Double-click on black borders" },
+        .shortcuts = { "ALT+w", "Double-click on black borders" },
         .text = "Resize window to remove black borders",
     },
     {
-        .shortcuts = { "MOD+h", "Middle-click" },
+        .shortcuts = { "ALT+h", "Middle-click" },
         .text = "Click on HOME",
     },
     {
         .shortcuts = {
-            "MOD+b",
-            "MOD+Backspace",
+            "ALT+b",
+            "ALT+Backspace",
             "Right-click (when screen is on)",
         },
         .text = "Click on BACK",
     },
     {
-        .shortcuts = { "MOD+s", "4th-click" },
+        .shortcuts = { "ALT+s", "4th-click" },
         .text = "Click on APP_SWITCH",
     },
     {
-        .shortcuts = { "MOD+m" },
+        .shortcuts = { "ALT+m" },
         .text = "Click on MENU",
     },
     {
-        .shortcuts = { "MOD+Up" },
+        .shortcuts = { "ALT+Up" },
         .text = "Click on VOLUME_UP",
     },
     {
-        .shortcuts = { "MOD+Down" },
+        .shortcuts = { "ALT+Down" },
         .text = "Click on VOLUME_DOWN",
     },
     {
-        .shortcuts = { "MOD+p" },
+        .shortcuts = { "ALT+p" },
         .text = "Click on POWER (turn screen on/off)",
     },
     {
@@ -161,48 +161,48 @@ static const struct sc_shortcut shortcuts[] = {
         .text = "Power on",
     },
     {
-        .shortcuts = { "MOD+o" },
+        .shortcuts = { "ALT+o" },
         .text = "Turn device screen off (keep mirroring)",
     },
     {
-        .shortcuts = { "MOD+Shift+o" },
+        .shortcuts = { "ALT+Shift+o" },
         .text = "Turn device screen on",
     },
     {
-        .shortcuts = { "MOD+r" },
+        .shortcuts = { "ALT+r" },
         .text = "Rotate device screen",
     },
     {
-        .shortcuts = { "MOD+n", "5th-click" },
+        .shortcuts = { "ALT+n", "5th-click" },
         .text = "Expand notification panel",
     },
     {
-        .shortcuts = { "MOD+Shift+n" },
+        .shortcuts = { "ALT+Shift+n" },
         .text = "Collapse notification panel",
     },
     {
-        .shortcuts = { "MOD+c" },
+        .shortcuts = { "ALT+c" },
         .text = "Copy to clipboard (inject COPY keycode, Android >= 7 only)",
     },
     {
-        .shortcuts = { "MOD+x" },
+        .shortcuts = { "ALT+x" },
         .text = "Cut to clipboard (inject CUT keycode, Android >= 7 only)",
     },
     {
-        .shortcuts = { "MOD+v" },
+        .shortcuts = { "ALT+v" },
         .text = "Copy computer clipboard to device, then paste (inject PASTE "
                 "keycode, Android >= 7 only)",
     },
     {
-        .shortcuts = { "MOD+Shift+v" },
+        .shortcuts = { "ALT+Shift+v" },
         .text = "Inject computer clipboard text as a sequence of key events",
     },
     {
-        .shortcuts = { "MOD+k" },
+        .shortcuts = { "ALT+k" },
         .text = "Open keyboard settings on the device (for HID keyboard only)",
     },
     {
-        .shortcuts = { "MOD+i" },
+        .shortcuts = { "ALT+i" },
         .text = "Enable/disable FPS counter (print frames/second in logs)",
     },
     {
@@ -226,19 +226,19 @@ static const struct sc_shortcut shortcuts[] = {
         .text = "Push file to device (see --push-target)",
     },
     {
-        .shortcuts = { "MOD+t" },
+        .shortcuts = { "ALT+t" },
         .text = "Turn on the camera torch (camera mode only)",
     },
     {
-        .shortcuts = { "MOD+Shift+t" },
+        .shortcuts = { "ALT+Shift+t" },
         .text = "Turn off the camera torch (camera mode only)",
     },
     {
-        .shortcuts = { "MOD+Up" },
+        .shortcuts = { "ALT+Up" },
         .text = "Zoom camera in (camera mode only)",
     },
     {
-        .shortcuts = { "MOD+Down" },
+        .shortcuts = { "ALT+Down" },
         .text = "Zoom camera out (camera mode only)",
     },
 };
@@ -454,6 +454,10 @@ print_option_usage(const struct sc_option *opt, unsigned cols) {
         return;
     }
 
+    // Keep generated option metadata compatible with the legacy launcher.
+    for (char *key = strstr(text, "MOD+"); key; key = strstr(key + 4, "MOD+")) {
+        memcpy(key, "ALT", 3);
+    }
     printf("%s\n", text);
     free(text);
 }
@@ -461,7 +465,7 @@ print_option_usage(const struct sc_option *opt, unsigned cols) {
 static void
 print_shortcuts_intro(unsigned cols) {
     char *intro = sc_str_wrap_lines(
-        "In the following list, MOD is the shortcut modifier. By default, it's "
+        "In the following list, ALT is the shortcut modifier. By default, it's "
         "(left) Alt or (left) Super, but it can be configured by "
         "--shortcut-mod (see above).", cols, 4);
     if (!intro) {
@@ -910,7 +914,7 @@ parse_shortcut_mods_item(const char *item, size_t len) {
     }
 #undef STREQ
 
-    bool has_plus = strchr(item, '+');
+    bool has_plus = memchr(item, '+', len);
     if (has_plus) {
         LOGE("Shortcut mod combination with '+' is not supported anymore: "
              "'%.*s' (see #4741)", (int) len, item);
@@ -932,7 +936,6 @@ parse_shortcut_mods(const char *s, uint8_t *shortcut_mods) {
 
     for (;;) {
         char *comma = strchr(s, ',');
-        assert(!comma || comma > s);
         size_t limit = comma ? (size_t) (comma - s) : strlen(s);
 
         enum sc_shortcut_mod mod = parse_shortcut_mods_item(s, limit);
@@ -1031,6 +1034,32 @@ guess_record_format(const char *filename) {
 }
 
 static bool
+parse_hwdec(const char *optarg, enum sc_hwdec_mode *mode) {
+    if (!strcmp(optarg, "auto")) {
+        *mode = SC_HWDEC_AUTO;
+        return true;
+    }
+
+    if (!strcmp(optarg, "disabled")) {
+        *mode = SC_HWDEC_DISABLED;
+        return true;
+    }
+
+    if (!strcmp(optarg, "d3d11va")) {
+#ifdef HAVE_D3D11VA
+        *mode = SC_HWDEC_D3D11VA;
+        return true;
+#else
+        LOGE("D3D11VA video decoding is unavailable in this build");
+        return false;
+#endif
+    }
+
+    LOGE("Unsupported video decoder mode: %s (expected auto, disabled or d3d11va)", optarg);
+    return false;
+}
+
+static bool
 parse_video_codec(const char *optarg, enum sc_codec *codec) {
     if (!strcmp(optarg, "h264")) {
         *codec = SC_CODEC_H264;
@@ -1044,7 +1073,18 @@ parse_video_codec(const char *optarg, enum sc_codec *codec) {
         *codec = SC_CODEC_AV1;
         return true;
     }
-    LOGE("Unsupported video codec: %s (expected h264, h265 or av1)", optarg);
+    if (!strcmp(optarg, "vp8")) {
+        *codec = SC_CODEC_VP8;
+        return true;
+    }
+
+    if (!strcmp(optarg, "vp9")) {
+        *codec = SC_CODEC_VP9;
+        return true;
+    }
+
+    LOGE("Unsupported video codec: %s (expected h264, h265, av1, vp8 or vp9)",
+         optarg);
     return false;
 }
 
@@ -1276,7 +1316,7 @@ parse_gamepad(const char *optarg, enum sc_gamepad_input_mode *mode) {
 #endif
     }
 
-    LOGE("Unsupported gamepad: %s (expected disabled or aoa)", optarg);
+    LOGE("Unsupported gamepad: %s (expected disabled, uhid or aoa)", optarg);
     return false;
 }
 
@@ -1699,6 +1739,9 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
             case OPT_NO_MIPMAPS:
                 opts->mipmaps = false;
                 break;
+            case OPT_NO_TERMINAL_TITLE:
+                opts->no_terminal_title = true;
+                break;
             case OPT_NO_KEY_REPEAT:
                 opts->forward_key_repeat = false;
                 break;
@@ -1725,11 +1768,22 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                     return false;
                 }
                 break;
+            case OPT_SHORTCUT_BINDINGS:
+                if (!sc_shortcut_bindings_parse(optarg, &opts->shortcut_bindings)) {
+                    LOGE("Invalid focused mirror shortcut bindings");
+                    return false;
+                }
+                break;
             case OPT_LEGACY_PASTE:
                 opts->legacy_paste = true;
                 break;
             case OPT_POWER_OFF_ON_CLOSE:
                 opts->power_off_on_close = true;
+                break;
+            case OPT_HWDEC:
+                if (!parse_hwdec(optarg, &opts->hwdec)) {
+                    return false;
+                }
                 break;
             case OPT_VIDEO_BUFFER:
                 if (!parse_buffering_time(optarg, &opts->video_buffer)) {
@@ -1739,6 +1793,14 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
             case OPT_NO_CLIPBOARD_AUTOSYNC:
                 opts->clipboard_autosync = false;
                 break;
+            case OPT_CLIPBOARD_SYNC_ON_COPY:
+#ifdef _WIN32
+                opts->clipboard_sync_on_copy = true;
+                break;
+#else
+                LOGE("--clipboard-sync-on-copy is only available on Windows");
+                return false;
+#endif
             case OPT_TCPIP:
                 opts->tcpip = true;
                 opts->tcpip_dst = optarg;
@@ -1765,6 +1827,9 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 if (!parse_video_codec(optarg, &opts->video_codec)) {
                     return false;
                 }
+                break;
+            case OPT_IGNORE_VIDEO_ENCODER_CONSTRAINTS:
+                opts->ignore_video_encoder_constraints = true;
                 break;
             case OPT_AUDIO_CODEC:
                 if (!parse_audio_codec(optarg, &opts->audio_codec)) {
@@ -1914,6 +1979,13 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
             case OPT_NO_VD_SYSTEM_DECORATIONS:
                 opts->vd_system_decorations = false;
                 break;
+            case OPT_VD_NAME:
+                if (!*optarg) {
+                    LOGE("Virtual display name must not be empty");
+                    return false;
+                }
+                opts->vd_name = optarg;
+                break;
             case OPT_DISPLAY_IME_POLICY:
                 if (!parse_display_ime_policy(optarg,
                                               &opts->display_ime_policy)) {
@@ -1947,6 +2019,15 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 break;
             case OPT_SEAMLESS_MACHINE:
                 args->machine_mode = true;
+                break;
+            case OPT_SEAMLESS_CONNECTION_PLAN:
+                if (opts->connection_plan ||
+                        !sc_connection_launch_plan_parse(optarg, &args->connection_plan)) {
+                    LOGE("Invalid or duplicate managed connection plan");
+                    return false;
+                }
+
+                opts->connection_plan = &args->connection_plan;
                 break;
             case OPT_SEAMLESS_SESSION_ID:
                 args->machine_session_id = optarg;
@@ -1986,14 +2067,18 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
     }
 
     bool machine_metadata = args->machine_session_id ||
-                            args->machine_parent_pid || args->machine_parent_created;
+                            args->machine_parent_pid || args->machine_parent_created ||
+                            opts->connection_plan;
     if (args->machine_mode != machine_metadata ||
             (args->machine_mode && (!args->machine_session_id ||
              !args->machine_parent_pid || !args->machine_parent_created ||
-             args->help || args->version))) {
+             !opts->connection_plan || args->help || args->version))) {
         LOGE("Incomplete or unexpected managed machine bootstrap");
         return false;
     }
+
+    // Apply the requested verbosity before option validation emits messages.
+    sc_set_log_level(opts->log_level);
 
     // If a TCP/IP address is provided, then tcpip must be enabled
     assert(opts->tcpip || !opts->tcpip_dst);
@@ -2031,6 +2116,13 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
         opts->video_playback = false;
         // Do not power on the device on start if video capture is disabled
         opts->power_on = false;
+    }
+
+    if ((opts->video_playback || v4l2) && opts->hwdec == SC_HWDEC_D3D11VA
+            && (opts->video_codec == SC_CODEC_AV1
+                || opts->video_codec == SC_CODEC_VP8)) {
+        LOGE("D3D11VA is unavailable for AV1 and VP8 in Seamless");
+        return false;
     }
 
     if (!opts->audio) {
@@ -2234,7 +2326,7 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
 
     if (opts->mouse_input_mode != SC_MOUSE_INPUT_MODE_SDK
             && !opts->mouse_hover) {
-        LOGE("--no-mouse-over is specific to --mouse=sdk");
+        LOGE("--no-mouse-hover is specific to --mouse=sdk");
         return false;
     }
 
@@ -2253,6 +2345,11 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
         if (opts->display_ime_policy != SC_DISPLAY_IME_POLICY_UNDEFINED) {
             LOGE("--display-ime-policy is only available with "
                  "--video-source=display");
+            return false;
+        }
+
+        if (opts->vd_name) {
+            LOGE("--vd-name is only available with --video-source=display");
             return false;
         }
 
@@ -2289,7 +2386,9 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
             || opts->camera_facing != SC_CAMERA_FACING_ANY
             || opts->camera_fps
             || opts->camera_high_speed
-            || opts->camera_size) {
+            || opts->camera_size
+            || opts->camera_torch
+            || opts->camera_zoom) {
         LOGE("Camera options are only available with --video-source=camera");
         return false;
     }
@@ -2395,6 +2494,12 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
         if (opts->video
                 && sc_record_format_is_audio_only(opts->record_format)) {
             LOGE("Audio container does not support video stream");
+            return false;
+        }
+
+        if (opts->video && opts->record_format == SC_RECORD_FORMAT_MP4
+                && opts->video_codec == SC_CODEC_VP8) {
+            LOGE("Recording VP8 requires a Matroska container (use --record-format=mkv)");
             return false;
         }
 

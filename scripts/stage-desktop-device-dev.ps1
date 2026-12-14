@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$PackageDirectory
+    [string]$PackageDirectory,
+    [string]$RuntimeArchiveDirectory
 )
 
 Set-StrictMode -Version Latest
@@ -68,21 +69,11 @@ if (-not $serverHistoryUnchanged -or $LASTEXITCODE -ne 0 -or $serverWorkingChang
     throw 'Source-built Android server evidence is stale or mismatched.'
 }
 
-$reviewedDirectory = Join-Path $repositoryDirectory 'dist\dev\scrcpy-seamless-win64-dev-source-server-p02-gd13b638\app'
-$reviewedManifest = Get-Content -LiteralPath (Join-Path $reviewedDirectory 'release-manifest.json') -Raw | ConvertFrom-Json
-$importedNames = @(
-    'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'SDL3.dll',
-    'avcodec-62.dll', 'avformat-62.dll', 'avutil-60.dll', 'swresample-6.dll',
-    'scrcpy.png', 'disconnected.png'
-)
+. (Join-Path $PSScriptRoot 'portable-common.ps1')
 
-foreach ($name in $importedNames) {
-    $expectedHash = $reviewedManifest.RuntimeFiles.$name
-    $actualHash = (Get-FileHash -LiteralPath (Join-Path $reviewedDirectory $name) -Algorithm SHA256).Hash
-
-    if (-not $expectedHash -or $expectedHash -ne $actualHash) {
-        throw "Reviewed runtime component failed its existing release-manifest check: $name"
-    }
+if (-not $RuntimeArchiveDirectory) {
+    $pins = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'native-toolchain.json') -Raw | ConvertFrom-Json).packages
+    $RuntimeArchiveDirectory = Join-Path $repositoryDirectory "work/native-$($pins.scrcpyRuntime.version)/downloads"
 }
 
 $desktopProject = Join-Path $repositoryDirectory 'src\desktop\ScrcpySeamless.Desktop\ScrcpySeamless.Desktop.csproj'
@@ -101,17 +92,19 @@ $runtimeDirectory = Join-Path $packagePath 'runtime'
 New-Item -ItemType Directory -Path $runtimeDirectory | Out-Null
 $files = [ordered]@{}
 $origins = [ordered]@{}
-$sources = [ordered]@{ 'scrcpy.exe' = $nativeExecutable; 'scrcpy-server' = $serverFile }
+$noticeDirectory = Join-Path $packagePath 'licenses'
+$null = Copy-ReviewedPortableRuntime -ArchiveDirectory $RuntimeArchiveDirectory -RuntimeDirectory $runtimeDirectory -LicenseDirectory $noticeDirectory
+Copy-Item -LiteralPath $nativeExecutable -Destination (Join-Path $runtimeDirectory 'scrcpy.exe')
+Copy-Item -LiteralPath $serverFile -Destination (Join-Path $runtimeDirectory 'scrcpy-server')
 
-foreach ($name in $importedNames) {
-    $sources[$name] = Join-Path $reviewedDirectory $name
+foreach ($name in $portableRuntimeNames) {
+    $destination = Join-Path $runtimeDirectory $name
+    $files[$name] = Get-PortableHash $destination
+    $origins[$name] = if ($name -cin $portableSourceBinaries) { 'source-built' } else { 'reviewed-import' }
 }
 
-foreach ($name in $sources.Keys) {
-    $destination = Join-Path $runtimeDirectory $name
-    Copy-Item -LiteralPath $sources[$name] -Destination $destination
-    $files[$name] = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
-    $origins[$name] = if ($name -in @('scrcpy.exe', 'scrcpy-server')) { 'source-built' } else { 'reviewed-import' }
+if ($files['scrcpy.exe'] -cne $nativeHash -or $files['scrcpy-server'] -cne $serverHash) {
+    throw 'Source-built runtime changed during DEV staging.'
 }
 
 $machineContract = Get-Content -LiteralPath (Join-Path $repositoryDirectory 'spec\desktop-native\runtime-contract.json') -Raw |
@@ -127,26 +120,7 @@ $runtimeManifest = [ordered]@{
 }
 $runtimeManifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $runtimeDirectory 'runtime-dev-manifest.json') -Encoding UTF8
 
-$noticeNames = @(
-    'Android-Platform-Tools-NOTICE.txt', 'dav1d-COPYING.txt',
-    'FFmpeg-LGPL-2.1.txt', 'FFmpeg-LICENSE.md', 'GCC-GPL-3.0.txt',
-    'GCC-RUNTIME-EXCEPTION.txt', 'MinGW-w64-COPYING.txt',
-    'MinGW-w64-runtime-COPYING.txt', 'SDL-LICENSE.txt', 'zlib-LICENSE.txt',
-    'yyjson-LICENSE.txt'
-)
-$noticeDirectory = Join-Path $packagePath 'licenses'
-New-Item -ItemType Directory -Path $noticeDirectory | Out-Null
 Copy-Item -LiteralPath (Join-Path $repositoryDirectory 'LICENSE') -Destination (Join-Path $packagePath 'LICENSE')
-
-foreach ($name in $noticeNames) {
-    $source = if ($name -eq 'yyjson-LICENSE.txt') {
-        Join-Path $repositoryDirectory 'src\scrcpy\app\vendor\yyjson\LICENSE'
-    }
-    else {
-        Join-Path $repositoryDirectory ('licenses\' + $name)
-    }
-    Copy-Item -LiteralPath $source -Destination (Join-Path $noticeDirectory $name)
-}
 
 @"
 # Isolated Desktop DEV bundle

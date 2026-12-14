@@ -9,7 +9,8 @@ using ScrcpySeamless.Infrastructure.NativeProtocol;
 namespace ScrcpySeamless.Infrastructure.NativeHost;
 
 /// <summary>Owns exactly one native process and its bounded binary channel.</summary>
-public sealed class MachineNativeSession : INativeInteractiveSession, INativeHandshakeEvidence
+public sealed class MachineNativeSession : INativeInteractiveSession, INativeHandshakeEvidence, INativeExitEvidence,
+    INativePlaybackAudio
 {
     private const int MaximumQueuedFrames = 32;
     private const int MaximumQueuedBytes = 2_097_152;
@@ -46,6 +47,7 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
     private readonly TaskCompletionSource<ProtocolMessage> hello = NewCompletion<ProtocolMessage>();
     private readonly TaskCompletionSource ready = NewCompletion();
     private readonly TaskCompletionSource failed = NewCompletion();
+    private readonly IReadOnlyList<string> requiredCapabilities;
     private readonly Dictionary<ulong, PendingCommand> pending = [];
     private readonly HashSet<PendingCommand> activeDeadlines = [];
     private readonly object gate = new();
@@ -56,6 +58,7 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
     private Task? stopTask;
     private Task? disposeTask;
     private Task? settleTask;
+    private volatile bool exitObserved;
     private Exception? channelFailure;
     private NativeTerminationReason? observedReason;
     private ulong nextRequestId = 1;
@@ -63,6 +66,7 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
     private int queuedFrames;
     private int queuedBytes;
     private bool handshakeAccepted;
+    private bool generationMetricsNegotiated;
     private bool nativeReady;
     private bool terminalObserved;
     private bool disposed;
@@ -70,7 +74,30 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
 
     public SessionId SessionId { get; }
     public int ProcessId { get; }
+
+    internal nint GetLiveMirrorWindow()
+    {
+        if (exitObserved || completion.IsCompleted)
+        {
+            return 0;
+        }
+
+        try
+        {
+            process.Refresh();
+            nint window = process.MainWindowHandle;
+            return !exitObserved && !process.HasExited ? window : 0;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            // The owned process can finish during a window sample.
+            return 0;
+        }
+    }
+
     public Task<NativeExit> Completion => completion;
+    /// <summary>Confirms process exit only. Disposal still has to join the owned I/O and deadlines.</summary>
+    public bool ExactChildExitObserved => exitObserved;
     /// <summary>Returns retained accepted negotiation after readiness without reading the lifecycle stream.</summary>
     public NativeHandshakeObservation? AcceptedHandshake
     {
@@ -97,18 +124,6 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
     public string StandardError { get; private set; } = string.Empty;
     public bool StandardErrorTruncated { get; private set; }
 
-    /// <summary>Classifies a Stop that did not end with an observed clean native lifecycle.</summary>
-    public enum StopFailure { Escalated, TerminalFailure, SettlementFailed }
-
-    /// <summary>Reports failed graceful Stop while retaining the exact native exit observation.</summary>
-    public sealed class StopException(
-        StopFailure failure, NativeExit? exit, Exception? cause = null)
-        : Exception($"Native machine Stop failed: {failure}.", cause)
-    {
-        public StopFailure Failure { get; } = failure;
-        public NativeExit? Exit { get; } = exit;
-    }
-
     /// <summary>Identifies a command displaced by an already observed terminal lifecycle.</summary>
     private sealed class TerminalCommandException : IOException
     {
@@ -123,6 +138,10 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
     {
         SessionId = sessionId;
         this.process = process;
+        requiredCapabilities = process.StartInfo.Environment.TryGetValue(MachineNativeHost.StartMutedVariable,
+            out string? muted) && muted == "1"
+            ? [.. ProtocolCompatibility.RequiredCapabilities, ProtocolCompatibility.AudioMuteCapability]
+            : ProtocolCompatibility.RequiredCapabilities;
         standardInput = wrapStandardInput?.Invoke(process.StandardInput.BaseStream) ??
             process.StandardInput.BaseStream;
         this.beforeRequestPublication = beforeRequestPublication;
@@ -223,8 +242,8 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
             Product = ProtocolCompatibility.Product,
             ProtocolMajor = ProtocolCompatibility.Major,
             ProtocolMinor = ProtocolCompatibility.Minor,
-            RequiredCapabilities = ProtocolCompatibility.RequiredCapabilities,
-            SupportedCapabilities = ProtocolCompatibility.RequiredCapabilities,
+            RequiredCapabilities = requiredCapabilities,
+            SupportedCapabilities = ProtocolCompatibility.SupportedCapabilities,
         };
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(HandshakeTimeout);
@@ -235,7 +254,7 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
             response.ProtocolMajor != ProtocolCompatibility.Major ||
             response.ProtocolMinor != ProtocolCompatibility.Minor ||
             response.Capabilities is null ||
-            !request.RequiredCapabilities!.All(response.Capabilities.Contains))
+            !requiredCapabilities.All(response.Capabilities.Contains))
         {
             throw new ProtocolException(ProtocolFailure.InvalidMessage,
                 "Native machine capabilities were not accepted.");
@@ -251,6 +270,32 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
         {
             acceptedHandshake = observation;
         }
+    }
+
+    public bool SupportsPlaybackMute =>
+        AcceptedHandshake?.Capabilities.Contains(ProtocolCompatibility.AudioMuteCapability) == true;
+
+    /// <inheritdoc />
+    public async Task<bool> SetPlaybackMutedAsync(bool muted, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!SupportsPlaybackMute)
+        {
+            return false;
+        }
+
+        ProtocolMessage result = await RequestAsync(muted ? "MuteAudio" : "UnmuteAudio", cancellationToken);
+
+        if (result.Status is "applied" or "invalidState" or "unsupportedCommand" or "failed")
+        {
+            return result.Status == "applied";
+        }
+
+        ProtocolException failure = new(ProtocolFailure.InvalidMessage,
+            "Native returned an invalid playback mute result.");
+        FailChannel(failure);
+        throw failure;
     }
 
     /// <summary>Queues FocusWindow and reports native main-thread dispatch truthfully.</summary>
@@ -322,17 +367,17 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
             Exception cause = gracefulFailure is null
                 ? settlementFailure
                 : new AggregateException(gracefulFailure, settlementFailure);
-            throw new StopException(StopFailure.SettlementFailed, null, cause);
+            throw new NativeStopException(NativeStopFailure.SettlementFailed, null, cause);
         }
 
         if (gracefulFailure is not null)
         {
-            throw new StopException(StopFailure.Escalated, exit, gracefulFailure);
+            throw new NativeStopException(NativeStopFailure.Escalated, exit, gracefulFailure);
         }
 
         if (exit.Reason == NativeTerminationReason.NativeFailure)
         {
-            throw new StopException(StopFailure.TerminalFailure, exit);
+            throw new NativeStopException(NativeStopFailure.TerminalFailure, exit);
         }
     }
 
@@ -400,13 +445,14 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
         {
             await StopAsync(NativeTerminationReason.ApplicationShutdown, CancellationToken.None);
         }
-        catch (StopException) when (process.HasExited)
+        catch (NativeStopException) when (process.HasExited)
         {
             // Stop already reported its failure; disposal can still release the settled exact child.
         }
 
         await SettleIoAsync();
         await SettleDeadlinesAsync();
+        lifecycle.Writer.TryComplete();
         process.Dispose();
         lifetimeCancellation.Dispose();
         disposed = true;
@@ -688,9 +734,10 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
                 if (message.Status == "accepted" && message.Product == ProtocolCompatibility.Product &&
                     message.ProtocolMajor == ProtocolCompatibility.Major &&
                     message.ProtocolMinor == ProtocolCompatibility.Minor && message.Capabilities is not null &&
-                    new[] { "focus-window", "lifecycle-v1", "stop" }.All(message.Capabilities.Contains))
+                    requiredCapabilities.All(message.Capabilities.Contains))
                 {
                     handshakeAccepted = true;
+                    generationMetricsNegotiated = message.Capabilities.Contains(ProtocolCompatibility.GenerationMetricsCapability);
                 }
 
                 return;
@@ -698,6 +745,12 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
 
             if (message.MessageType == "lifecycle")
             {
+                if (message.EventType == "GenerationRetired" && !generationMetricsNegotiated)
+                {
+                    throw new ProtocolException(ProtocolFailure.InvalidMessage,
+                        "Native generation metrics were not negotiated.");
+                }
+
                 if (terminalObserved || message.SessionId != SessionId.Value ||
                     message.Sequence <= lastSequence)
                 {
@@ -750,16 +803,29 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
                     observedReason = NativeTerminationReason.NativeFailure;
                 }
 
+                bool optionalMetrics = message.EventType == "GenerationRetired";
+
+                if (optionalMetrics && (!lifecycle.Reader.CanCount || lifecycle.Reader.Count != 0))
+                {
+                    // Admit optional telemetry only on idle capacity; later bursts keep the same finite bound.
+                    return;
+                }
+
                 NativeLifecycleObservation observation = new(SessionId, message.Sequence!.Value,
                     message.Utc!.Value, message.MonotonicMicroseconds!.Value,
                     message.ConnectionAttemptId is { } attempt ? new ConnectionAttemptId(attempt) : null,
                     ParseToken<NativeLifecycleSubsystem>(message.Subsystem!),
                     ParseToken<NativeLifecycleEventType>(message.EventType!),
                     ParseToken<NativeLifecycleReason>(message.Reason!),
-                    ParseToken<NativeLifecycleError>(message.Error!));
+                    ParseToken<NativeLifecycleError>(message.Error!), message.GenerationMetrics);
 
                 if (!lifecycle.Writer.TryWrite(observation))
                 {
+                    if (optionalMetrics)
+                    {
+                        return;
+                    }
+
                     throw new IOException("The bounded native lifecycle queue is full.");
                 }
 
@@ -851,6 +917,7 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
         }
 
         await exit.WaitAsync(ForcedStopTimeout);
+        exitObserved = true;
         await SettleIoAsync();
         bool missingTerminal;
 
@@ -882,7 +949,12 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
     {
         lock (gate)
         {
-            settleTask ??= SettleIoCoreAsync();
+            // A timed-out join is not a permanent failure of the underlying reader or writer.
+            if (settleTask is null || settleTask.IsFaulted)
+            {
+                settleTask = SettleIoCoreAsync();
+            }
+
             return settleTask;
         }
     }

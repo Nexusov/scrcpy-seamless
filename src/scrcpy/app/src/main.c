@@ -22,7 +22,7 @@
 #endif
 #include "util/log.h"
 #include "util/net.h"
-#include "util/launcher_stop.h"
+#include "util/term.h"
 #include "version.h"
 
 #ifdef _WIN32
@@ -62,6 +62,8 @@ main_scrcpy(int argc, char *argv[]) {
     printf("scrcpy " SCRCPY_VERSION
            " <https://github.com/Genymobile/scrcpy>\n");
 
+    sc_log_configure();
+
     struct scrcpy_cli_args args = {
         .opts = scrcpy_options_default,
         .help = false,
@@ -79,8 +81,6 @@ main_scrcpy(int argc, char *argv[]) {
         ret = SCRCPY_EXIT_FAILURE;
         goto end;
     }
-
-    sc_set_log_level(args.opts.log_level);
 
     if (args.help) {
         scrcpy_print_usage(argv[0]);
@@ -111,6 +111,7 @@ main_scrcpy(int argc, char *argv[]) {
             .session_id = args.machine_session_id,
             .parent_pid = args.machine_parent_pid,
             .parent_created = args.machine_parent_created,
+            .audio_playback = args.opts.audio && args.opts.audio_playback,
         };
         if (!sc_machine_init(&config)) {
             ret = SCRCPY_EXIT_FAILURE;
@@ -130,8 +131,6 @@ main_scrcpy(int argc, char *argv[]) {
         goto machine_cleanup;
     }
 
-    sc_log_configure();
-
     if (!SDL_Init(SDL_INIT_EVENTS)) {
         LOGE("Could not initialize SDL events: %s", SDL_GetError());
         ret = SCRCPY_EXIT_FAILURE;
@@ -148,7 +147,6 @@ main_scrcpy(int argc, char *argv[]) {
         goto net_cleanup;
     }
 
-    struct sc_launcher_stop launcher_stop = {0};
 #ifdef _WIN32
     if (machine_active) {
         if (!sc_machine_start(sc_machine_request_stop, NULL) ||
@@ -157,11 +155,15 @@ main_scrcpy(int argc, char *argv[]) {
             ret = SCRCPY_EXIT_FAILURE;
             goto main_thread_cleanup;
         }
-    } else
+    }
 #endif
-    if (!sc_launcher_stop_init(&launcher_stop)) {
-        ret = SCRCPY_EXIT_FAILURE;
-        goto main_thread_cleanup;
+
+    if (
+#ifdef _WIN32
+        !machine_active &&
+#endif
+        !args.opts.no_terminal_title) {
+        sc_term_title_begin();
     }
 
 #ifdef HAVE_USB
@@ -178,6 +180,8 @@ main_scrcpy(int argc, char *argv[]) {
           scrcpy(&args.opts, &dispatcher);
 #endif
 
+    sc_term_title_end();
+
 #ifdef _WIN32
     if (machine_active) {
         sc_machine_close_commands();
@@ -190,12 +194,9 @@ main_scrcpy(int argc, char *argv[]) {
                                       ret == SCRCPY_EXIT_SUCCESS,
                                       sc_machine_stop_requested(),
                                       sc_machine_stop_reason()), "none");
-    } else
-#endif
-    sc_launcher_stop_destroy(&launcher_stop);
+    }
 
 main_thread_cleanup:;
-#ifdef _WIN32
     if (machine_active) {
         sc_machine_close_commands();
     }

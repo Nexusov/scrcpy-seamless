@@ -9,24 +9,23 @@
       <!-- The editor reflows beneath the summary at narrow measured widths. -->
       <Grid Name="RowGrid" ColumnDefinitions="*,220" ColumnSpacing="16">
         <StackPanel Name="OptionSummary" Grid.Column="0" Spacing="4">
-          <TextBlock Text="{Binding Label}" FontWeight="SemiBold"
+          <CheckBox IsVisible="{Binding IsBoolean}" IsEnabled="{Binding CanEdit}"
+                    IsChecked="{Binding BooleanValue, Mode=TwoWay}" AutomationProperties.Name="{Binding Label}">
+            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          </CheckBox>
+          <TextBlock IsVisible="{Binding !IsBoolean}" Text="{Binding Label}" FontWeight="SemiBold"
                      Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
           <TextBlock Text="{Binding ShortDescription}" Classes="muted" />
           <TextBlock Text="{Binding PortUnavailableLabel}" Classes="muted"
                      IsVisible="{Binding IsCompositePort}" />
         </StackPanel>
         <StackPanel Name="OptionControls" Grid.Column="1" Spacing="5">
-          <TextBlock Text="{Binding OriginLabel}" Classes="muted" />
-          <!-- A separate override control distinguishes inheritance from an explicit empty or false value. -->
-          <CheckBox Content="{Binding OverrideLabel}" IsChecked="{Binding IsOverrideSelected, Mode=TwoWay}"
-                    IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{Binding OverrideLabel}" />
-          <CheckBox IsVisible="{Binding IsBoolean}" IsEnabled="{Binding CanEdit}"
-                    IsChecked="{Binding BooleanValue, Mode=TwoWay}"
-                    Content="{Binding Label}" AutomationProperties.Name="{Binding Label}" />
           <ComboBox IsVisible="{Binding IsChoice}" IsEnabled="{Binding CanEdit}"
+                    PlaceholderText="{Binding OriginLabel}"
                     ItemsSource="{Binding Choices}" SelectedItem="{Binding ChoiceValue, Mode=TwoWay}"
                     AutomationProperties.Name="{Binding Label}" />
           <TextBox Name="OptionEditor" IsVisible="{Binding IsText}" IsEnabled="{Binding CanEdit}"
+                   PlaceholderText="{Binding OriginLabel}"
                    Text="{Binding TextValue, Mode=TwoWay}" AutomationProperties.Name="{Binding Label}" />
           <TextBlock Text="{Binding ValidationMessage}" Foreground="{DynamicResource WarningBrush}"
                      FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding HasValidation}"
@@ -34,13 +33,27 @@
                      AutomationProperties.Name="{Binding ValidationMessage}" />
           <Button Content="{Binding ResetLabel}" Command="{Binding ResetCommand}"
                   IsVisible="{Binding HasOverride}" HorizontalAlignment="Left"
-                  AutomationProperties.Name="{Binding ResetLabel}" />
+                  AutomationProperties.Name="{Binding ResetLabel}" AutomationProperties.HelpText="{Binding Label}" />
         </StackPanel>
       </Grid>
-      <Expander Header="{Binding HelpLabel}">
+      <Expander Header="{Binding HelpLabel}" IsExpanded="{Binding IsHelpExpanded, Mode=TwoWay}" AutomationProperties.HelpText="{Binding Label}">
+        <Expander.Styles>
+          <Style Selector="Expander /template/ ToggleButton">
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+          </Style>
+        </Expander.Styles>
         <StackPanel Spacing="4" Margin="0,8,0,0">
+          <TextBlock Text="{Binding OptionDetails}" FontWeight="SemiBold" TextWrapping="Wrap" />
           <TextBlock Text="{Binding Description}" Classes="muted" />
           <TextBlock Text="{Binding DefaultLabel}" Classes="muted" />
+          <!-- Explicit false and empty values can differ from an absent setting. -->
+          <CheckBox IsChecked="{Binding IsOverrideSelected, Mode=TwoWay}" IsEnabled="{Binding CanEdit}"
+                    AutomationProperties.Name="{Binding OverrideLabel}" AutomationProperties.HelpText="{Binding Label}">
+            <TextBlock Text="{Binding OverrideLabel}" TextWrapping="Wrap" />
+          </CheckBox>
         </StackPanel>
       </Expander>
     </StackPanel>

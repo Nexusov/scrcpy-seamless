@@ -92,6 +92,13 @@ Required release pipeline properties:
 Do not manually assemble a local binary and call it an official release once
 the canonical release pipeline exists.
 
+Use the [portable 2.0 build and verification procedure](portable-packaging.md)
+to stage an untagged Windows x64 candidate from committed source. Preserve its
+manifest, inventory, SBOM, ZIP digest and automated check results for the
+[joint acceptance procedure](portable-rc-acceptance.md). Public release requires
+the separate tag and publication decision. Record external attestations only
+when the release infrastructure actually produces them.
+
 ## Development artifacts
 
 Development packages are traceable but untagged.
@@ -150,6 +157,21 @@ Stable 2.0.0 should be the accepted RC source state except for release metadata
 changes that do not alter product behavior.
 
 ## Supply-chain integrity
+
+The in-app portable installer recognizes the exact asset name
+`scrcpy-seamless-{SemVer}-win-x64.zip` on an immutable official GitHub release.
+The release API must expose the asset size and SHA-256 digest. Staged and local
+development ZIPs follow their separate provenance rules.
+
+Before creating a release, verify that the repository's `immutable-releases`
+endpoint reports `enabled: true`. Prepare a draft with all assets before
+publication. Match the tag to the Desktop project version with a leading `v`.
+Mark an RC as a prerelease. Keep the commit suffix in build metadata only.
+For example, the asset for `v2.0.0-rc.1` is `scrcpy-seamless-2.0.0-rc.1-win-x64.zip`.
+Include its checksum and the matching dependency sources. After publication,
+read back the release and verify immutability, unique asset name, uploaded
+state, size and digest against the tested ZIP. Keep checks for older clients
+separate from an RC-to-stable update with saved portable data.
 
 Where GitHub Artifact Attestations are available for the public repository,
 use them for official distributable artifacts, not every transient test build.

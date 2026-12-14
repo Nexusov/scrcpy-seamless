@@ -123,7 +123,7 @@ public final class Server {
                 if (audioSource.isDirect()) {
                     audioCapture = new AudioDirectCapture(audioSource);
                 } else {
-                    audioCapture = new AudioPlaybackCapture(options.getAudioDup());
+                    audioCapture = new AudioPlaybackCapture(options.getAudioDup(), options.getAudioPackage());
                 }
 
                 Streamer audioStreamer = new Streamer(connection.getAudioFd(), audioCodec, options.getSendStreamMeta(), options.getSendFrameMeta());
@@ -168,9 +168,6 @@ public final class Server {
 
             Looper.loop(); // interrupted by the Completion implementation
         } finally {
-            if (cleanUp != null) {
-                cleanUp.interrupt();
-            }
             for (AsyncProcessor asyncProcessor : asyncProcessors) {
                 asyncProcessor.stop();
             }
@@ -178,11 +175,13 @@ public final class Server {
             connection.shutdown();
 
             try {
-                if (cleanUp != null) {
-                    cleanUp.join();
-                }
                 for (AsyncProcessor asyncProcessor : asyncProcessors) {
                     asyncProcessor.join();
+                }
+                if (cleanUp != null) {
+                    // Interrupt only after the processors are joined, because they can still submit changes to the cleanUp
+                    cleanUp.interrupt();
+                    cleanUp.join();
                 }
 
                 OpenGLRunner.shutdown();
@@ -250,20 +249,24 @@ public final class Server {
             }
 
             if (options.getListEncoders()) {
-                Ln.i(LogUtils.buildVideoEncoderListMessage());
-                Ln.i(LogUtils.buildAudioEncoderListMessage());
+                Ln.print(LogUtils.buildVideoEncoderListMessage());
+                Ln.print(LogUtils.buildAudioEncoderListMessage());
             }
             if (options.getListDisplays()) {
-                Ln.i(LogUtils.buildDisplayListMessage());
+                Ln.print(LogUtils.buildDisplayListMessage());
             }
             if (options.getListCameras() || options.getListCameraSizes()) {
                 Workarounds.apply();
-                Ln.i(LogUtils.buildCameraListMessage(options.getListCameraSizes()));
+                Ln.print(LogUtils.buildCameraListMessage(options.getListCameraSizes()));
             }
             if (options.getListApps()) {
                 Workarounds.apply();
                 Ln.i("Processing Android apps... (this may take some time)");
-                Ln.i(LogUtils.buildAppListMessage());
+                if (options.getDesktopCatalog()) {
+                    AppCatalog.print();
+                } else {
+                    Ln.print(LogUtils.buildAppListMessage());
+                }
             }
             // Just print the requested data, do not mirror
             return;

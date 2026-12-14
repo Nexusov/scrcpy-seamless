@@ -1,5 +1,5 @@
 using Avalonia.Controls;
-using Avalonia.Markup.Xaml;
+using Avalonia.Input;
 
 namespace ScrcpySeamless.Desktop.Views;
 
@@ -7,5 +7,7 @@ namespace ScrcpySeamless.Desktop.Views;
 public partial class DeviceSessionView : UserControl
 {
     /// <summary>Loads the typed session view.</summary>
-    public DeviceSessionView() => AvaloniaXamlLoader.Load(this);
+    public DeviceSessionView() => InitializeComponent();
+
+    internal void FocusPrimary() => PrimaryAction.Focus(NavigationMethod.Tab);
 }

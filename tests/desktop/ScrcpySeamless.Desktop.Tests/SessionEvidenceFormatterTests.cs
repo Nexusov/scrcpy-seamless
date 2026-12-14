@@ -3,7 +3,6 @@ using System.Text.Json;
 using ScrcpySeamless.Core;
 using ScrcpySeamless.Core.Application.NativeHost;
 using ScrcpySeamless.Desktop.Presentation;
-using ScrcpySeamless.Infrastructure.NativeHost;
 using Xunit;
 
 namespace ScrcpySeamless.Desktop.Tests;
@@ -117,7 +116,7 @@ public sealed class SessionEvidenceFormatterTests
             CompletionState = SessionCompletionState.Completed,
             ObservationStage = SessionObservationStage.Released,
             Cleanup = new(SessionCleanupIntent.AutomaticTerminal, SessionCleanupState.Succeeded,
-                SessionStopCallState.Failed, MachineNativeSession.StopFailure.TerminalFailure,
+                SessionStopCallState.Failed, NativeStopFailure.TerminalFailure,
                 SessionCleanupFailureCategory.StopOperation, true, true, NativeTerminationReason.NativeFailure),
         };
         using JsonDocument document = JsonDocument.Parse(SessionEvidenceFormatter.Format(snapshot));
@@ -186,7 +185,7 @@ public sealed class SessionEvidenceFormatterTests
         {
             BuildMetadataSourceSha = sourceSha.ToUpperInvariant(),
             Cleanup = new(SessionCleanupIntent.ExplicitStop, SessionCleanupState.Succeeded,
-                SessionStopCallState.Failed, MachineNativeSession.StopFailure.Escalated,
+                SessionStopCallState.Failed, NativeStopFailure.Escalated,
                 SessionCleanupFailureCategory.StopOperation, true, true, NativeTerminationReason.UserStop),
         };
         using JsonDocument document = JsonDocument.Parse(SessionEvidenceFormatter.Format(snapshot));

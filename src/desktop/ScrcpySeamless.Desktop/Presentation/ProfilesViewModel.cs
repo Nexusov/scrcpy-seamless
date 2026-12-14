@@ -13,7 +13,10 @@ namespace ScrcpySeamless.Desktop.Presentation;
 public sealed record SavedProfileChoice(ProfileId Id, string Label);
 
 /// <summary>A localized transport preference choice for saved profile policy.</summary>
-public sealed record ProfileTransportChoice(TransportPreference Value, string Label);
+public sealed class ProfileTransportChoice(TransportPreference value, PresentationText text, string key) : LocalizedChoice(text, key)
+{
+    public TransportPreference Value { get; } = value;
+}
 
 /// <summary>Edits saved profiles in a detached v2 draft or isolated preview memory.</summary>
 public sealed class ProfilesViewModel : ObservableViewModel
@@ -33,11 +36,11 @@ public sealed class ProfilesViewModel : ObservableViewModel
     private string mdnsService = string.Empty;
     private string pairingEndpoint = string.Empty;
     private string connectionEndpoint = string.Empty;
-    private ProfileTransportChoice selectedTransport;
-    private bool allowFallback = true;
+    private ConnectionPreferences connection = new();
     private bool deleteConfirmationVisible;
     private string? validationMessage;
     private string? statusMessage;
+    private bool showStatusByDevice;
     private bool isApplying;
 
     /// <summary>Creates an editor; without a session it operates only on isolated preview memory.</summary>
@@ -47,43 +50,22 @@ public sealed class ProfilesViewModel : ObservableViewModel
         IReadOnlyList<DeviceProfile>? previewProfiles = null)
     {
         this.text = text;
+        text.Track(this);
         this.session = session;
         previewBaseline = previewProfiles?.ToArray() ?? [];
         previewDraft = [.. previewBaseline];
         TransportChoices =
         [
-            new(TransportPreference.Automatic, text.Get("profiles.transport.automatic")),
-            new(TransportPreference.Usb, text.Get("profiles.transport.usb")),
-            new(TransportPreference.Network, text.Get("profiles.transport.network")),
+            new(TransportPreference.Automatic, text, "profiles.transport.automatic"),
+            new(TransportPreference.UsbOnly, text, "profiles.transport.usb"),
+            new(TransportPreference.NetworkOnly, text, "profiles.transport.network"),
         ];
-        selectedTransport = TransportChoices[0];
         Profiles = [];
-        Eyebrow = text.Get("profiles.eyebrow");
-        Title = text.Get("profiles.title");
-        Subtitle = text.Get("profiles.subtitle");
-        ListLabel = text.Get("profiles.list");
-        EmptyLabel = text.Get("profiles.empty");
-        AddLabel = text.Get("profiles.add");
-        AliasLabel = text.Get("profiles.alias");
-        UsbLabel = text.Get("profiles.usb");
-        MdnsLabel = text.Get("profiles.mdns");
-        PairingLabel = text.Get("profiles.pairing");
-        ConnectionLabel = text.Get("profiles.connection");
-        TransportLabel = text.Get("profiles.transport");
-        FallbackLabel = text.Get("profiles.fallback");
-        SaveDraftLabel = text.Get("profiles.saveDraft");
-        ApplyLabel = text.Get("profiles.apply");
-        CancelLabel = text.Get("profiles.cancel");
-        DeleteLabel = text.Get("profiles.delete");
-        ConfirmDeleteLabel = text.Get("profiles.confirmDelete");
-        KeepLabel = text.Get("profiles.keep");
-        PreviewLabel = text.Get("profiles.preview");
-        UseObservedTransportLabel = text.Get("profiles.useObservedTransport");
-        ObservedTransportHint = text.Get("profiles.observedTransportHint");
         NewCommand = new ActionCommand(BeginNewProfile);
         UseObservedTransportCommand = new ActionCommand(() => TryUseSelectedTransport());
         SaveDraftCommand = new ActionCommand(SaveToDraft);
         CancelCommand = new ActionCommand(Cancel);
+        DiscardProfilesCommand = new ActionCommand(DiscardProfileChanges);
         CancelEditorCommand = new ActionCommand(CancelEditorChanges);
         RequestDeleteCommand = new ActionCommand(RequestDelete);
         ConfirmDeleteCommand = new ActionCommand(ConfirmDelete);
@@ -91,48 +73,71 @@ public sealed class ProfilesViewModel : ObservableViewModel
         RefreshFromDraft();
     }
 
-    public string Eyebrow { get; }
-    public string Title { get; }
-    public string Subtitle { get; }
-    public string ListLabel { get; }
-    public string EmptyLabel { get; }
-    public string AddLabel { get; }
-    public string AliasLabel { get; }
-    public string UsbLabel { get; }
-    public string MdnsLabel { get; }
-    public string PairingLabel { get; }
-    public string ConnectionLabel { get; }
-    public string TransportLabel { get; }
-    public string FallbackLabel { get; }
-    public string SaveDraftLabel { get; }
-    public string ApplyLabel { get; }
-    public string CancelLabel { get; }
-    public string DeleteLabel { get; }
-    public string ConfirmDeleteLabel { get; }
-    public string KeepLabel { get; }
-    public string PreviewLabel { get; }
-    public string UseObservedTransportLabel { get; }
-    public string ObservedTransportHint { get; }
+    public string Title => text.Get("profiles.title");
+    public string Subtitle => text.Get("profiles.subtitle");
+    public string ListLabel => text.Get("profiles.list");
+    public string EmptyLabel => text.Get("profiles.empty");
+    public string AddLabel => text.Get("profiles.add");
+    public string AliasLabel => text.Get("profiles.alias");
+    public string UsbLabel => text.Get("profiles.usb");
+    public string MdnsLabel => text.Get("profiles.mdns");
+    public string PairingLabel => text.Get("profiles.pairing");
+    public string ConnectionLabel => text.Get("profiles.connection");
+    public string TransportLabel => text.Get("profiles.transport");
+    public string ManualTransportLabel => text.Get("profiles.transport.manual");
+    public string TransportHint => text.Get(SelectedTransport?.Value switch
+    {
+        TransportPreference.UsbOnly => "profiles.transport.usbHint",
+        TransportPreference.NetworkOnly => "profiles.transport.networkHint",
+        TransportPreference.Automatic => "profiles.transport.autoHint",
+        _ => "profiles.transport.manualHint",
+    });
+    public string SaveDraftLabel => text.Get("profiles.saveDraft");
+    public string ApplyLabel => text.Get("profiles.apply");
+    public string CancelLabel => text.Get("profiles.cancel");
+    public string DiscardProfilesLabel => text.Get("profiles.discardAll");
+    public string DeleteLabel => text.Get("profiles.delete");
+    public string ConfirmDeleteLabel => text.Get("profiles.confirmDelete");
+    public string KeepLabel => text.Get("profiles.keep");
+    public string PreviewLabel => text.Get("profiles.preview");
+    public string UseObservedTransportLabel => text.Get("profiles.useObservedTransport");
+    public string ObservedTransportHint => showStatusByDevice && StatusMessage is not null
+        ? StatusMessage : text.Get("profiles.observedTransportHint");
+    public string DetailsLabel => text.Get("profiles.details");
+    public string ProfileIdLabel => text.Get("profiles.id");
+    public string AddressHint => text.Get("profiles.addressHint");
+    public string MissingConnectionHint => text.Get("profiles.missingConnection");
+    public string SaveScope => text.Get("profiles.saveScope");
     public ObservableCollection<SavedProfileChoice> Profiles { get; }
     public IReadOnlyList<ProfileTransportChoice> TransportChoices { get; }
     public ICommand NewCommand { get; }
     public ICommand UseObservedTransportCommand { get; }
     public ICommand SaveDraftCommand { get; }
     public ICommand CancelCommand { get; }
+    public ICommand DiscardProfilesCommand { get; }
     public ICommand CancelEditorCommand { get; }
     public ICommand RequestDeleteCommand { get; }
     public ICommand ConfirmDeleteCommand { get; }
     public ICommand KeepCommand { get; }
     public bool IsPreview => session is null;
+    public ConfigurationWorkspaceViewModel? Workspace => workspace;
+    public string ReconnectLabel => text.Get("profiles.reconnect");
     public bool HasObservedTransportSource => observedDevices is not null;
     public bool CanEdit => session is null || session.Draft is not null && !session.IsBusy &&
         !session.RequiresReload && (workspace?.CanEdit ?? true);
     public bool IsEditing => editingId.HasValue;
     public bool HasNoProfiles => Profiles.Count == 0;
+    public bool ShowEmptyHint => HasNoProfiles && !IsEditing;
+    public bool NeedsConnection => IsEditing && !IsPreview && !HasValidation &&
+        UsbSerial.Length == 0 && ConnectionEndpoint.Length == 0 && MdnsService.Length == 0;
+    public bool ShowSaveScope => !IsPreview && IsDirty;
+    public bool ShowFooterStatus => !showStatusByDevice && StatusMessage is not null;
     public bool HasValidation => ValidationMessage is not null;
     public bool CanSaveDraft => CanEdit && IsEditing && !HasValidation && HasUnstagedChanges && !isApplying;
     public bool CanApply => CanEdit && !IsPreview && !HasValidation && IsDirty && !isApplying;
     public bool CanCancel => CanEdit && IsDirty && !isApplying;
+    public bool CanDiscardProfiles => CanEdit && !isApplying && session is not null &&
+        (HasUnstagedChanges || session.HasProfileChanges);
     public bool CanDelete => CanEdit && selectedBaseline is not null && !isApplying;
     public bool HasUnstagedChanges => IsEditing && !EditorMatchesSelectedBaseline();
     public bool IsDirty => HasUnstagedChanges || (session?.IsDirty ??
@@ -153,7 +158,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
         OnPropertyChanged(nameof(HasObservedTransportSource));
     }
 
-    /// <summary>Copies one proven selected ADB route into only its matching visible profile field.</summary>
+    /// <summary>Copies the selected route into its matching visible draft fields.</summary>
     public bool TryUseSelectedTransport()
     {
         if (!CanEdit || !IsEditing || observedDevices is null)
@@ -164,7 +169,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
 
         if (HasUnstagedChanges && !IsPristineNewEditor())
         {
-            StatusMessage = text.Get("profiles.associationUnstaged");
+            SetDeviceStatus("profiles.associationUnstaged");
             return false;
         }
 
@@ -172,31 +177,37 @@ public sealed class ProfilesViewModel : ObservableViewModel
 
         if (selectedDevice is null || selectedDevice.State != AdbDeviceState.Device)
         {
-            StatusMessage = text.Get("profiles.associationSelectFresh");
+            SetDeviceStatus("profiles.associationSelectFresh");
             return false;
         }
 
         if (selectedDevice.TransportKind == AdbTransportKind.Usb)
         {
             UsbSerial = selectedDevice.Serial;
-            StatusMessage = text.Get("profiles.associationUsbDraft");
+            SetDeviceStatus(HasUnstagedChanges ? "profiles.associationUsbDraft" : "profiles.associationUnchanged");
             return true;
         }
 
         if (selectedDevice.TransportKind == AdbTransportKind.Network)
         {
-            if (!NetworkEndpoint.TryParse(selectedDevice.Serial, out NetworkEndpoint? endpoint))
+            if (observedDevices.ObservedRoute(selectedDevice) is not { } route)
             {
-                StatusMessage = text.Get("profiles.associationNetworkNeedsEndpoint");
+                SetDeviceStatus("profiles.associationNetworkNeedsEndpoint");
                 return false;
             }
 
-            ConnectionEndpoint = endpoint.ToString();
-            StatusMessage = text.Get("profiles.associationNetworkDraft");
+            ConnectionEndpoint = route.Endpoint.ToString();
+
+            if (route.Service is { } service)
+            {
+                MdnsService = service.Value;
+            }
+
+            SetDeviceStatus(HasUnstagedChanges ? "profiles.associationNetworkDraft" : "profiles.associationUnchanged");
             return true;
         }
 
-        StatusMessage = text.Get("profiles.associationUnknownRoute");
+        SetDeviceStatus("profiles.associationUnknownRoute");
         return false;
     }
 
@@ -212,6 +223,11 @@ public sealed class ProfilesViewModel : ObservableViewModel
     /// <summary>Refreshes profile action availability when the shared authority changes.</summary>
     private void OnWorkspaceChanged(object? sender, PropertyChangedEventArgs eventArgs)
     {
+        if (eventArgs.PropertyName == nameof(ConfigurationWorkspaceViewModel.IsDirty) && session?.IsDirty == true)
+        {
+            StatusMessage = null;
+        }
+
         if (eventArgs.PropertyName is nameof(ConfigurationWorkspaceViewModel.CanEdit) or
             nameof(ConfigurationWorkspaceViewModel.Status) or nameof(ConfigurationWorkspaceViewModel.IsDirty))
         {
@@ -252,37 +268,27 @@ public sealed class ProfilesViewModel : ObservableViewModel
     public string PairingEndpoint { get => pairingEndpoint; set => ChangeText(ref pairingEndpoint, value); }
     public string ConnectionEndpoint { get => connectionEndpoint; set => ChangeText(ref connectionEndpoint, value); }
 
-    public ProfileTransportChoice SelectedTransport
+    // A legacy manual profile keeps its explicit row selection until a mode is chosen.
+    public ProfileTransportChoice? SelectedTransport
     {
-        get => selectedTransport;
+        get => connection.AllowFallback ? TransportChoices[0] :
+            TransportChoices.FirstOrDefault(choice => choice.Value != TransportPreference.Automatic &&
+                choice.Value == connection.PreferredTransport);
         set
         {
-            if (!CanEdit)
+            if (!CanEdit || value is null || value == SelectedTransport || !TransportChoices.Contains(value))
             {
                 return;
             }
 
-            if (value is not null && SetProperty(ref selectedTransport, value))
+            connection = new ConnectionPreferences
             {
-                ValidateEditor();
-            }
-        }
-    }
-
-    public bool AllowFallback
-    {
-        get => allowFallback;
-        set
-        {
-            if (!CanEdit)
-            {
-                return;
-            }
-
-            if (SetProperty(ref allowFallback, value))
-            {
-                ValidateEditor();
-            }
+                PreferredTransport = value.Value,
+                AllowFallback = value.Value == TransportPreference.Automatic,
+            };
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TransportHint));
+            ValidateEditor();
         }
     }
 
@@ -307,7 +313,22 @@ public sealed class ProfilesViewModel : ObservableViewModel
     public string? StatusMessage
     {
         get => statusMessage;
-        private set => SetProperty(ref statusMessage, value);
+        private set => UpdateStatus(value, byDevice: false);
+    }
+
+    private void SetDeviceStatus(string key) => UpdateStatus(text.Get(key), byDevice: true);
+
+    private void UpdateStatus(string? value, bool byDevice)
+    {
+        if (value == statusMessage && showStatusByDevice == byDevice)
+        {
+            return;
+        }
+
+        showStatusByDevice = byDevice;
+        SetProperty(ref statusMessage, value, nameof(StatusMessage));
+        OnPropertyChanged(nameof(ObservedTransportHint));
+        OnPropertyChanged(nameof(ShowFooterStatus));
     }
 
     /// <summary>Refreshes the list after the owner loads or applies the canonical session.</summary>
@@ -392,10 +413,11 @@ public sealed class ProfilesViewModel : ObservableViewModel
         else
         {
             session.UpsertProfile(profile);
+            workspace?.OnProfileDraftChanged();
         }
 
         RefreshFromDraft();
-        StatusMessage = text.Get("profiles.staged");
+        StatusMessage = IsPreview ? null : text.Get("profiles.staged");
         return true;
     }
 
@@ -420,6 +442,11 @@ public sealed class ProfilesViewModel : ObservableViewModel
             ConfigurationSessionApplyResult result = workspace is null
                 ? await session!.ApplyAsync(cancellationToken)
                 : await workspace.ApplyAsync(cancellationToken);
+            if (result.Status == ConfigurationSessionApplyStatus.Applied)
+            {
+                RefreshFromDraft();
+            }
+
             StatusMessage = text.Get(result.Status switch
             {
                 ConfigurationSessionApplyStatus.Applied => "profiles.applied",
@@ -428,11 +455,6 @@ public sealed class ProfilesViewModel : ObservableViewModel
                 ConfigurationSessionApplyStatus.NoChanges => "profiles.noChanges",
                 _ => "profiles.applyFailed",
             });
-
-            if (result.Status == ConfigurationSessionApplyStatus.Applied)
-            {
-                RefreshFromDraft();
-            }
 
             return result;
         }
@@ -471,6 +493,19 @@ public sealed class ProfilesViewModel : ObservableViewModel
         DeleteConfirmationVisible = false;
         RefreshFromDraft();
         StatusMessage = text.Get("profiles.cancelled");
+    }
+
+    private void DiscardProfileChanges()
+    {
+        if (!CanDiscardProfiles)
+        {
+            return;
+        }
+
+        session!.CancelProfileChanges();
+        RefreshFromDraft();
+        workspace?.OnProfileDraftChanged();
+        StatusMessage = text.Get("profiles.discardedAll");
     }
 
     /// <summary>Discards only visible editor input while retaining other staged draft edits.</summary>
@@ -521,13 +556,14 @@ public sealed class ProfilesViewModel : ObservableViewModel
         else
         {
             session.DeleteProfile(selectedBaseline.Id);
+            workspace?.OnProfileDraftChanged();
         }
 
         DeleteConfirmationVisible = false;
         selectedBaseline = null;
         editingId = null;
         RefreshFromDraft();
-        StatusMessage = text.Get("profiles.deletedDraft");
+        StatusMessage = IsPreview ? null : text.Get("profiles.deletedDraft");
     }
 
     /// <summary>Copies a selected profile into editable text fields without changing the draft.</summary>
@@ -549,18 +585,17 @@ public sealed class ProfilesViewModel : ObservableViewModel
         mdnsService = profile?.MdnsIdentity?.Value ?? string.Empty;
         pairingEndpoint = profile?.PairingEndpoint?.ToString() ?? string.Empty;
         connectionEndpoint = profile?.ConnectionEndpoint?.ToString() ?? string.Empty;
-        selectedTransport = TransportChoices.First(choice => choice.Value ==
-            (profile?.Connection.PreferredTransport ?? TransportPreference.Automatic));
-        allowFallback = profile?.Connection.AllowFallback ?? true;
+        connection = profile?.Connection ?? new ConnectionPreferences();
         OnPropertyChanged(nameof(Alias));
         OnPropertyChanged(nameof(UsbSerial));
         OnPropertyChanged(nameof(MdnsService));
         OnPropertyChanged(nameof(PairingEndpoint));
         OnPropertyChanged(nameof(ConnectionEndpoint));
         OnPropertyChanged(nameof(SelectedTransport));
-        OnPropertyChanged(nameof(AllowFallback));
+        OnPropertyChanged(nameof(TransportHint));
         OnPropertyChanged(nameof(IsEditing));
         OnPropertyChanged(nameof(EditingId));
+        OnPropertyChanged(nameof(ShowEmptyHint));
     }
 
     /// <summary>Validates visible raw input before constructing a profile for staging.</summary>
@@ -583,7 +618,8 @@ public sealed class ProfilesViewModel : ObservableViewModel
 
         if (invalidAlias || invalidUsb || invalidMdns)
         {
-            error = text.Get("profiles.validation.identity");
+            error = text.Get(invalidAlias ? "profiles.validation.alias"
+                : invalidUsb ? "profiles.validation.usb" : "profiles.validation.mdns");
             return false;
         }
 
@@ -608,16 +644,20 @@ public sealed class ProfilesViewModel : ObservableViewModel
             MdnsIdentity = mdnsService.Length == 0 ? null : new MdnsServiceName(mdnsService),
             PairingEndpoint = pairingEndpoint.Length == 0 ? null : NetworkEndpoint.Parse(pairingEndpoint),
             ConnectionEndpoint = connectionEndpoint.Length == 0 ? null : NetworkEndpoint.Parse(connectionEndpoint),
-            Connection = new ConnectionPreferences
-            {
-                PreferredTransport = selectedTransport.Value,
-                AllowFallback = allowFallback,
-            },
+            Connection = connection,
         };
 
         if (profile.Validate("Profile").Count != 0)
         {
-            error = text.Get("profiles.validation.profile");
+            error = text.Get(profile switch
+            {
+                { Connection.PreferredTransport: TransportPreference.UsbOnly, UsbIdentity: null } =>
+                    "profiles.transport.missingUsb",
+                _ when !profile.HasRequiredRoute() => "profiles.transport.missingNetwork",
+                _ when profile.PairingEndpoint is not null && profile.PairingEndpoint == profile.ConnectionEndpoint =>
+                    "profiles.validation.sameAddress",
+                _ => "profiles.validation.profile",
+            });
             profile = null;
             return false;
         }
@@ -642,6 +682,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
     /// <summary>Refreshes semantic validation and action availability after each edit.</summary>
     private void ValidateEditor()
     {
+        StatusMessage = null;
         TryBuildProfile(out _, out string? error);
         ValidationMessage = error;
 
@@ -658,9 +699,12 @@ public sealed class ProfilesViewModel : ObservableViewModel
     {
         OnPropertyChanged(nameof(HasUnstagedChanges));
         OnPropertyChanged(nameof(IsDirty));
+        OnPropertyChanged(nameof(ShowSaveScope));
+        OnPropertyChanged(nameof(NeedsConnection));
         OnPropertyChanged(nameof(CanSaveDraft));
         OnPropertyChanged(nameof(CanApply));
         OnPropertyChanged(nameof(CanCancel));
+        OnPropertyChanged(nameof(CanDiscardProfiles));
         OnPropertyChanged(nameof(CanDelete));
         OnPropertyChanged(nameof(CanEdit));
     }
@@ -677,7 +721,7 @@ public sealed class ProfilesViewModel : ObservableViewModel
     private bool IsPristineNewEditor() => selectedBaseline is null && editingId.HasValue &&
         alias.Length == 0 && usbSerial.Length == 0 && mdnsService.Length == 0 &&
         pairingEndpoint.Length == 0 && connectionEndpoint.Length == 0 &&
-        selectedTransport.Value == TransportPreference.Automatic && allowFallback;
+        connection.PreferredTransport == TransportPreference.Automatic && connection.AllowFallback;
 
     /// <summary>Compares visible fields to the staged profile before switching selection.</summary>
     private bool EditorMatchesSelectedBaseline() => selectedBaseline is not null &&
@@ -686,6 +730,6 @@ public sealed class ProfilesViewModel : ObservableViewModel
         mdnsService == (selectedBaseline.MdnsIdentity?.Value ?? string.Empty) &&
         pairingEndpoint == (selectedBaseline.PairingEndpoint?.ToString() ?? string.Empty) &&
         connectionEndpoint == (selectedBaseline.ConnectionEndpoint?.ToString() ?? string.Empty) &&
-        selectedTransport.Value == selectedBaseline.Connection.PreferredTransport &&
-        allowFallback == selectedBaseline.Connection.AllowFallback;
+        connection.PreferredTransport == selectedBaseline.Connection.PreferredTransport &&
+        connection.AllowFallback == selectedBaseline.Connection.AllowFallback;
 }

@@ -14,7 +14,7 @@ internal static class SpecValidator
     internal static readonly HashSet<string> Categories =
         ["Audio", "Camera", "Control", "Device", "Recording", "Technical", "Video", "Window"];
     private static readonly HashSet<string> KnownRuleIds =
-        ["audio-dup-requires-playback", "camera-source-rules", "recording-output-semantics", "virtual-display-rules", "session-output-required", "min-size-alignment-power-of-two"];
+        ["audio-dup-requires-playback", "camera-source-rules", "recording-output-semantics", "virtual-display-rules", "session-output-required", "min-size-alignment-power-of-two", "native-shortcut-bindings", "hardware-decoder-codec"];
 
     public static void Validate(OptionSpecification specification)
     {
@@ -68,6 +68,13 @@ internal static class SpecValidator
             Require(option.Classification == "alias" || !string.IsNullOrWhiteSpace(option.Label), $"Missing label: {option.Id}");
             Require(option.ValueKind != "enum" || option.EnumValues.Count > 0, $"Enum has no values: {option.Id}");
             Require(option.EnumValues.Distinct(StringComparer.Ordinal).Count() == option.EnumValues.Count, $"Duplicate enum value: {option.Id}");
+            if (option.LegacyEnumValues is { } legacyValues)
+            {
+                Require(!option.LegacyExcluded && option.ValueKind == "enum" && legacyValues.Count > 0 &&
+                    legacyValues.Distinct(StringComparer.Ordinal).Count() == legacyValues.Count &&
+                    legacyValues.All(option.EnumValues.Contains), $"Invalid legacy enum subset: {option.Id}");
+            }
+
             if (!string.IsNullOrEmpty(option.Pattern))
             {
                 try

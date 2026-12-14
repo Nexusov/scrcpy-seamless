@@ -8,6 +8,8 @@ public abstract class ObservableViewModel : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    internal virtual void RefreshLanguage() => OnPropertyChanged(string.Empty);
+
     /// <summary>Changes a value only when its observable state differs.</summary>
     protected bool SetProperty<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {

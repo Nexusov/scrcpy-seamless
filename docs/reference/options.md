@@ -62,10 +62,12 @@ This table lists the current scrcpy Seamless 2.0 static CLI metadata. Runtime an
 | <a id="option-no-audio-playback"></a>`no-audio-playback` | Audio | editable | none |
 | <a id="option-no-cleanup"></a>`no-cleanup` | Device | editable | none |
 | <a id="option-no-clipboard-autosync"></a>`no-clipboard-autosync` | Control | editable | none |
+| <a id="option-clipboard-sync-on-copy"></a>`clipboard-sync-on-copy` | Control | editable | none |
 | <a id="option-no-downsize-on-error"></a>`no-downsize-on-error` | Video | editable | none |
 | <a id="option-no-key-repeat"></a>`no-key-repeat` | Control | editable | none |
 | <a id="option-no-mipmaps"></a>`no-mipmaps` | Window | editable | none |
 | <a id="option-no-mouse-hover"></a>`no-mouse-hover` | Control | editable | none |
+| <a id="option-no-terminal-title"></a>`no-terminal-title` | Window | editable | none |
 | <a id="option-no-power-on"></a>`no-power-on` | Device | editable | none |
 | <a id="option-no-vd-destroy-content"></a>`no-vd-destroy-content` | Device | editable | none |
 | <a id="option-no-vd-system-decorations"></a>`no-vd-system-decorations` | Device | editable | none |
@@ -91,6 +93,7 @@ This table lists the current scrcpy Seamless 2.0 static CLI metadata. Runtime an
 | <a id="option-serial"></a>`serial` | Technical | managed | required |
 | <a id="option-turn-screen-off"></a>`turn-screen-off` | Device | editable | none |
 | <a id="option-screen-off-timeout"></a>`screen-off-timeout` | Device | editable | required |
+| <a id="option-shortcut-bindings"></a>`shortcut-bindings` | Control | editable | required |
 | <a id="option-shortcut-mod"></a>`shortcut-mod` | Control | editable | required |
 | <a id="option-start-app"></a>`start-app` | Device | editable | required |
 | <a id="option-show-touches"></a>`show-touches` | Device | editable | none |
@@ -102,8 +105,11 @@ This table lists the current scrcpy Seamless 2.0 static CLI metadata. Runtime an
 | <a id="option-verbosity"></a>`verbosity` | Technical | editable | required |
 | <a id="option-v4l2-sink"></a>`v4l2-sink` | Technical | unsupported | required |
 | <a id="option-v4l2-buffer"></a>`v4l2-buffer` | Technical | unsupported | required |
+| <a id="option-hwdec"></a>`hwdec` | Video | editable | required |
+| <a id="option-vd-name"></a>`vd-name` | Device | editable | required |
 | <a id="option-video-buffer"></a>`video-buffer` | Video | editable | required |
 | <a id="option-video-codec"></a>`video-codec` | Video | editable | required |
+| <a id="option-ignore-video-encoder-constraints"></a>`ignore-video-encoder-constraints` | Video | editable | none |
 | <a id="option-video-codec-options"></a>`video-codec-options` | Video | editable | required |
 | <a id="option-video-encoder"></a>`video-encoder` | Video | editable | required |
 | <a id="option-video-source"></a>`video-source` | Video | editable | required |

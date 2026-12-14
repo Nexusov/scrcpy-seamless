@@ -6,8 +6,14 @@ using ScrcpySeamless.Core.Adb;
 
 namespace ScrcpySeamless.Infrastructure.Adb;
 
+/// <summary>Reads one authorized transport without re-resolving a network address.</summary>
+public interface IAdbTransportIdentity
+{
+    Task<AdbResult<string>> ReadTransportSerialAsync(ulong transportId, CancellationToken cancellationToken);
+}
+
 /** Maps ADB process responses to platform-independent application results. */
-public sealed class AdbGateway(IAdbProcessRunner runner) : IAdbGateway
+public sealed class AdbGateway(IAdbProcessRunner runner) : IAdbQrGateway, IAdbTransportIdentity
 {
     private static readonly TimeSpan DiscoveryTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan PairingTimeout = TimeSpan.FromSeconds(30);
@@ -221,7 +227,7 @@ public sealed class AdbGateway(IAdbProcessRunner runner) : IAdbGateway
         }
     }
 
-    public async Task<AdbResult<bool>> PairAsync(
+    public Task<AdbResult<bool>> PairAsync(
         NetworkEndpoint pairingEndpoint,
         string pairingCode,
         CancellationToken cancellationToken)
@@ -229,9 +235,19 @@ public sealed class AdbGateway(IAdbProcessRunner runner) : IAdbGateway
         if (string.IsNullOrEmpty(pairingCode) || pairingCode.Length != 6
             || pairingCode.Any(character => character is < '0' or > '9'))
         {
-            return AdbResult<bool>.Error(AdbFailureKind.InvalidInput);
+            return Task.FromResult(AdbResult<bool>.Error(AdbFailureKind.InvalidInput));
         }
 
+        return RunPairAsync(pairingEndpoint, pairingCode, cancellationToken);
+    }
+
+    public Task<AdbResult<bool>> PairQrAsync(NetworkEndpoint endpoint, AdbQrInvitation invitation,
+        CancellationToken cancellationToken) =>
+        RunPairAsync(endpoint, invitation.GetPasswordForStandardInput(), cancellationToken);
+
+    private async Task<AdbResult<bool>> RunPairAsync(NetworkEndpoint pairingEndpoint,
+        string pairingCode, CancellationToken cancellationToken)
+    {
         try
         {
             AdbProcessResult process = await runner.RunAsync(
@@ -307,15 +323,24 @@ public sealed class AdbGateway(IAdbProcessRunner runner) : IAdbGateway
         }
     }
 
-    public async Task<AdbResult<string>> GetDeviceSerialPropertyAsync(
+    public Task<AdbResult<string>> GetDeviceSerialPropertyAsync(
         NetworkEndpoint connectionEndpoint,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        ReadSerialAsync("-s", connectionEndpoint.ToString(), ConnectionTimeout, cancellationToken);
+
+    public Task<AdbResult<string>> ReadTransportSerialAsync(ulong transportId, CancellationToken cancellationToken) =>
+        transportId == 0 ? Task.FromResult(AdbResult<string>.Error(AdbFailureKind.InvalidInput))
+            : ReadSerialAsync("-t", transportId.ToString(CultureInfo.InvariantCulture),
+                TimeSpan.FromSeconds(2), cancellationToken);
+
+    private async Task<AdbResult<string>> ReadSerialAsync(string selector, string value,
+        TimeSpan timeout, CancellationToken cancellationToken)
     {
         try
         {
             AdbProcessResult process = await runner.RunAsync(
-                ["-s", connectionEndpoint.ToString(), "shell", "getprop", "ro.serialno"],
-                ConnectionTimeout,
+                [selector, value, "shell", "getprop", "ro.serialno"],
+                timeout,
                 cancellationToken);
 
             if (process.ExitCode != 0 || AdbResponseParser.HasErrorDiagnostics(process.StandardError))
@@ -336,6 +361,10 @@ public sealed class AdbGateway(IAdbProcessRunner runner) : IAdbGateway
         catch (TimeoutException)
         {
             return AdbResult<string>.Error(AdbFailureKind.TimedOut);
+        }
+        catch (IOException)
+        {
+            return AdbResult<string>.Error(AdbFailureKind.ProcessFailed);
         }
         catch (Win32Exception)
         {

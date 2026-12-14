@@ -23,6 +23,10 @@ enum {
     SC_EVENT_DISCONNECTED_TIMEOUT,
     // Application-owned wakeups must survive the legacy session event flush.
     SC_EVENT_DISPATCHER_WAKEUP,
+    // Fixed owner latches use value-scoped FIFO wakeups, never owner pointers.
+    SC_EVENT_SESSION_NOTIFICATION,
+    SC_EVENT_SERVER_TRANSIENT_FAILURE,
+    SC_EVENT_PROTOCOL_ERROR,
 };
 
 bool
@@ -33,5 +37,10 @@ sc_push_event_impl(uint32_t type, void *ptr, const char *name);
 
 bool
 sc_dequeue_event(uint32_t type, SDL_Event *event);
+
+#ifdef _WIN32
+void
+sc_set_windows_ctrl_c_handler(void);
+#endif
 
 #endif

@@ -1,14 +1,15 @@
 # Documentation index
 
-This index separates the current 1.x implementation from the planned Seamless
-2.0 architecture. The [repository README](../README.md) describes the current
-user-facing product; plans and research do not imply implemented behavior.
+The [repository README](../README.md) distinguishes the published 1.x
+launcher from the Windows x64 Desktop 2.0 candidate. For 2.0, start with
+[packaging](development/portable-packaging.md), [connection behavior](architecture/CONNECTION_MANAGER.md)
+and [device acceptance](development/portable-rc-acceptance.md).
 
 ## Current implementation and provenance
 
 - [Launcher architecture](ARCHITECTURE.md) and [Seamless 1.x baseline](architecture/SEAMLESS_1_BASELINE.md)
 - [Build](BUILD.md), [packaging and provenance](PACKAGING.md), and [native changes](CHANGES.md)
-- [Release notes](RELEASE_NOTES.md) and [third-party components](../THIRD_PARTY.md)
+- [Draft notes for the 2.0.0 release](RELEASE_NOTES.md), [published 1.0.0 notes](https://github.com/Nexusov/scrcpy-seamless/releases/tag/v1.0.0) and [third-party components](../THIRD_PARTY.md)
 
 ## Seamless 2.0 planning
 

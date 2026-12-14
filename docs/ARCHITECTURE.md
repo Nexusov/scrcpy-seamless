@@ -1,5 +1,7 @@
 # Launcher architecture
 
+This page describes the 1.x launcher. Desktop 2.0 uses the [machine host](development/desktop-native-runtime.md) and [native connection manager](architecture/CONNECTION_MANAGER.md).
+
 The native client owns mirroring and in-window reconnection. PowerShell owns
 onboarding, device selection, startup progress, and native process lifetime.
 The public VBS files start PowerShell without a console. They support the current

@@ -79,7 +79,7 @@ scrcpy --fullscreen
 scrcpy -f   # short version
 ```
 
-Fullscreen mode can then be toggled dynamically with <kbd>MOD</kbd>+<kbd>f</kbd>
+Fullscreen mode can then be toggled dynamically with <kbd>ALT</kbd>+<kbd>f</kbd>
 or <kbd>F11</kbd> (see [shortcuts](shortcuts.md)).
 
 

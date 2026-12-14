@@ -24,31 +24,31 @@
       "license": "Apache-2.0"
     },
     "sdl": {
-      "version": "3.4.8",
-      "filename": "SDL3-devel-3.4.8-mingw.zip",
-      "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.8/SDL3-devel-3.4.8-mingw.zip",
-      "sha256": "cae58ec9ed12070a26993d76e5fc30def9398e246fba70163cb5ed32e847b013",
+      "version": "3.4.22",
+      "filename": "SDL3-devel-3.4.22-mingw.zip",
+      "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-devel-3.4.22-mingw.zip",
+      "sha256": "18ae5d4d6fd5ee3d2f1b1333d317f849a3e0ac4dc1c607e2d8adc20a652ad24f",
       "license": "zlib; see licenses/SDL-LICENSE.txt"
     },
     "ffmpegSource": {
-      "version": "8.1.1",
-      "filename": "ffmpeg-8.1.1.tar.xz",
-      "url": "https://ffmpeg.org/releases/ffmpeg-8.1.1.tar.xz",
-      "sha256": "b6863adde98898f42602017462871b5f6333e65aec803fdd7a6308639c52edf3",
+      "version": "9.1",
+      "filename": "ffmpeg-9.1.tar.xz",
+      "url": "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
+      "sha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433",
       "license": "LGPL-2.1-or-later for selected shared runtime; see licenses/FFmpeg-LICENSE.md"
     },
     "scrcpyRuntime": {
-      "version": "4.0",
-      "filename": "scrcpy-win64-v4.0.zip",
-      "url": "https://github.com/Genymobile/scrcpy/releases/download/v4.0/scrcpy-win64-v4.0.zip",
-      "sha256": "75dbeb5b00e6f64292f26f70900ae55ca397786bdfb0b9bbeb481a0549047457",
+      "version": "5.1",
+      "filename": "scrcpy-win64-v5.1.zip",
+      "url": "https://github.com/Genymobile/scrcpy/releases/download/v5.1/scrcpy-win64-v5.1.zip",
+      "sha256": "c605b06a5875f54dcceecc499dcee0eca0e3102ecfacf738660c12dbcbdc78d4",
       "license": "Apache-2.0 client/server; included DLLs retain their own licenses"
     },
     "platformTools": {
-      "version": "34.0.5-10900879",
-      "filename": "platform-tools_r34.0.5-windows.zip",
-      "url": "https://dl.google.com/android/repository/platform-tools_r34.0.5-windows.zip",
-      "sha256": "3f8320152704377de150418a3c4c9d07d16d80a6c0d0d8f7289c22c499e33571",
+      "version": "37.0.4",
+      "filename": "platform-tools_r37.0.4-win.zip",
+      "url": "https://dl.google.com/android/repository/platform-tools_r37.0.4-win.zip",
+      "sha256": "03970b47fa3fa4115287c1ed1a47226bbee4d7af467abf42b31ddcdbac02722a",
       "license": "Android Platform Tools; see licenses/Android-Platform-Tools-NOTICE.txt"
     }
   }

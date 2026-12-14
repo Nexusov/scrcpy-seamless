@@ -3,7 +3,8 @@ param(
     [string]$ConfigPath,
     [string]$BuildDirectory,
     [string]$RuntimeDirectory,
-    [switch]$NativeTests
+    [switch]$NativeTests,
+    [switch]$PortableRelease
 )
 
 Set-StrictMode -Version Latest
@@ -11,6 +12,27 @@ $ErrorActionPreference = 'Stop'
 
 $repositoryDirectory = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'provenance.ps1')
+$sourceHead = $null
+
+if (Test-Path -LiteralPath (Join-Path $repositoryDirectory '.git')) {
+    $sourceHead = & git -C $repositoryDirectory rev-parse --verify HEAD
+
+    if ($LASTEXITCODE) {
+        throw 'Could not identify the native build source commit.'
+    }
+}
+
+if ($PortableRelease) {
+    if ($NativeTests -or -not $sourceHead) {
+        throw 'Portable release requires a committed checkout and cannot be combined with native debug tests.'
+    }
+
+    $sourceChanges = @(git -C $repositoryDirectory status --porcelain --untracked-files=all)
+    if ($LASTEXITCODE -or $sourceChanges.Count) {
+        throw 'Portable release requires a clean source checkout.'
+    }
+}
+
 $sourceFingerprintBeforeBuild = Get-NativeSourceFingerprint -RepositoryDirectory $repositoryDirectory
 $sourceDirectory = Join-Path $repositoryDirectory 'src\scrcpy'
 $distributionDirectory = Join-Path $repositoryDirectory 'dist'
@@ -25,8 +47,8 @@ if (-not [IO.Path]::IsPathRooted($BuildDirectory)) {
 
 $buildDirectory = [IO.Path]::GetFullPath($BuildDirectory)
 
-if ($NativeTests -and -not $RuntimeDirectory) {
-    throw 'Native tests require -RuntimeDirectory with the matching runtime DLLs.'
+if (($NativeTests -or $PortableRelease) -and -not $RuntimeDirectory) {
+    throw 'Native tests and portable release builds require -RuntimeDirectory with the matching runtime DLLs.'
 }
 $configuration = @{
     compiler = 'gcc'
@@ -99,6 +121,22 @@ try {
         $env:PATH = $resolvedRuntimeDirectory + [IO.Path]::PathSeparator + $env:PATH
     }
 
+    if ($PortableRelease) {
+        $portableImports = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'portable-runtime.json') -Raw |
+            ConvertFrom-Json).Imports
+        $linkedImports = @($portableImports.PSObject.Properties | Where-Object {
+            $_.Name -cmatch '^(SDL3|avcodec-\d+|avformat-\d+|avutil-\d+|swresample-\d+)\.dll$'
+        })
+
+        foreach ($entry in $linkedImports) {
+            $runtimeFile = Join-Path $resolvedRuntimeDirectory $entry.Name
+
+            if ((Get-FileHash -LiteralPath $runtimeFile).Hash.ToLowerInvariant() -cne $entry.Value.Sha256) {
+                throw "Portable release runtime differs from its reviewed import: $($entry.Name)"
+            }
+        }
+    }
+
     $env:CC = ConvertTo-ToolCommand (Resolve-BuildTool $configuration.compiler)
     $env:AR = ConvertTo-ToolCommand (Resolve-BuildTool $configuration.archiver)
     $env:WINDRES = ConvertTo-ToolCommand (Resolve-BuildTool $configuration.windres)
@@ -121,9 +159,10 @@ try {
         $env:PKG_CONFIG_PATH = $pkgConfigPathParts -join [IO.Path]::PathSeparator
     }
 
+    $buildType = if ($NativeTests) { 'debug' } elseif ($PortableRelease) { 'release' } else { 'debugoptimized' }
     $setupArguments = @(
         'setup', $buildDirectory, $sourceDirectory,
-        $(if ($NativeTests) { '--buildtype=debug' } else { '--buildtype=debugoptimized' }),
+        "--buildtype=$buildType",
         '-Dcompile_server=false', '-Dportable=true', '-Dusb=false'
     )
 
@@ -131,11 +170,27 @@ try {
         $setupArguments += '--reconfigure'
     }
 
+    $compilerOptions = @()
+    $linkerOptions = @()
+
     if ($compilerBinDirectory) {
         $compilerPrefix = '-B' + $compilerBinDirectory.Replace('\', '/').TrimEnd('/') + '/'
-        $compilerArguments = "['" + $compilerPrefix.Replace("'", "\'") + "']"
-        $setupArguments += "-Dc_args=$compilerArguments"
-        $setupArguments += "-Dc_link_args=$compilerArguments"
+        $compilerOptions += $compilerPrefix
+        $linkerOptions += $compilerPrefix
+    }
+
+    if ($PortableRelease) {
+        $compilerOptions += ('-ffile-prefix-map=' + $repositoryDirectory.Replace('\', '/') + '=.')
+        $linkerOptions += '-s'
+        $setupArguments += '-Db_ndebug=true'
+    }
+
+    if ($compilerOptions.Count) {
+        $setupArguments += '-Dc_args=[' + (($compilerOptions | ForEach-Object { "'" + $_.Replace("'", "\'") + "'" }) -join ',') + ']'
+    }
+
+    if ($linkerOptions.Count) {
+        $setupArguments += '-Dc_link_args=[' + (($linkerOptions | ForEach-Object { "'" + $_.Replace("'", "\'") + "'" }) -join ',') + ']'
     }
 
     & $mesonExecutable @setupArguments
@@ -165,17 +220,39 @@ try {
         return
     }
 
+    if ($sourceHead) {
+        $finishedHead = & git -C $repositoryDirectory rev-parse --verify HEAD
+
+        if ($LASTEXITCODE -or $finishedHead -cne $sourceHead) {
+            throw 'The native build source commit changed during compilation.'
+        }
+    }
+
     $compiledExecutable = Join-Path $buildDirectory 'app\scrcpy.exe'
 
     if (!(Test-Path -LiteralPath $compiledExecutable -PathType Leaf)) {
         throw "The compiled executable was not found: $compiledExecutable"
     }
 
+    if ($PortableRelease) {
+        $objdump = Resolve-BuildTool 'objdump.exe'
+        $imports = @(& $objdump '-p' $compiledExecutable | ForEach-Object {
+            if ($_ -match '^\s*DLL Name:\s+(.+)$') { $Matches[1] }
+        })
+
+        if ($LASTEXITCODE -or @($linkedImports.Name | Where-Object { $_ -notin $imports }).Count -or
+            @($imports | Where-Object { $_ -match '^(avcodec|avformat|avutil|swresample)-\d+\.dll$' -and
+                $_ -notin $linkedImports.Name }).Count) {
+            throw 'Native client imports do not match the selected portable FFmpeg and SDL ABI.'
+        }
+    }
+
     New-Item -ItemType Directory -Path $distributionDirectory -Force | Out-Null
     $outputExecutable = Join-Path $distributionDirectory 'scrcpy.exe'
     Copy-Item -LiteralPath $compiledExecutable -Destination $outputExecutable -Force
 
-    Write-NativeBuildManifest -RepositoryDirectory $repositoryDirectory -ExecutablePath $outputExecutable -SourceFingerprint $sourceFingerprintBeforeBuild
+    $profile = if ($PortableRelease) { 'portable-release' } else { 'debugoptimized' }
+    Write-NativeBuildManifest -RepositoryDirectory $repositoryDirectory -ExecutablePath $outputExecutable -SourceFingerprint $sourceFingerprintBeforeBuild -SourceHead $sourceHead -BuildProfile $profile
     Write-Host "Built: $outputExecutable"
     Write-Host 'This executable requires compatible runtime DLLs and the scrcpy server. The installed portable application was not modified.'
 }

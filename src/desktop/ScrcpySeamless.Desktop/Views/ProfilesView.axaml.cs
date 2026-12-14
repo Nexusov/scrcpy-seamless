@@ -33,18 +33,16 @@ public partial class ProfilesView : UserControl
         bool compact = Bounds.Width < CompactFieldsWidth;
         fields.ColumnDefinitions = compact ? new ColumnDefinitions("*") : new ColumnDefinitions("*,*");
         fields.RowDefinitions = compact
-            ? new RowDefinitions("Auto,Auto,Auto,Auto,Auto,Auto,Auto")
-            : new RowDefinitions("Auto,Auto,Auto,Auto");
+            ? new RowDefinitions("Auto,Auto,Auto,Auto,Auto")
+            : new RowDefinitions("Auto,Auto,Auto");
         fields.ColumnSpacing = compact ? 0 : 12;
 
         SetPosition("AliasField", 0, 0);
         SetPosition("UsbField", compact ? 1 : 0, compact ? 0 : 1);
-        SetPosition("MdnsField", compact ? 2 : 1, 0);
-        SetPosition("PairingField", compact ? 3 : 1, compact ? 0 : 1);
-        SetPosition("ConnectionField", compact ? 4 : 2, 0);
-        SetPosition("TransportField", compact ? 5 : 2, compact ? 0 : 1);
-        SetPosition("FallbackField", compact ? 6 : 3, 0);
-        Grid.SetColumnSpan(this.FindControl<CheckBox>("FallbackField")!, compact ? 1 : 2);
+        SetPosition("ConnectionField", compact ? 2 : 1, 0);
+        SetPosition("TransportField", compact ? 3 : 1, compact ? 0 : 1);
+        SetPosition("TransportHint", compact ? 4 : 2, 0);
+        Grid.SetColumnSpan(this.FindControl<TextBlock>("TransportHint")!, compact ? 1 : 2);
     }
 
     /// <summary>Moves one editor field without creating another binding or view.</summary>

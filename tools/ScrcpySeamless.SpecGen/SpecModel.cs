@@ -61,4 +61,7 @@ internal sealed class OptionEntry
     public string? LegacyReason { get; set; }
     public bool LegacySeamlessCompatible { get; set; } = true;
     public string? LegacyArgumentHint { get; set; }
+    public bool LegacyExcluded { get; set; }
+    public List<string>? LegacyEnumValues { get; set; }
+    public string? LegacyDescription { get; set; }
 }

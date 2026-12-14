@@ -39,7 +39,7 @@ public sealed class RetryPolicy
     }
 }
 
-/// <summary>Optional failback constraints; automatic failback is disabled by default.</summary>
+/// <summary>Minimum stable USB observation and network dwell times before USB return.</summary>
 public sealed class FailbackPolicy
 {
     public static FailbackPolicy Disabled { get; } = new(false, TimeSpan.Zero, TimeSpan.Zero);
@@ -74,6 +74,8 @@ public sealed class ConnectionPolicy
     private const int DefaultMaximumAttempts = 3;
     private const int DefaultInitialBackoffSeconds = 1;
     private const int DefaultMaximumBackoffSeconds = 8;
+    private const int UsbStabilitySeconds = 2;
+    private const int UsbSwitchIntervalSeconds = 8;
 
     private const ConnectionCapabilities AllCapabilities =
         ConnectionCapabilities.Video | ConnectionCapabilities.Audio | ConnectionCapabilities.Control;
@@ -85,7 +87,9 @@ public sealed class ConnectionPolicy
             DefaultMaximumAttempts,
             TimeSpan.FromSeconds(DefaultInitialBackoffSeconds),
             TimeSpan.FromSeconds(DefaultMaximumBackoffSeconds)),
-        FailbackPolicy.Disabled);
+        new FailbackPolicy(true,
+            TimeSpan.FromSeconds(UsbStabilitySeconds),
+            TimeSpan.FromSeconds(UsbSwitchIntervalSeconds)));
 
     public ConnectionCapabilities RequiredCapabilities { get; }
     public ConnectionCapabilities DesiredCapabilities { get; }
@@ -182,7 +186,10 @@ public sealed class ConnectionPlan
         DeviceProfile profile,
         ConnectionPolicy policy,
         out ConnectionPlan? plan,
-        out ValidationIssue? issue)
+        out ValidationIssue? issue) => TryCreate(profile, policy, out plan, out issue, null);
+
+    internal static bool TryCreate(DeviceProfile profile, ConnectionPolicy policy,
+        out ConnectionPlan? plan, out ValidationIssue? issue, TransportKind? selected)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(policy);
@@ -204,10 +211,20 @@ public sealed class ConnectionPlan
         TransportCandidate? preferred = profile.Connection.PreferredTransport switch
         {
             TransportPreference.Automatic => usb ?? network,
-            TransportPreference.Usb => usb,
-            TransportPreference.Network => network,
+            TransportPreference.Usb or TransportPreference.UsbOnly => usb,
+            TransportPreference.Network or TransportPreference.NetworkOnly => network,
             _ => null,
         };
+
+        // Older profiles without switching let the explicit selection override a preference.
+        if (!profile.Connection.AllowFallback && selected.HasValue && preferred?.Kind != selected)
+        {
+            preferred = profile.Connection.PreferredTransport switch
+            {
+                TransportPreference.UsbOnly or TransportPreference.NetworkOnly => null,
+                _ => selected == TransportKind.Usb ? usb : network,
+            };
+        }
 
         if (preferred is null)
         {

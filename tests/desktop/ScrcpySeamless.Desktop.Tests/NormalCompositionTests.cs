@@ -2,6 +2,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Controls;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using System.Security.Cryptography;
 using System.Text;
@@ -20,6 +21,149 @@ namespace ScrcpySeamless.Desktop.Tests;
 /// <summary>Exercises the selected DEV root through real Desktop composition and restart.</summary>
 public sealed class NormalCompositionTests
 {
+    [AvaloniaTheory]
+    [InlineData(true, 660)]
+    [InlineData(false, 1080)]
+    public async Task SidebarTogglesTheRenderedThemeWithoutCommittingPreferences(bool dark, int width)
+    {
+        using TemporaryDataRoot root = new();
+        var composition = Create(root.Path);
+        await composition.InitializeAsync(CancellationToken.None);
+        MainWindow window = new(composition.Shell)
+        {
+            Width = width,
+            Height = 460,
+            RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light,
+        };
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            var toggle = Assert.IsType<Button>(window.FindControl<Button>("ToggleThemeButton"));
+            var language = Assert.IsType<Button>(window.FindControl<Button>("LanguageButton"));
+            Assert.Equal(AppTheme.System, composition.Shell.SelectedTheme.Theme);
+            Assert.False(composition.Preferences.IsDirty);
+            Assert.True(language.IsEffectivelyVisible && toggle.IsEffectivelyVisible);
+            Assert.True(composition.Shell.IsSidebarCompact
+                ? toggle.Bounds.Top >= language.Bounds.Bottom
+                : toggle.Bounds.Left >= language.Bounds.Right);
+            Assert.Equal(dark, window.FindControl<PathIcon>("SunGlyph")!.IsEffectivelyVisible);
+            Assert.Equal(!dark, window.FindControl<PathIcon>("MoonGlyph")!.IsEffectivelyVisible);
+            Assert.True(toggle.Focus(NavigationMethod.Tab));
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Assert.Equal(dark ? DesktopTheme.Light : DesktopTheme.Dark, composition.Preferences.Theme);
+            Assert.True(composition.Preferences.IsDirty);
+            Assert.False(File.Exists(composition.DataPaths.DesktopPreferencesFile));
+            composition.Preferences.ThemeIndex = (int)DesktopTheme.System;
+            Assert.Equal(AppTheme.System, composition.Shell.SelectedTheme.Theme);
+            Assert.False(composition.Preferences.IsDirty);
+        }
+        finally
+        {
+            window.Close();
+            await composition.Preferences.Languages!.CloseAsync();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UpdateFailureKeepsEditorsLockedUntilTheShutdownDecision(bool failBeforeShutdown)
+    {
+        using TemporaryDataRoot root = new();
+        var composition = Create(root.Path);
+        await composition.InitializeAsync(CancellationToken.None);
+        var window = new ScriptedCloseWindow(composition.Shell);
+        bool settled = false;
+        window.AttachNormalComposition(composition, () => { settled = true; return Task.CompletedTask; });
+        window.Show();
+        var armed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Assert.True(window.RequestPortableUpdate(new PortableUpdateHandoff(async () =>
+        {
+            armed.SetResult();
+            await release.Task;
+
+            if (failBeforeShutdown)
+            {
+                throw new IOException();
+            }
+        }, () => throw new IOException(), () => cancelled.SetResult())));
+
+        await armed.Task.WaitAsync(TestContext.Current.CancellationToken);
+        bool editable = window.IsEnabled;
+        release.SetResult();
+        await cancelled.Task.WaitAsync(TestContext.Current.CancellationToken);
+        bool remainedOpen = window.IsVisible;
+        bool reachedShutdown = settled;
+
+        if (remainedOpen)
+        {
+            window.Close();
+        }
+
+        Assert.False(editable);
+        Assert.True(window.UpdateErrorShown);
+        Assert.Equal(failBeforeShutdown, remainedOpen);
+        Assert.Equal(!failBeforeShutdown, reachedShutdown);
+    }
+
+    [AvaloniaFact]
+    public async Task UnsupportedOptionCanBeRemovedExplicitlyAndCancelledWithoutLosingOtherSettings()
+    {
+        using TemporaryDataRoot root = new();
+        var composition = Create(root.Path);
+        var store = new VersionedConfigurationStore(composition.DataPaths.ConfigurationFile);
+        var configuration = new ConfigurationV2
+        {
+            Mirroring = new()
+            {
+                Reconnect = false,
+                Options = new()
+                {
+                    ["future-option"] = JsonSerializer.SerializeToElement("not-for-display"),
+                    ["max-size"] = JsonSerializer.SerializeToElement("010"),
+                },
+            },
+        };
+        Assert.Equal(ConfigurationCommitStatus.Committed, store.Commit(null, configuration, default).Status);
+        await composition.InitializeAsync(default);
+        var window = new MainWindow(composition.Shell) { Width = 800, Height = 510 };
+
+        try
+        {
+            window.Show();
+
+            void RemoveUnsupportedOption()
+            {
+                window.UpdateLayout();
+                var button = Assert.Single(window.GetVisualDescendants().OfType<Button>(), button =>
+                    Avalonia.Automation.AutomationProperties.GetName(button)?.Contains("future-option") == true);
+                Assert.True(button.Focus());
+                Assert.DoesNotContain("not-for-display", Avalonia.Automation.AutomationProperties.GetName(button));
+                button.Command!.Execute(null);
+                Assert.DoesNotContain("future-option", composition.Settings.DraftValues.Keys);
+            }
+
+            RemoveUnsupportedOption();
+            composition.Configuration.CancelChanges();
+            Assert.Equal("not-for-display", composition.Settings.DraftValues["future-option"].GetString());
+            RemoveUnsupportedOption();
+            Assert.False(composition.Configuration.Reconnect);
+            composition.Configuration.Reconnect = true;
+            Assert.Equal(ConfigurationSessionApplyStatus.Applied, (await composition.Configuration.ApplyAsync(default)).Status);
+            var restarted = Create(root.Path);
+            await restarted.InitializeAsync(default);
+            Assert.True(restarted.Configuration.Reconnect);
+            Assert.Equal("010", Assert.Single(restarted.Settings.DraftValues).Value.GetString());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>Missing files remain absent until each independent save group is deliberately applied.</summary>
     [AvaloniaFact]
     public async Task NormalSettingsPersistAcrossFreshCompositionWithoutEagerWrites()
@@ -113,6 +257,7 @@ public sealed class NormalCompositionTests
         await composition.InitializeAsync(CancellationToken.None);
 
         Assert.Equal("MachineNativeHost", composition.DeviceSession!.NativeHostName);
+        Assert.Equal("Native host: machine IPC.", composition.DeviceSession.HostModeStatus);
         Assert.False(composition.DeviceSession.HasOwnedSession);
         Assert.True(composition.Configuration.CanEdit);
         Assert.False(File.Exists(composition.DataPaths.ConfigurationFile));
@@ -133,8 +278,9 @@ public sealed class NormalCompositionTests
         await composition.InitializeAsync(CancellationToken.None);
 
         Assert.Equal("Unavailable", composition.DeviceSession!.NativeHostName);
+        Assert.Equal("Native host: unavailable.", composition.DeviceSession.HostModeStatus);
         Assert.Contains(nameof(RuntimeBundleStatus.IncompatibleMachineContract), composition.DeviceSession.Status);
-        Assert.Contains("Choose a Phase 6C bundle", composition.DeviceSession.Status);
+        Assert.Contains("matching version", composition.DeviceSession.Status);
         Assert.False(composition.Devices.IsLiveEnabled);
         Assert.True(composition.Configuration.CanEdit);
     }
@@ -422,6 +568,41 @@ public sealed class NormalCompositionTests
         Assert.False(window.IsVisible);
         Assert.Equal(2, window.PromptCount);
         Assert.False(File.Exists(composition.DataPaths.DesktopPreferencesFile));
+    }
+
+    [AvaloniaFact]
+    public async Task IdleWindowCloseWaitsForTheOwnedApplicationSettlementOnce()
+    {
+        using TemporaryDataRoot root = new();
+        NormalDesktopComposition composition = Create(root.Path);
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await composition.InitializeAsync(cancellationToken);
+        MainWindow window = new(composition.Shell);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int calls = 0;
+        window.AttachNormalComposition(composition, () =>
+        {
+            calls++;
+            return release.Task;
+        });
+        window.Closed += (_, _) => closed.TrySetResult();
+        window.Show();
+
+        try
+        {
+            window.Close();
+            window.Close();
+            Assert.True(window.IsVisible);
+            Assert.Equal(1, calls);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+        }
+
+        Assert.False(window.IsVisible);
     }
 
     /// <summary>Repeated close requests share one pending confirmation and leave the editor intact.</summary>
@@ -810,6 +991,53 @@ public sealed class NormalCompositionTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task SettingsReserveEditingSpaceAcrossScaleAndHeightChanges()
+    {
+        using TemporaryDataRoot root = new();
+        App application = Assert.IsType<App>(Avalonia.Application.Current);
+        NormalDesktopComposition composition = Create(root.Path);
+        MainWindow window = new(composition.Shell);
+
+        try
+        {
+            window.Show();
+            await composition.InitializeAsync(CancellationToken.None);
+
+            foreach (double scale in new[] { 1.5, 1.25, 1.0 })
+            {
+                application.ApplyMetricScale(scale);
+
+                foreach ((int width, int height) in new[] { (800, 600), (660, 460), (660, 560), (660, 640), (960, 600), (1080, 720) })
+                {
+                    window.Width = width;
+                    window.Height = height;
+                    composition.Settings.ShowMirroringCommand.Execute(null);
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    Assert.Equal(new Avalonia.Size(width, height), window.ClientSize);
+                    var settings = Assert.Single(window.GetVisualDescendants().OfType<ScrcpySeamless.Desktop.Views.SettingsView>());
+                    var options = settings.FindControl<ScrollViewer>("OptionScroll")!;
+                    Assert.True(options.Viewport.Height >= 120,
+                        $"{width}x{height} at {scale}: option viewport {options.Viewport}");
+                    composition.Settings.ShowDesktopCommand.Execute(null);
+                    window.UpdateLayout();
+                    var preferences = Assert.Single(window.GetVisualDescendants().OfType<ScrcpySeamless.Desktop.Views.DesktopPreferencesView>());
+                    Assert.True(preferences.FindControl<ScrollViewer>("PreferencesScroll")!.Viewport.Height >= 120,
+                        $"{width}x{height} at {scale}: preferences viewport is too short");
+                    Assert.False(settings.FindControl<Border>("SettingsStatusBlock")!.IsEffectivelyVisible);
+                    Assert.False(settings.FindControl<Border>("CompactSettingsToolbar")!.IsEffectivelyVisible);
+                    Assert.True(preferences.FindControl<Button>("PreferencesApply")!.IsEffectivelyVisible);
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+            application.ApplyMetricScale(1);
+        }
+    }
+
     /// <summary>Keeps saved-configuration actions and the option editor usable at the declared minimum window size.</summary>
     [AvaloniaFact]
     public async Task MinimumNormalWindowKeepsSettingsActionsAndEditorReachableAtEnlargedMetrics()
@@ -924,6 +1152,14 @@ public sealed class NormalCompositionTests
 
         public Decision NextDecision { get; set; }
         public Task<Decision>? PendingDecision { get; set; }
+        public bool UpdateErrorShown { get; private set; }
+
+        internal override Task<bool> ShowUpdateDialogAsync(string message, bool canInstall = false)
+        {
+            UpdateErrorShown = true;
+            return Task.FromResult(false);
+        }
+
         public int PromptCount { get; private set; }
         public Task FailureShown => failureShown.Task;
 
@@ -954,8 +1190,8 @@ public sealed class NormalCompositionTests
         string[] fileNames =
         [
             "scrcpy.exe", "scrcpy-server", "adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll",
-            "SDL3.dll", "avcodec-62.dll", "avformat-62.dll", "avutil-60.dll",
-            "swresample-6.dll", "scrcpy.png", "disconnected.png",
+            "SDL3.dll", "avcodec-63.dll", "avformat-63.dll", "avutil-61.dll",
+            "swresample-7.dll", "scrcpy.png", "disconnected.png",
         ];
         Dictionary<string, string> hashes = new(StringComparer.Ordinal);
         Dictionary<string, string> origins = new(StringComparer.Ordinal);
@@ -980,6 +1216,8 @@ public sealed class NormalCompositionTests
             Origins = origins,
             MachineContract = machineCompatible ? new MachineRuntimeContract
             {
+                ConnectionPlanVersion = DeviceRuntimeBundle.RequiredConnectionPlanVersion,
+                    ShortcutBindingsVersion = DeviceRuntimeBundle.RequiredShortcutBindingsVersion,
                 Product = ProtocolCompatibility.Product,
                 ProtocolMajor = ProtocolCompatibility.Major,
                 ProtocolMinor = ProtocolCompatibility.Minor,

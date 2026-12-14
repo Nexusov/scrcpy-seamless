@@ -294,6 +294,8 @@ public sealed class ParentDeathTests
             Assert.Equal(identity.NativePid, result.NativePid);
             Assert.Equal("UserStop", result.Reason);
             Assert.Equal("NoWindow", result.Focus);
+            Assert.True(result.Muted);
+            Assert.True(result.Restored);
             Assert.True(result.NativeReadyObserved);
             Assert.True(result.SessionStoppedObserved);
             Assert.True(native.HasExited);
@@ -470,5 +472,5 @@ public sealed class ParentDeathTests
 
     /// <summary>Supervisor-published result after graceful command and stream settlement.</summary>
     private sealed record StopIdentity(int NativePid, string Reason, string Focus,
-        bool NativeReadyObserved, bool SessionStoppedObserved);
+        bool NativeReadyObserved, bool SessionStoppedObserved, bool Muted, bool Restored);
 }

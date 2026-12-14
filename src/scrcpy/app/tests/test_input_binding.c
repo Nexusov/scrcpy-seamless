@@ -9,9 +9,12 @@
 #include "events.h"
 #include "input_manager.h"
 #include "screen.h"
+#include "shortcut_mod.h"
 #include "util/sdl.h"
 
 static unsigned key_calls;
+static struct sc_key_event last_key_event;
+static SDL_Keymod test_modifiers;
 static unsigned local_calls;
 static unsigned text_calls;
 static unsigned mouse_calls;
@@ -22,6 +25,8 @@ static unsigned resize_calls;
 static unsigned opens;
 static unsigned closes;
 static bool gamepad_connected;
+static SDL_JoystickID *gamepad_list;
+static unsigned gamepad_list_releases;
 static SDL_Gamepad *const gamepad_handle = (SDL_Gamepad *) (uintptr_t) 1;
 static struct sc_controller *expected_controller;
 static struct sc_file_pusher *expected_pusher;
@@ -29,6 +34,9 @@ static struct sc_key_processor *expected_keyboard;
 static struct sc_mouse_processor *expected_mouse;
 static struct sc_gamepad_processor *expected_gamepad;
 static unsigned clipboard_reads;
+static unsigned clipboard_syncs;
+static bool reject_clipboard;
+static const char *clipboard_text = "synthetic clipboard";
 static unsigned paste_calls;
 static uint64_t last_clipboard_sequence;
 static uint64_t last_key_sequence;
@@ -120,7 +128,7 @@ static void
 process_key(struct sc_key_processor *processor,
             const struct sc_key_event *event, uint64_t sequence) {
     assert(processor == expected_keyboard);
-    (void) event;
+    last_key_event = *event;
     last_key_sequence = sequence;
     ++key_calls;
 }
@@ -133,10 +141,20 @@ sc_controller_push_msg(struct sc_controller *controller,
     accepted_controller = controller;
 
     if (message->type == SC_CONTROL_MSG_TYPE_SET_CLIPBOARD) {
-        last_clipboard_sequence = message->set_clipboard.sequence;
-        assert(controller == initial_controller && !old_owned_clipboard);
-        old_owned_clipboard = message->set_clipboard.text;
-        ++paste_calls;
+        if (!message->set_clipboard.sequence && !message->set_clipboard.paste) {
+            if (reject_clipboard) {
+                return false;
+            }
+
+            assert(!strcmp(message->set_clipboard.text, clipboard_text));
+            free(message->set_clipboard.text);
+            ++clipboard_syncs;
+        } else {
+            last_clipboard_sequence = message->set_clipboard.sequence;
+            assert(controller == initial_controller && !old_owned_clipboard);
+            old_owned_clipboard = message->set_clipboard.text;
+            ++paste_calls;
+        }
     }
 
     if (message->type == SC_CONTROL_MSG_TYPE_INJECT_TEXT) {
@@ -206,9 +224,16 @@ sc_screen_set_orientation(struct sc_screen *screen, enum sc_orientation orientat
 
 /** Use identity coordinates without a real window. */
 struct sc_point
-sc_screen_convert_window_to_frame_coords(struct sc_screen *screen, int32_t x, int32_t y) {
+sc_screen_convert_window_to_frame_coords(struct sc_screen *screen, float x,
+                                         float y) {
     (void) screen;
     return (struct sc_point) {x, y};
+}
+
+bool
+sc_screen_content_contains(struct sc_screen *screen, float x, float y) {
+    SDL_FRect *rect = &screen->rect;
+    return SDL_PointInRectFloat(&(SDL_FPoint) {x, y}, rect);
 }
 
 /** Supply deterministic test geometry. */
@@ -252,13 +277,13 @@ sc_push_event_impl(uint32_t type, void *pointer, const char *name) {
 char *
 SDL_GetClipboardText(void) {
     ++clipboard_reads;
-    return strdup("synthetic clipboard");
+    return strdup(clipboard_text);
 }
 
 /** Return deterministic modifiers. */
 SDL_Keymod
 SDL_GetModState(void) {
-    return SDL_KMOD_NONE;
+    return test_modifiers;
 }
 
 /** Return deterministic mouse position. */
@@ -272,6 +297,11 @@ SDL_GetMouseState(float *x, float *y) {
 /** Replace SDL memory release. */
 void
 SDL_free(void *pointer) {
+    if (gamepad_list && pointer == gamepad_list) {
+        ++gamepad_list_releases;
+        gamepad_list = NULL;
+    }
+
     free(pointer);
 }
 
@@ -323,8 +353,11 @@ SDL_JoystickID *SDL_GetGamepads(int *count) {
     SDL_JoystickID *identifiers = calloc((size_t) *count + 1, sizeof(*identifiers));
     assert(identifiers);
     identifiers[0] = gamepad_connected ? SC_INPUT_TEST_GAMEPAD_ID : 0;
+    assert(!gamepad_list);
+    gamepad_list = identifiers;
     return identifiers;
 }
+
 /** Supply deterministic SDL diagnostics. */
 const char *
 SDL_GetError(void) {
@@ -400,8 +433,163 @@ assert_remote_blocked(struct sc_input_manager *manager) {
     assert(clipboard_reads == clipboard_before);
 }
 
-/** Validate detach, current presentation, replacement and partial input paths. */
-int main(void) {
+/** Layout-independent physical input retains the existing generation gates. */
+static void
+test_layout_input(bool altgr) {
+    static const struct sc_key_processor_ops operations = {
+        .process_key = process_key,
+        .process_text = process_text,
+    };
+    struct sc_key_processor keyboard = {.ops = &operations};
+    struct sc_screen screen = {.video = true};
+    struct sc_controller controller;
+    struct sc_input_manager manager;
+    struct sc_input_manager_params params = {
+        .screen = &screen,
+        .shortcut_mods = SC_SHORTCUT_MOD_RALT,
+    };
+    expected_keyboard = &keyboard;
+    expected_controller = &controller;
+    sc_input_manager_init(&manager, &params);
+    struct sc_input_binding binding = {
+        .generation = SC_INPUT_TEST_GENERATION,
+        .controller = &controller,
+        .kp = &keyboard,
+    };
+    sc_input_manager_bind(&manager, &binding, true);
+    unsigned before = key_calls;
+    SDL_Event key = {.key = {.type = SDL_EVENT_KEY_DOWN, .key = SDLK_UNKNOWN,
+                             .scancode = SDL_SCANCODE_A}};
+    sc_input_manager_handle_event(&manager, &key);
+    assert(key_calls == before);
+    assert(sc_input_manager_mark_presented(&manager, SC_INPUT_TEST_GENERATION));
+
+    if (!altgr) {
+        sc_input_manager_handle_event(&manager, &key);
+        assert(key_calls == before + 1);
+        assert(last_key_event.keycode == SC_KEYCODE_UNKNOWN);
+        assert(last_key_event.scancode == SC_SCANCODE_A);
+        key.key.key = SDLK_A;
+        key.key.scancode = SDL_SCANCODE_UNKNOWN;
+        sc_input_manager_handle_event(&manager, &key);
+        assert(key_calls == before + 1);
+    } else {
+        test_modifiers = SDL_KMOD_MODE;
+        SDL_Event text = {.text = {.type = SDL_EVENT_TEXT_INPUT, .text = "synthetic"}};
+        unsigned before_text = text_calls;
+        sc_input_manager_handle_event(&manager, &text);
+        assert(text_calls == before_text);
+        test_modifiers = SDL_KMOD_NONE;
+        assert(sc_shortcut_mods_is_shortcut_key(SDL_KMOD_RALT, SDLK_MODE));
+        key.key.key = SDLK_MODE;
+        key.key.scancode = SDL_SCANCODE_RALT;
+        key.key.type = SDL_EVENT_KEY_UP;
+        sc_input_manager_handle_event(&manager, &key);
+        assert(key_calls == before);
+        manager.sdl_shortcut_mods = SDL_KMOD_LALT;
+        key.key = (SDL_KeyboardEvent) {.type = SDL_EVENT_KEY_DOWN, .key = SDLK_A,
+                                      .scancode = SDL_SCANCODE_A, .mod = SDL_KMOD_MODE};
+        sc_input_manager_handle_event(&manager, &key);
+        assert(key_calls == before + 1);
+        assert(last_key_event.mods_state & SC_MOD_RALT);
+    }
+    sc_input_manager_detach(&manager);
+    before = key_calls;
+    sc_input_manager_handle_event(&manager, &key);
+    assert(key_calls == before);
+    sc_input_manager_destroy(&manager);
+}
+
+static char *
+read_text(uint32_t revision) {
+    assert(revision);
+    return SDL_GetClipboardText();
+}
+
+static char *
+unavailable_text(uint32_t revision) {
+    assert(revision);
+    return NULL;
+}
+
+static void
+test_clipboard_on_copy(void) {
+    struct sc_controller controller, replacement;
+    struct sc_input_manager manager;
+    struct sc_input_manager_params params = {
+        .clipboard_autosync = true,
+        .clipboard_sync_on_copy = true,
+    };
+    struct sc_input_binding binding = {
+        .generation = SC_INPUT_TEST_GENERATION,
+        .controller = &controller,
+    };
+    unsigned reads_before = clipboard_reads;
+    expected_controller = &controller;
+    sc_input_manager_init(&manager, &params);
+    sc_input_manager_observe_clipboard(&manager, 1, false, read_text);
+    sc_input_manager_bind(&manager, &binding, true);
+    sc_input_manager_observe_clipboard(&manager, 2, false, read_text);
+    assert(clipboard_reads == reads_before);
+    assert(sc_input_manager_mark_presented(&manager, binding.generation));
+    sc_input_manager_observe_clipboard(&manager, 3, false, read_text);
+    assert(clipboard_reads == reads_before);
+    sc_input_manager_observe_clipboard(&manager, 4, false, read_text);
+    assert(clipboard_syncs == 1 && accepted_controller == &controller);
+    sc_input_manager_observe_clipboard(&manager, 4, false, read_text);
+    sc_input_manager_observe_clipboard(&manager, 5, true, read_text);
+    assert(clipboard_reads == reads_before + 1);
+    assert(clipboard_syncs == 1);
+    clipboard_text = "";
+    sc_input_manager_observe_clipboard(&manager, 6, false, read_text);
+    assert(clipboard_syncs == 1);
+    char *oversized = malloc(SC_CONTROL_MSG_CLIPBOARD_TEXT_MAX_LENGTH + 2);
+    assert(oversized);
+    memset(oversized, 'x', SC_CONTROL_MSG_CLIPBOARD_TEXT_MAX_LENGTH + 1);
+    oversized[SC_CONTROL_MSG_CLIPBOARD_TEXT_MAX_LENGTH + 1] = '\0';
+    clipboard_text = oversized;
+    sc_input_manager_observe_clipboard(&manager, 7, false, read_text);
+    assert(clipboard_syncs == 1);
+    free(oversized);
+
+    clipboard_text = "replacement generation";
+    sc_input_manager_detach(&manager);
+    sc_input_manager_observe_clipboard(&manager, 7, false, read_text);
+    binding.generation = SC_INPUT_TEST_REPLACEMENT_GENERATION;
+    binding.controller = &replacement;
+    expected_controller = &replacement;
+    sc_input_manager_bind(&manager, &binding, true);
+    sc_input_manager_observe_clipboard(&manager, 8, false, read_text);
+    assert(sc_input_manager_mark_presented(&manager, binding.generation));
+    sc_input_manager_observe_clipboard(&manager, 8, false, read_text);
+    assert(clipboard_syncs == 1);
+    sc_input_manager_observe_clipboard(&manager, 9, false, unavailable_text);
+    assert(manager.clipboard_revision == 8);
+    reject_clipboard = true;
+    sc_input_manager_observe_clipboard(&manager, 9, false, read_text);
+    assert(clipboard_syncs == 1);
+    reject_clipboard = false;
+    sc_input_manager_observe_clipboard(&manager, 9, false, read_text);
+    assert(clipboard_syncs == 2 && accepted_controller == &replacement);
+    sc_input_manager_destroy(&manager);
+
+    params.clipboard_autosync = false;
+    sc_input_manager_init(&manager, &params);
+    sc_input_manager_bind(&manager, &binding, false);
+    reads_before = clipboard_reads;
+    sc_input_manager_observe_clipboard(&manager, 10, false, read_text);
+    sc_input_manager_observe_clipboard(&manager, 11, false, read_text);
+    assert(clipboard_reads == reads_before && clipboard_syncs == 2);
+    sc_input_manager_destroy(&manager);
+    clipboard_text = "synthetic clipboard";
+}
+
+int main(int argument_count, char **arguments) {
+
+    if (argument_count == 2) {
+        test_layout_input(!strcmp(arguments[1], "--altgr"));
+        return 0;
+    }
     static const struct sc_key_processor_ops operations = {
         .process_key = process_key,
         .process_text = process_text,
@@ -461,11 +649,13 @@ int main(void) {
     assert_remote_blocked(&manager);
     assert(sc_input_manager_mark_presented(&manager, SC_INPUT_TEST_GENERATION));
     assert(opens == 1 && gamepad_calls == 1);
+    assert(gamepad_list_releases == 1 && !gamepad_list);
     assert(!sc_input_manager_mark_presented(&manager, SC_INPUT_TEST_GENERATION));
     SDL_Event duplicate_added = {.gdevice = {.type = SDL_EVENT_GAMEPAD_ADDED,
         .which = SC_INPUT_TEST_GAMEPAD_ID}};
     sc_input_manager_handle_event(&manager, &duplicate_added);
     assert(opens == 1 && gamepad_calls == 1);
+    assert(gamepad_list_releases == 1 && !gamepad_list);
     send_remote_events(&manager);
     assert(key_calls == 1 && text_calls == 1 && mouse_calls == 4);
     assert(gamepad_calls == 3 && control_calls == 1 && file_calls == 1 && resize_calls == 1);
@@ -508,6 +698,7 @@ int main(void) {
     assert_remote_blocked(&manager);
     assert(sc_input_manager_mark_presented(&manager, SC_INPUT_TEST_REPLACEMENT_GENERATION));
     assert(opens == 2);
+    assert(gamepad_list_releases == 2 && !gamepad_list);
     assert(accepted_controller == &controller && accepted_pusher == &pusher);
     SDL_Event replacement_file = {.drop = {.type = SDL_EVENT_DROP_FILE,
         .data = "replacement.apk"}};
@@ -532,6 +723,7 @@ int main(void) {
     assert(!sc_input_manager_request_resize(&manager, 100, 100));
     sc_input_manager_destroy(&manager);
     assert(opens == closes);
+    assert(gamepad_list_releases == 3 && !gamepad_list);
     // Mouse-only input must support wheel without dereferencing a null keyboard.
     binding.kp = NULL;
     binding.gp = NULL;
@@ -574,5 +766,8 @@ int main(void) {
     free(old_owned_file);
     free(new_owned_file);
     free(old_owned_clipboard);
+    test_layout_input(false);
+    test_layout_input(true);
+    test_clipboard_on_copy();
     return 0;
 }

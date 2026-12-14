@@ -1,6 +1,5 @@
 using System.Windows.Input;
 using ScrcpySeamless.Core.Application.NativeHost;
-using ScrcpySeamless.Infrastructure.NativeHost;
 
 namespace ScrcpySeamless.Desktop.Presentation;
 
@@ -57,13 +56,13 @@ public sealed partial class DeviceSessionViewModel
             SessionEvidenceSnapshot snapshot = CaptureSessionEvidence();
             string formatted = await Task.Run(() => SessionEvidenceFormatter.Format(snapshot));
             await evidenceClipboard(formatted);
-            EvidenceCopyStatus = "Session evidence copied. Capture again before a new launch or Desktop exit.";
+            EvidenceCopyStatus = text.Get("sessions.message.copied");
             return true;
         }
         catch (Exception)
         {
             // Clipboard and formatting faults are observation failures, never session failures.
-            EvidenceCopyStatus = "Session evidence could not be copied. Retry explicitly.";
+            EvidenceCopyStatus = text.Get("sessions.message.copyFailed");
             return false;
         }
         finally
@@ -123,7 +122,7 @@ public sealed partial class DeviceSessionViewModel
                 CompletionState = SessionCompletionState.Completed,
                 Cleanup = sessionEvidence.Cleanup with
                 {
-                    ExactChildExitObserved = owned is INativeHandshakeEvidence ? true : null,
+                    ExactChildExitObserved = (owned as INativeExitEvidence)?.ExactChildExitObserved,
                 },
             };
         }
@@ -140,7 +139,11 @@ public sealed partial class DeviceSessionViewModel
         sessionEvidence = sessionEvidence with
         {
             CompletionState = SessionCompletionState.Failed,
-            Cleanup = sessionEvidence.Cleanup with { FailureCategory = SessionCleanupFailureCategory.Completion },
+            Cleanup = sessionEvidence.Cleanup with
+            {
+                ExactChildExitObserved = (owned as INativeExitEvidence)?.ExactChildExitObserved,
+                FailureCategory = SessionCleanupFailureCategory.Completion,
+            },
         };
     }
 
@@ -183,7 +186,7 @@ public sealed partial class DeviceSessionViewModel
             lock (gate)
             {
                 UpdateStopEvidence(owned, SessionStopCallState.Failed, reason,
-                    (exception as MachineNativeSession.StopException)?.Failure);
+                    (exception as NativeStopException)?.Failure);
             }
 
             throw;
@@ -197,7 +200,7 @@ public sealed partial class DeviceSessionViewModel
 
     /// <summary>Retains the managed call result without claiming any wire command or acknowledgement.</summary>
     private void UpdateStopEvidence(INativeSession owned, SessionStopCallState state,
-        NativeTerminationReason reason, MachineNativeSession.StopFailure? failure)
+        NativeTerminationReason reason, NativeStopFailure? failure)
     {
         if (sessionEvidence is null || !ReferenceEquals(session, owned))
         {

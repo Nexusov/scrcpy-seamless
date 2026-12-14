@@ -49,6 +49,7 @@ public sealed class ConfigurationEditSession
     public bool IsBusy { get { lock (gate) { return busy; } } }
     public bool RequiresReload { get { lock (gate) { return authorityInvalidated; } } }
     public bool IsDirty { get { lock (gate) { return baseline is not null && draft is not null && !Equivalent(baseline, draft); } } }
+    public bool HasProfileChanges { get { lock (gate) { return baseline is not null && draft is not null && !EquivalentProfiles(baseline, draft); } } }
 
     /// <summary>Loads valid v2 state or an in-memory empty draft without creating a file.</summary>
     public async Task<ConfigurationSessionLoadResult> LoadAsync(CancellationToken cancellationToken)
@@ -115,6 +116,21 @@ public sealed class ConfigurationEditSession
         {
             EnsureEditable();
             draft = Clone(baseline!);
+        }
+    }
+
+    /// <summary>Restores saved profile identities and order, keeping the global mirroring draft intact.</summary>
+    public void CancelProfileChanges()
+    {
+        lock (gate)
+        {
+            EnsureEditable();
+            draft = new ConfigurationV2
+            {
+                SchemaVersion = draft!.SchemaVersion,
+                Profiles = baseline!.Profiles.Select(Clone).ToList(),
+                Mirroring = draft.Mirroring,
+            };
         }
     }
 
@@ -339,19 +355,10 @@ public sealed class ConfigurationEditSession
     /// <summary>Checks semantic equality without treating JSON dictionary insertion order as an edit.</summary>
     private static bool Equivalent(ConfigurationV2 first, ConfigurationV2 second)
     {
-        if (first.SchemaVersion != second.SchemaVersion || first.Profiles is null || second.Profiles is null ||
-            first.Mirroring is null || second.Mirroring is null || first.Profiles.Count != second.Profiles.Count ||
-            first.Mirroring.Reconnect != second.Mirroring.Reconnect)
+        if (first.SchemaVersion != second.SchemaVersion || !EquivalentProfiles(first, second) ||
+            first.Mirroring is null || second.Mirroring is null || first.Mirroring.Reconnect != second.Mirroring.Reconnect)
         {
             return false;
-        }
-
-        for (int index = 0; index < first.Profiles.Count; index++)
-        {
-            if (!Equivalent(first.Profiles[index], second.Profiles[index]))
-            {
-                return false;
-            }
         }
 
         Dictionary<string, JsonElement>? firstOptions = first.Mirroring.Options;
@@ -364,6 +371,24 @@ public sealed class ConfigurationEditSession
 
         return firstOptions.All(entry => secondOptions.TryGetValue(entry.Key, out JsonElement value) &&
             JsonElement.DeepEquals(entry.Value, value));
+    }
+
+    private static bool EquivalentProfiles(ConfigurationV2 first, ConfigurationV2 second)
+    {
+        if (first.Profiles is null || second.Profiles is null || first.Profiles.Count != second.Profiles.Count)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < first.Profiles.Count; index++)
+        {
+            if (!Equivalent(first.Profiles[index], second.Profiles[index]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Compares every saved profile field, including its transport preference.</summary>

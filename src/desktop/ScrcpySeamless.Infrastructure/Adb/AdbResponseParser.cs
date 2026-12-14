@@ -57,6 +57,7 @@ public static class AdbResponseParser
                 "device" => AdbDeviceState.Device,
                 "offline" => AdbDeviceState.Offline,
                 "unauthorized" => AdbDeviceState.Unauthorized,
+                "no" when fields.Length > 2 && fields[2] is "permissions" or "permissions;" => AdbDeviceState.Other,
                 "recovery" or "sideload" or "bootloader" => AdbDeviceState.Other,
                 _ => null,
             };
