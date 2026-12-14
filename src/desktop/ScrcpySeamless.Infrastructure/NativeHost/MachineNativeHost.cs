@@ -8,6 +8,7 @@ namespace ScrcpySeamless.Infrastructure.NativeHost;
 /// <summary>Starts one explicitly selected machine-protocol native child.</summary>
 public sealed class MachineNativeHost : INativeHost
 {
+    internal const string StartMutedVariable = "SCRCPY_SEAMLESS_START_MUTED";
     private readonly string nativeExecutablePath;
     private readonly string serverPath;
     private readonly string adbExecutablePath;
@@ -89,6 +90,12 @@ public sealed class MachineNativeHost : INativeHost
 
         startInfo.Environment.Remove("ANDROID_SERIAL");
         startInfo.Environment.Remove("SC_AUDIO_PACKAGE");
+        startInfo.Environment.Remove(StartMutedVariable);
+
+        if (request.StartMuted)
+        {
+            startInfo.Environment[StartMutedVariable] = "1";
+        }
 
         if (request.AudioPackage is { } package)
         {

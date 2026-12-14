@@ -105,6 +105,13 @@ check_golden(const char *directory, const char *output_directory,
         struct sc_ipc_message result;
         assert(sc_ipc_hello_evaluate(&decoded, &result) == SC_IPC_JSON_OK);
         assert(!strcmp(result.status, "accepted"));
+        assert(result.capabilities.count == 3);
+        strcpy(decoded.supported_capabilities.values[3], "audio-mute-v1");
+        decoded.supported_capabilities.count = 4;
+        assert(sc_ipc_hello_evaluate(&decoded, &result) == SC_IPC_JSON_OK);
+        assert(result.capabilities.count == 4);
+        assert(!strcmp(result.capabilities.values[3], "audio-mute-v1"));
+        decoded.supported_capabilities.count = 3;
         decoded.protocol_major = 2;
         assert(sc_ipc_hello_evaluate(&decoded, &result) == SC_IPC_JSON_OK);
         assert(!strcmp(result.status, "majorMismatch"));

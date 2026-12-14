@@ -1,6 +1,7 @@
 #ifndef SC_IPC_MACHINE_H
 #define SC_IPC_MACHINE_H
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <SDL3/SDL_video.h>
@@ -10,6 +11,7 @@ struct sc_machine_config {
     const char *session_id;
     uint32_t parent_pid;
     uint64_t parent_created;
+    bool audio_playback;
 };
 
 struct sc_ipc_generation_metrics;
@@ -28,6 +30,9 @@ bool sc_machine_start(void (*request_stop)(void *), void *userdata);
 
 /** True only for an initialized, negotiated machine connection. */
 bool sc_machine_is_active(void);
+
+/** Optional playback flag shared by all generations of this invocation. */
+const atomic_bool *sc_machine_audio_mute_flag(void);
 
 /** Bind the next real transport attempt before its native worker starts. */
 void sc_machine_set_attempt_id(const char attempt_id[37], bool reconnecting);

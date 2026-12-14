@@ -133,8 +133,9 @@ public sealed partial class DeviceSessionViewModel
             reservedSession = request.SessionId;
             capturedProfileLabel = profileLabel;
             capturedModel = model;
+            bool playback = LaunchSummary.PlaysAudio(request.Mirroring);
             ActiveLaunch = new(choice?.Package is null ? null : devices.LaunchTools?.Chosen?.Name,
-                choice?.Preset ?? 0, LaunchSummary.PlaysAudio(request.Mirroring));
+                choice?.Preset ?? 0, playback, playback && !request.StartMuted);
         }
 
         OnPropertyChanged(nameof(SessionLabel));
@@ -153,6 +154,7 @@ public sealed partial class DeviceSessionViewModel
 
             reservedSession = null;
             ActiveLaunch = null;
+            PlaybackChangeFailed = false;
         }
 
         ownershipRegistry?.Remove(expected);

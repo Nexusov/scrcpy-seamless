@@ -161,6 +161,14 @@ separate facts. Focus uses the explicit machine command for the current or
 exactly named session. `Applied` acknowledges an attempted focus, not actual
 Windows foreground activation.
 
+Desktop clears inherited `SCRCPY_SEAMLESS_START_MUTED` and sets it to `1`
+only for a muted playback launch on the owned machine child. That launch
+requires `audio-mute-v1` before startup. Live changes use the same ordered
+command stream and exact-session result guard as other requests. The SDL
+callback drains the regulator and zeros outgoing PCM while muted. The flag
+belongs to the process, so replacement players inherit it. Capture, recording
+and the phone volume are outside the mute control.
+
 For an admitted user-requested `FocusWindow`, Infrastructure attempts
 `AllowSetForegroundWindow` for the retained, still-live owned process after
 bounded admission and before publishing the command to the single writer.

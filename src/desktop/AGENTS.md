@@ -46,8 +46,9 @@ Keep sidebar language selection on the same adapter as Appearance. The sun
 and moon toggle the appearance draft without committing other settings.
 Load phone apps only on explicit picker open or refresh. Keep list navigation
 separate from choosing an app and starting a mirror. Keep app, mode and audio
-choices scoped to one launch. Display the owned session's captured choices
-until it settles.
+choices scoped to one launch. Keep app and preset fixed after acquisition.
+Only update live PC playback after the same owned session acknowledges the
+negotiated mute command. Never infer audible output from that acknowledgement.
 
 Keep Connection Doctor read-only. Share CaptureLaunchTarget and PrepareLaunch
 with Mirror, which must also check the click-time selection after reading the

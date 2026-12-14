@@ -163,7 +163,7 @@ public static class SessionEvidenceFormatter
             bool invalidHandshake = handshake.Product != "scrcpy-seamless" || handshake.ProtocolMajor < 0 ||
                 handshake.ProtocolMinor < 0 || handshake.OmittedCapabilityCount < 0 ||
                 handshake.Capabilities.Distinct(StringComparer.Ordinal).Count() != handshake.Capabilities.Count ||
-                handshake.Capabilities.Any(capability => capability is not ("focus-window" or "lifecycle-v1" or "stop" or "generation-metrics-v1"));
+                handshake.Capabilities.Any(capability => capability is not ("focus-window" or "lifecycle-v1" or "stop" or "generation-metrics-v1" or "audio-mute-v1"));
 
             if (invalidHandshake)
             {

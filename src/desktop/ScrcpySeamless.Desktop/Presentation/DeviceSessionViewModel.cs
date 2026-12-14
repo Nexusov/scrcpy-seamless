@@ -674,6 +674,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
             Task? observing;
             Task? observingExit;
             Task? focusCommand;
+            Task? playbackCommand;
             CancellationTokenSource? cancellation;
 
             lock (gate)
@@ -681,12 +682,13 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
                 observing = lifecycleTask;
                 observingExit = exitObservationTask;
                 focusCommand = focusCommandTask;
+                playbackCommand = playbackCommandTask;
                 cancellation = lifecycleCancellation;
             }
 
             cancellation?.Cancel();
             // Completion closes the machine stream; cancellation also settles a synthetic observer.
-            await Task.WhenAll(new[] { observing, observingExit, focusCommand }
+            await Task.WhenAll(new[] { observing, observingExit, focusCommand, playbackCommand }
                 .OfType<Task>()).WaitAsync(LifecycleSettleTimeout);
 
             cancellation?.Dispose();

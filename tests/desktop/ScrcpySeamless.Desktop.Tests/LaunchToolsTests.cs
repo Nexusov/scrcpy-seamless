@@ -37,7 +37,7 @@ public sealed class LaunchToolsTests
     }
 
     [Fact]
-    public void MutingOverridesAudioDuplicationOnlyForTheCurrentLaunch()
+    public void QuickMuteKeepsThePlaybackPipelineAndDuplicationForLiveUnmute()
     {
         ConfigurationV2 saved = new();
         saved.Mirroring.Options["audio-source"] = JsonSerializer.SerializeToElement("playback");
@@ -45,9 +45,9 @@ public sealed class LaunchToolsTests
         var launch = new LaunchChoice(null, false, 1, Sound: false).Apply(saved);
         var result = OptionSelectionValidator.EvaluateForDesktop(launch.Mirroring);
         Assert.True(result.IsValid);
-        Assert.Contains("--no-audio", result.Arguments);
+        Assert.DoesNotContain("--no-audio", result.Arguments);
         Assert.Contains("--max-fps=60", result.Arguments);
-        Assert.DoesNotContain("--audio-dup", result.Arguments);
+        Assert.Contains("--audio-dup", result.Arguments);
         Assert.True(saved.Mirroring.Options["audio-dup"].GetBoolean());
         Assert.False(saved.Mirroring.Options.ContainsKey("no-audio"));
     }
@@ -97,13 +97,16 @@ public sealed class LaunchToolsTests
     [Theory]
     [InlineData(0, "--start-app=org.example.player")]
     [InlineData(1, "--max-fps=60")]
-    [InlineData(2, "--no-audio")]
+    [InlineData(2, "--max-fps=30")]
     [InlineData(3, "--video-bit-rate=20M")]
     public void OneShotPresetPassesProductionOptionValidationAndDoesNotMutateSource(int preset, string expected)
     {
         ConfigurationV2 original = new();
         original.Mirroring.Options["video-buffer"] = JsonSerializer.SerializeToElement("250");
-        var launch = new LaunchChoice("org.example.player", true, preset).Apply(original);
+        var choice = new LaunchChoice("org.example.player", true, preset);
+        var launch = choice.Apply(original);
+        Assert.Equal(preset == 2, choice.StartMuted);
+        Assert.True(LaunchSummary.PlaysAudio(launch.Mirroring));
         var result = OptionSelectionValidator.EvaluateForDesktop(launch.Mirroring);
         Assert.True(result.IsValid);
         Assert.Contains(expected, result.Arguments);

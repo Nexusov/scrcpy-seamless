@@ -791,6 +791,8 @@
   "devices.live.scanQr": "Pair with QR code",
   "devices.live.qrInstructions": "On your phone, open Wireless debugging → Pair device with QR code. Scan within 2 minutes. Keep this code private.",
   "devices.live.qrTimeout": "QR code expired. Create a new one or use the six-digit code.",
+  "launchUi.localAudio": "Mute or unmute on this PC. Recording and phone volume stay unchanged.",
+  "launchUi.soundFailed": "Couldn’t change audio. Try again.",
   "launchUi.mode": "Mirroring mode",
   "launchUi.session": "For this session only",
   "launchUi.source": "What to show",

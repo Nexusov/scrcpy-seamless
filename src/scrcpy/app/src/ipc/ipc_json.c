@@ -680,6 +680,7 @@ sc_ipc_hello_evaluate(const struct sc_ipc_message *hello,
     }
     static const char *const supported[] = {
         "stop", "focus-window", "lifecycle-v1", SC_IPC_GENERATION_METRICS_CAPABILITY,
+        SC_IPC_AUDIO_MUTE_CAPABILITY,
     };
     memset(result, 0, sizeof(*result));
     result->type = SC_IPC_HELLO_RESULT;

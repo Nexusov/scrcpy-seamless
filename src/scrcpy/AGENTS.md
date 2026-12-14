@@ -56,6 +56,9 @@ join producers, release completion callers, then remove exact-instance wakeups
 and destroy. Quiesce all threads using a completion handle before releasing its
 sole caller reference; cancellation does not release executing payload storage.
 Machine Stop/Focus remains on its application-scoped SDL path.
+Negotiated `audio-mute-v1` controls local playback only. Each player borrows
+the invocation's atomic mute flag through stream close. Drain the regulator
+before silencing PCM and keep recording, capture and reconnect independent.
 P7.3 shipping orchestration uses the stable `app/src/session.h` owner. Detach
 input and close notification admission, revoke, request stop/unblock, join all
 borrowers/publishers, then destroy. In particular join receiver and AOA before

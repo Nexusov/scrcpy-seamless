@@ -307,9 +307,7 @@
         </StackPanel>
       </Border>
       <Border IsVisible="{Binding ShowLaunchTools}" ToolTip.Tip="{Binding LaunchLockedLabel}">
-        <Border IsEnabled="{Binding !HasRunningMirror}">
-          <views:LaunchToolsView DataContext="{Binding LaunchTools}" />
-        </Border>
+        <views:LaunchToolsView DataContext="{Binding LaunchTools}" />
       </Border>
       <StackPanel IsVisible="{Binding !IsPreview}" Spacing="8">
         <Border Height="1" Background="{DynamicResource BorderBrush}" />

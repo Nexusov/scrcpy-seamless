@@ -9,6 +9,7 @@
 #define SC_IPC_CAPABILITY_CAPACITY 65
 #define SC_IPC_CAPABILITY_LIMIT 16
 #define SC_IPC_GENERATION_METRICS_CAPABILITY "generation-metrics-v1"
+#define SC_IPC_AUDIO_MUTE_CAPABILITY "audio-mute-v1"
 
 enum sc_ipc_message_type {
     SC_IPC_HELLO,

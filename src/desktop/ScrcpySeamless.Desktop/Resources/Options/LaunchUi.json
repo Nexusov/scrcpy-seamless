@@ -1,5 +1,7 @@
 {
   "cs": {
+    "launchUi.localAudio": "Zvuk na tomto počítači. Nahrávka ani hlasitost telefonu se nezmění.",
+    "launchUi.soundFailed": "Zvuk se nepodařilo změnit. Zkuste to znovu.",
     "launchUi.mode": "Režim zrcadlení",
     "launchUi.session": "Jen pro tuto relaci",
     "launchUi.source": "Co zobrazit",
@@ -22,6 +24,8 @@
     "launchUi.download": "Stáhnout"
   },
   "da": {
+    "launchUi.localAudio": "Lyd på denne pc. Optagelsen og telefonens lydstyrke ændres ikke.",
+    "launchUi.soundFailed": "Lyden kunne ikke ændres. Prøv igen.",
     "launchUi.mode": "Spejlingstilstand",
     "launchUi.session": "Kun for denne session",
     "launchUi.source": "Hvad skal vises?",
@@ -44,6 +48,8 @@
     "launchUi.download": "Download"
   },
   "de": {
+    "launchUi.localAudio": "Ton auf diesem PC. Aufnahme und Telefonlautstärke bleiben unverändert.",
+    "launchUi.soundFailed": "Ton konnte nicht geändert werden. Bitte erneut versuchen.",
     "launchUi.mode": "Spiegelungsmodus",
     "launchUi.session": "Nur für diese Sitzung",
     "launchUi.source": "Was soll angezeigt werden?",
@@ -66,6 +72,8 @@
     "launchUi.download": "Herunterladen"
   },
   "es": {
+    "launchUi.localAudio": "Audio en este PC. No afecta a la grabación ni al volumen del teléfono.",
+    "launchUi.soundFailed": "No se pudo cambiar el audio. Vuelve a intentarlo.",
     "launchUi.mode": "Modo de duplicación",
     "launchUi.session": "Solo para esta sesión",
     "launchUi.source": "Qué mostrar",
@@ -88,6 +96,8 @@
     "launchUi.download": "Descargar"
   },
   "fr": {
+    "launchUi.localAudio": "Son sur ce PC. Aucun effet sur l’enregistrement ni sur le volume du téléphone.",
+    "launchUi.soundFailed": "Impossible de modifier le son. Réessayez.",
     "launchUi.mode": "Mode de recopie",
     "launchUi.session": "Pour cette session uniquement",
     "launchUi.source": "Contenu à afficher",
@@ -110,6 +120,8 @@
     "launchUi.download": "Télécharger"
   },
   "ja": {
+    "launchUi.localAudio": "このPCの音声を切り替えます。録画やスマートフォンの音量には影響しません。",
+    "launchUi.soundFailed": "音声を切り替えられませんでした。もう一度お試しください。",
     "launchUi.mode": "ミラーリングモード",
     "launchUi.session": "このセッションのみ",
     "launchUi.source": "表示する内容",
@@ -132,6 +144,8 @@
     "launchUi.download": "ダウンロード"
   },
   "ko": {
+    "launchUi.localAudio": "이 PC의 소리만 켜거나 끕니다. 녹화 및 휴대전화 음량은 그대로 유지됩니다.",
+    "launchUi.soundFailed": "소리를 변경하지 못했습니다. 다시 시도하세요.",
     "launchUi.mode": "미러링 모드",
     "launchUi.session": "이번 세션에만 적용",
     "launchUi.source": "표시할 내용",
@@ -154,6 +168,8 @@
     "launchUi.download": "다운로드"
   },
   "pl": {
+    "launchUi.localAudio": "Dźwięk na tym komputerze. Nie wpływa na nagranie ani głośność telefonu.",
+    "launchUi.soundFailed": "Nie udało się zmienić dźwięku. Spróbuj ponownie.",
     "launchUi.mode": "Tryb podglądu",
     "launchUi.session": "Tylko w tej sesji",
     "launchUi.source": "Co wyświetlić",
@@ -176,6 +192,8 @@
     "launchUi.download": "Pobierz"
   },
   "pt-BR": {
+    "launchUi.localAudio": "Áudio neste PC. Não altera a gravação nem o volume do celular.",
+    "launchUi.soundFailed": "Não foi possível alterar o áudio. Tente novamente.",
     "launchUi.mode": "Modo de espelhamento",
     "launchUi.session": "Só nesta sessão",
     "launchUi.source": "O que mostrar",
@@ -198,6 +216,8 @@
     "launchUi.download": "Baixar"
   },
   "ru": {
+    "launchUi.localAudio": "Звук на ПК. Запись и громкость телефона не изменятся.",
+    "launchUi.soundFailed": "Не удалось изменить звук. Попробуйте ещё раз.",
     "launchUi.mode": "Режим трансляции",
     "launchUi.session": "Только для этого сеанса",
     "launchUi.source": "Что показать",
@@ -220,6 +240,8 @@
     "launchUi.download": "Скачать"
   },
   "sv": {
+    "launchUi.localAudio": "Ljud på den här datorn. Inspelningen och telefonens volym påverkas inte.",
+    "launchUi.soundFailed": "Det gick inte att ändra ljudet. Försök igen.",
     "launchUi.mode": "Speglingsläge",
     "launchUi.session": "Endast för den här sessionen",
     "launchUi.source": "Vad ska visas?",
@@ -242,6 +264,8 @@
     "launchUi.download": "Hämta"
   },
   "tr": {
+    "launchUi.localAudio": "Bu bilgisayardaki sesi açar veya kapatır. Kayıt ve telefonun ses düzeyi değişmez.",
+    "launchUi.soundFailed": "Ses değiştirilemedi. Tekrar deneyin.",
     "launchUi.mode": "Yansıtma modu",
     "launchUi.session": "Yalnızca bu oturum için",
     "launchUi.source": "Ne gösterilsin?",
@@ -264,6 +288,8 @@
     "launchUi.download": "İndir"
   },
   "uk": {
+    "launchUi.localAudio": "Звук на ПК. Запис і гучність телефона не зміняться.",
+    "launchUi.soundFailed": "Не вдалося змінити звук. Спробуйте ще раз.",
     "launchUi.mode": "Режим трансляції",
     "launchUi.session": "Лише для цього сеансу",
     "launchUi.source": "Що показати",
@@ -286,6 +312,8 @@
     "launchUi.download": "Завантажити"
   },
   "zh-Hans": {
+    "launchUi.localAudio": "仅切换此电脑上的声音，不影响录制或手机音量。",
+    "launchUi.soundFailed": "无法切换声音，请重试。",
     "launchUi.mode": "投屏模式",
     "launchUi.session": "仅本次投屏有效",
     "launchUi.source": "显示内容",

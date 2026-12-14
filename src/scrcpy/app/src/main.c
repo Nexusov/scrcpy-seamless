@@ -111,6 +111,7 @@ main_scrcpy(int argc, char *argv[]) {
             .session_id = args.machine_session_id,
             .parent_pid = args.machine_parent_pid,
             .parent_created = args.machine_parent_created,
+            .audio_playback = args.opts.audio && args.opts.audio_playback,
         };
         if (!sc_machine_init(&config)) {
             ret = SCRCPY_EXIT_FAILURE;

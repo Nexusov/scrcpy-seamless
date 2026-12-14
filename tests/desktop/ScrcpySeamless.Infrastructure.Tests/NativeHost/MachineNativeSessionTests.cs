@@ -190,6 +190,8 @@ public sealed class MachineNativeSessionTests
         {
             session = await MachineNativeSession.StartAsync(sessionId,
                 CreateStartInfo(scriptPath, sessionId), TestContext.Current.CancellationToken);
+            Assert.False(session.SupportsPlaybackMute);
+            Assert.False(await session.SetPlaybackMutedAsync(true, TestContext.Current.CancellationToken));
             Assert.Equal(NativeFocusOutcome.Applied,
                 await session.FocusWindowAsync(TestContext.Current.CancellationToken));
             await session.StopAsync(NativeTerminationReason.UserStop, TestContext.Current.CancellationToken);
@@ -221,11 +223,44 @@ public sealed class MachineNativeSessionTests
         }
     }
 
-    /// <summary>A wrong negotiated product fails before ownership transfer and settles the exact child.</summary>
+    /// <summary>Muted startup requires negotiation and command rejections leave playback control and Stop usable.</summary>
+    [Fact]
+    public async Task PlaybackMuteRejectionsDoNotBreakTheSession()
+    {
+        string directory = CreateScratchDirectory();
+        SessionId sessionId = SessionId.New();
+        string scriptPath = Path.Combine(directory, "machine-fixture.ps1");
+        File.WriteAllText(scriptPath, FixtureScript);
+        CancellationToken token = TestContext.Current.CancellationToken;
+        List<string> commands = [];
+
+        try
+        {
+            await using MachineNativeSession session = await MachineNativeSession.StartAsync(sessionId,
+                CreateStartInfo(scriptPath, sessionId, "audio"), token,
+                beforeRequestPublication: (_, command) => commands.Add(command));
+            Assert.True(session.SupportsPlaybackMute);
+            Assert.False(await session.SetPlaybackMutedAsync(false, token)); // unsupportedCommand
+            Assert.False(await session.SetPlaybackMutedAsync(false, token)); // invalidState
+            Assert.False(await session.SetPlaybackMutedAsync(false, token)); // failed
+            Assert.True(await session.SetPlaybackMutedAsync(false, token));
+            Assert.True(await session.SetPlaybackMutedAsync(true, token));
+            await session.StopAsync(NativeTerminationReason.UserStop, token);
+            Assert.Equal<string>(["UnmuteAudio", "UnmuteAudio", "UnmuteAudio", "UnmuteAudio", "MuteAudio", "Stop"], commands);
+            Assert.Equal(NativeTerminationReason.UserStop, (await session.Completion).Reason);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>Invalid negotiation fails before ownership transfer and settles the exact child.</summary>
     [Theory]
     [InlineData("wrong-product")]
     [InlineData("bad-minor")]
     [InlineData("missing-ready")]
+    [InlineData("missing-audio")]
     public async Task RejectedHandshakeDoesNotLeakChild(string mode)
     {
         string directory = CreateScratchDirectory();
@@ -722,6 +757,13 @@ public sealed class MachineNativeSessionTests
         startInfo.ArgumentList.Add(markerPath);
         startInfo.ArgumentList.Add(focusReadyName);
         startInfo.ArgumentList.Add(focusReleaseName);
+        startInfo.Environment.Remove(MachineNativeHost.StartMutedVariable);
+
+        if (mode is "audio" or "missing-audio")
+        {
+            startInfo.Environment[MachineNativeHost.StartMutedVariable] = "1";
+        }
+
         return startInfo;
     }
 
@@ -784,6 +826,14 @@ public sealed class MachineNativeSessionTests
         $product = if ($mode -eq 'wrong-product') { 'different-product' } else { 'scrcpy-seamless' }
         $minor = if ($mode -eq 'bad-minor') { 1 } else { 0 }
         $capabilities = if ($mode -eq 'extra-capability') { '["focus-window","lifecycle-v1","pairing-code-synthetic-secret","stop"]' } elseif ($mode -in @('generation-metrics','generation-metrics-full','generation-metrics-busy')) { '["focus-window","generation-metrics-v1","lifecycle-v1","stop"]' } else { '["focus-window","lifecycle-v1","stop"]' }
+        if ($mode -eq 'audio') {
+            if ($hello.requiredCapabilities -notcontains 'audio-mute-v1' -or
+                $hello.supportedCapabilities -notcontains 'audio-mute-v1') { exit 19 }
+            $capabilities = '["audio-mute-v1","focus-window","lifecycle-v1","stop"]'
+            $audioResults = @('unsupportedCommand', 'invalidState', 'failed', 'applied', 'applied')
+            $audioIndex = 0
+        }
+        if ($mode -eq 'normal' -and $hello.requiredCapabilities -contains 'audio-mute-v1') { exit 20 }
         SendFrame ('{"messageType":"helloResult","product":"' + $product + '","protocolMajor":1,"protocolMinor":' + $minor + ',"status":"accepted","capabilities":' + $capabilities + '}')
         if ($mode -eq 'wrong-product' -or $mode -eq 'bad-minor') { [Threading.ManualResetEventSlim]::new($false).Wait(); exit 13 }
         if ($mode -eq 'missing-ready') { exit 0 }
@@ -822,6 +872,10 @@ public sealed class MachineNativeSessionTests
             $status = if ($mode -eq 'invalid-focus-result') { 'unsupportedCommand' } elseif ($command.command -eq 'FocusWindow') {
                 if ($mode -eq 'focus-no-window') { 'noWindow' } elseif ($mode -eq 'focus-failed') { 'failed' } else { 'applied' }
             } else { 'accepted' }
+            if ($mode -eq 'audio' -and $command.command -in @('MuteAudio','UnmuteAudio')) {
+                $status = $audioResults[$audioIndex]
+                $audioIndex++
+            }
             $resultSession = if ($mode -eq 'wrong-session') { '00000000-0000-4000-8000-000000000001' } else { $sessionId }
             SendFrame ('{"messageType":"commandResult","requestId":"' + $command.requestId + '","sessionId":"' + $resultSession + '","command":"' + $command.command + '","status":"' + $status + '"}')
             if ($mode -eq 'wrong-session' -or $mode -eq 'invalid-focus-result') { [Threading.ManualResetEventSlim]::new($false).Wait(); exit 15 }

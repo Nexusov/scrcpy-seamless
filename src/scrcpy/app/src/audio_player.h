@@ -3,6 +3,7 @@
 
 #include "common.h"
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <SDL3/SDL_audio.h>
@@ -28,6 +29,7 @@ struct sc_audio_player {
     size_t aout_buffer_size;
 
     SDL_AudioStream *stream;
+    const atomic_bool *muted; // optional borrow, outlives the stream
     SDL_AudioDeviceID device; // owned by the audio stream
     bool playback_started; // enclosing demux worker only until join
     uint64_t samples_submitted; // SDL callback only until stream destruction

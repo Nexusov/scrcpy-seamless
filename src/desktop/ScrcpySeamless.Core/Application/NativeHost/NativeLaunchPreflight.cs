@@ -40,7 +40,7 @@ public static class NativeLaunchPreflight
         string? revision,
         ProfileId profileId,
         AdbDevice? selectedDevice,
-        SessionId sessionId, string? audioPackage = null)
+        SessionId sessionId, string? audioPackage = null, bool startMuted = false)
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
@@ -101,7 +101,7 @@ public static class NativeLaunchPreflight
         }
 
         NativeStartRequest request = new(sessionId, plan, configuration.Mirroring,
-            selectedDevice.Serial, transport.Value, reconnectEndpoint, revision, audioPackage);
+            selectedDevice.Serial, transport.Value, reconnectEndpoint, revision, audioPackage, startMuted);
         return new NativeLaunchPreparation(request, NativeLaunchFailure.None, []);
     }
 

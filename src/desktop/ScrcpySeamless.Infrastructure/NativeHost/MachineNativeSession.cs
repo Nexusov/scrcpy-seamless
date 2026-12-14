@@ -9,7 +9,8 @@ using ScrcpySeamless.Infrastructure.NativeProtocol;
 namespace ScrcpySeamless.Infrastructure.NativeHost;
 
 /// <summary>Owns exactly one native process and its bounded binary channel.</summary>
-public sealed class MachineNativeSession : INativeInteractiveSession, INativeHandshakeEvidence, INativeExitEvidence
+public sealed class MachineNativeSession : INativeInteractiveSession, INativeHandshakeEvidence, INativeExitEvidence,
+    INativePlaybackAudio
 {
     private const int MaximumQueuedFrames = 32;
     private const int MaximumQueuedBytes = 2_097_152;
@@ -46,6 +47,7 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
     private readonly TaskCompletionSource<ProtocolMessage> hello = NewCompletion<ProtocolMessage>();
     private readonly TaskCompletionSource ready = NewCompletion();
     private readonly TaskCompletionSource failed = NewCompletion();
+    private readonly IReadOnlyList<string> requiredCapabilities;
     private readonly Dictionary<ulong, PendingCommand> pending = [];
     private readonly HashSet<PendingCommand> activeDeadlines = [];
     private readonly object gate = new();
@@ -136,6 +138,10 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
     {
         SessionId = sessionId;
         this.process = process;
+        requiredCapabilities = process.StartInfo.Environment.TryGetValue(MachineNativeHost.StartMutedVariable,
+            out string? muted) && muted == "1"
+            ? [.. ProtocolCompatibility.RequiredCapabilities, ProtocolCompatibility.AudioMuteCapability]
+            : ProtocolCompatibility.RequiredCapabilities;
         standardInput = wrapStandardInput?.Invoke(process.StandardInput.BaseStream) ??
             process.StandardInput.BaseStream;
         this.beforeRequestPublication = beforeRequestPublication;
@@ -236,7 +242,7 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
             Product = ProtocolCompatibility.Product,
             ProtocolMajor = ProtocolCompatibility.Major,
             ProtocolMinor = ProtocolCompatibility.Minor,
-            RequiredCapabilities = ProtocolCompatibility.RequiredCapabilities,
+            RequiredCapabilities = requiredCapabilities,
             SupportedCapabilities = ProtocolCompatibility.SupportedCapabilities,
         };
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -248,7 +254,7 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
             response.ProtocolMajor != ProtocolCompatibility.Major ||
             response.ProtocolMinor != ProtocolCompatibility.Minor ||
             response.Capabilities is null ||
-            !request.RequiredCapabilities!.All(response.Capabilities.Contains))
+            !requiredCapabilities.All(response.Capabilities.Contains))
         {
             throw new ProtocolException(ProtocolFailure.InvalidMessage,
                 "Native machine capabilities were not accepted.");
@@ -264,6 +270,32 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
         {
             acceptedHandshake = observation;
         }
+    }
+
+    public bool SupportsPlaybackMute =>
+        AcceptedHandshake?.Capabilities.Contains(ProtocolCompatibility.AudioMuteCapability) == true;
+
+    /// <inheritdoc />
+    public async Task<bool> SetPlaybackMutedAsync(bool muted, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!SupportsPlaybackMute)
+        {
+            return false;
+        }
+
+        ProtocolMessage result = await RequestAsync(muted ? "MuteAudio" : "UnmuteAudio", cancellationToken);
+
+        if (result.Status is "applied" or "invalidState" or "unsupportedCommand" or "failed")
+        {
+            return result.Status == "applied";
+        }
+
+        ProtocolException failure = new(ProtocolFailure.InvalidMessage,
+            "Native returned an invalid playback mute result.");
+        FailChannel(failure);
+        throw failure;
     }
 
     /// <summary>Queues FocusWindow and reports native main-thread dispatch truthfully.</summary>
@@ -702,7 +734,7 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
                 if (message.Status == "accepted" && message.Product == ProtocolCompatibility.Product &&
                     message.ProtocolMajor == ProtocolCompatibility.Major &&
                     message.ProtocolMinor == ProtocolCompatibility.Minor && message.Capabilities is not null &&
-                    new[] { "focus-window", "lifecycle-v1", "stop" }.All(message.Capabilities.Contains))
+                    requiredCapabilities.All(message.Capabilities.Contains))
                 {
                     handshakeAccepted = true;
                     generationMetricsNegotiated = message.Capabilities.Contains(ProtocolCompatibility.GenerationMetricsCapability);

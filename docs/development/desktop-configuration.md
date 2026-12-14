@@ -525,8 +525,12 @@ The Devices page can query the selected transport for launchable packages.
 Names and icons stay in memory. Up to 256 starred package names are kept in
 `favorite-apps.txt` under the current data root. App, mode and audio choices
 overlay a copy of the committed launch options. Acquisition captures their
-summary per session and clears pending choices. The read-only summary during
-mirroring describes the launch request, without asserting audible output.
+summary per session and clears pending choices. The app and preset stay fixed.
+The Audio button can change local playback for the selected session after
+negotiation. A quick mute or Presentation preset starts the player muted
+without suppressing capture or recording. An explicit saved no-audio or
+no-playback setting still requires enabling audio before launch. The button
+reports the requested mix state confirmed by the player, not audible output.
 These controls never write the profile, settings or reconnect policy.
 The optional USB watch runs only while Desktop stays open and disarms
 on incompatible edits, selection changes or a launch. It requires a newly

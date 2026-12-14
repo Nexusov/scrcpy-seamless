@@ -1,3 +1,12 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using ScrcpySeamless.Core;
+using ScrcpySeamless.Core.Application.NativeHost;
 using Avalonia.Headless.XUnit;
 using ScrcpySeamless.Desktop.Presentation;
 using ScrcpySeamless.Infrastructure.Adb;
@@ -7,6 +16,87 @@ namespace ScrcpySeamless.Desktop.Tests;
 
 public sealed partial class DeviceSessionViewModelTests
 {
+    private sealed class PlaybackSession(FakeSession child) : INativeSession, INativePlaybackAudio
+    {
+        public SessionId SessionId => child.SessionId;
+        public Task<NativeExit> Completion => child.Completion;
+        public bool SupportsPlaybackMute => true;
+        public List<bool> Commands { get; } = [];
+        public TaskCompletionSource<bool>? Reply { get; set; }
+        public Task<bool> SetPlaybackMutedAsync(bool muted, CancellationToken cancellationToken)
+        {
+            Commands.Add(muted);
+            return Reply?.Task ?? Task.FromResult(true);
+        }
+
+        public Task StopAsync(NativeTerminationReason reason, CancellationToken token) => child.StopAsync(reason, token);
+        public ValueTask DisposeAsync() => child.DisposeAsync();
+    }
+
+    [AvaloniaFact]
+    public async Task LiveAudioSwitchWorksFromMutedLaunchAndKeepsTheSameChild()
+    {
+        using Fixture fixture = new();
+        var (composition, runner, host) = await CreatePhoneCardsAsync(fixture, initialScan: false);
+        var devices = composition.Devices;
+        PlaybackSession child = new(host.Session);
+        host.OnStart = (_, _) => Task.FromResult<INativeSession>(child);
+        devices.AttachTools(new PhoneTools(new LaunchToolsTests.CaptureRunner(), "server"), new PresentationText(), fixture.Directory);
+        runner.Rows = CardRunner.Usb;
+        devices.RefreshCommand.Execute(null);
+        var tools = devices.LaunchTools!;
+        var entry = devices.SessionActions!;
+        tools.Sound = false;
+        Window window = new() { Width = 480, Height = 720, Content = new Views.DevicesView { DataContext = devices } };
+        window.Show();
+        try
+        {
+            await entry.MirrorAsync();
+            Assert.True(entry.HasOwnedSession, entry.Status);
+            Assert.True(host.Request!.StartMuted);
+            window.UpdateLayout();
+            var controls = window.GetVisualDescendants().OfType<Button>().ToArray();
+            Button Find(string id) => Assert.Single(controls, button => AutomationProperties.GetAutomationId(button) == id);
+            var sound = Assert.IsType<ToggleButton>(Find("launch.sound"));
+            Assert.True(sound.IsEffectivelyEnabled && sound.IsEffectivelyVisible);
+            Assert.False(Find("launch.choose").IsEffectivelyEnabled);
+            Assert.False(Find("launch.modePicker").IsEffectivelyEnabled);
+            Assert.False(sound.IsChecked);
+
+            foreach (bool expected in new[] { true, false })
+            {
+                Assert.True(sound.Focus(NavigationMethod.Tab));
+                window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(expected, sound.IsChecked);
+                Assert.Equal(expected, tools.Sound);
+            }
+
+            Assert.Equal([false, true], child.Commands);
+            child.Reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var pending = entry.SetPlaybackSoundAsync(true);
+            Assert.False(tools.CanChangeSound);
+            await entry.SetPlaybackSoundAsync(true);
+            child.Reply.SetResult(false);
+            await pending;
+            Assert.Equal([false, true, false], child.Commands);
+            Assert.False(tools.Sound);
+            Assert.NotNull(tools.SoundError);
+            Assert.Equal(child.SessionId, entry.CurrentSessionId);
+            Assert.Equal(1, host.Starts);
+            Assert.Equal(0, host.Session.StopCalls);
+            Assert.True(await entry.StopAsync());
+            Assert.Null(tools.SoundError);
+            Assert.False(composition.HasDirtyGroups);
+        }
+        finally
+        {
+            window.Close();
+            devices.DisposeLive();
+        }
+    }
+
     [AvaloniaFact]
     public async Task MutingDoesNotDiscardTheAppAudioRestriction()
     {
@@ -28,8 +118,9 @@ public sealed partial class DeviceSessionViewModelTests
 
             tools.Sound = false;
             var muted = Assert.IsType<LaunchChoice>(tools.Selection);
-            Assert.Null(muted.AudioPackage);
-            Assert.True(muted.Apply(new()).Mirroring.Options["no-audio"].GetBoolean());
+            Assert.Equal("com.sample", muted.AudioPackage);
+            Assert.True(muted.StartMuted);
+            Assert.True(LaunchSummary.PlaysAudio(muted.Apply(new()).Mirroring));
             tools.Preset = 2;
             tools.Preset = 0;
             Assert.False(tools.Sound);
@@ -40,9 +131,15 @@ public sealed partial class DeviceSessionViewModelTests
             var entry = devices.SessionActions!;
             entry.SelectedLaunchProfile = Assert.Single(entry.ProfileChoices);
             await entry.MirrorAsync();
+            // The test runtime has no source-matched filter. Never broaden muted capture.
+            Assert.False(entry.HasOwnedSession);
+            Assert.Null(host.Request);
+            tools.AppAudio = false;
+            await entry.MirrorAsync();
             Assert.True(entry.HasOwnedSession, entry.Status);
             Assert.NotNull(host.Request);
-            Assert.True(host.Request.Mirroring.Options["no-audio"].GetBoolean());
+            Assert.True(host.Request.StartMuted);
+            Assert.True(LaunchSummary.PlaysAudio(host.Request.Mirroring));
             Assert.Null(host.Request.AudioPackage);
             Assert.Null(tools.Chosen);
             Assert.True(tools.ShowRunningAppIcon);
@@ -82,7 +179,9 @@ public sealed partial class DeviceSessionViewModelTests
             Assert.True(first.HasOwnedSession, first.Status);
             var request = scenario.Hosts[0].Request;
             Assert.NotNull(request);
-            Assert.True(request.Mirroring.Options["no-audio"].GetBoolean());
+            Assert.True(request.StartMuted);
+            Assert.True(LaunchSummary.PlaysAudio(request.Mirroring));
+            Assert.False(tools.CanChangeSound);
             Assert.False(tools.HasSelection);
             Assert.False(tools.Sound);
             Assert.Equal(tools.Modes[1].Label, tools.PresetLabel);

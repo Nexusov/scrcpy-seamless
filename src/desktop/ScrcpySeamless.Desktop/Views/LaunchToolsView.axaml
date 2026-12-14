@@ -117,7 +117,7 @@
   </UserControl.Styles>
   <StackPanel Spacing="8">
     <Grid ColumnDefinitions="1.1*,1.35*,0.85*" ColumnSpacing="8" MaxWidth="490" SizeChanged="ResizeCommands">
-      <Button Name="AppPicker" Classes="quick" IsEnabled="{Binding CanLoad}"
+      <Button Name="AppPicker" Classes="quick" IsEnabled="{Binding CanChooseApp}"
               AutomationProperties.AutomationId="launch.choose" AutomationProperties.Name="{Binding SourceSummary}"
               ToolTip.Tip="{Binding SourceSummary}">
         <Button.Flyout>
@@ -169,7 +169,7 @@
           <TextBlock Classes="quickLabel" Text="{Binding TargetLabel}" />
         </DockPanel>
       </Button>
-      <Button Name="ModePicker" Grid.Column="1" Classes="quick" AutomationProperties.AutomationId="launch.modePicker"
+      <Button Name="ModePicker" IsEnabled="{Binding CanConfigureLaunch}" Grid.Column="1" Classes="quick" AutomationProperties.AutomationId="launch.modePicker"
               AutomationProperties.Name="{Binding ModeSummary}" ToolTip.Tip="{Binding ModeSummary}">
         <Button.Flyout>
           <Flyout Placement="Bottom" Opened="OpenModes">
@@ -213,9 +213,9 @@
           <TextBlock Classes="quickLabel" Text="{Binding PresetLabel}" />
         </DockPanel>
       </Button>
-      <ToggleButton Grid.Column="2" Classes="quick" IsChecked="{Binding Sound, Mode=TwoWay}"
+      <ToggleButton Grid.Column="2" Classes="quick" IsEnabled="{Binding CanChangeSound}" IsChecked="{Binding Sound, Mode=TwoWay}"
                     AutomationProperties.Name="{Binding SoundLabel}" AutomationProperties.AutomationId="launch.sound"
-                    ToolTip.Tip="{Binding SessionHint}">
+                    ToolTip.Tip="{Binding SoundHint}">
         <DockPanel HorizontalAlignment="Center">
           <Grid Classes="quickIcon">
             <PathIcon IsVisible="{Binding Sound}" Width="18" Height="16"
@@ -227,6 +227,8 @@
         </DockPanel>
       </ToggleButton>
     </Grid>
+    <TextBlock Text="{Binding SoundError}" IsVisible="{Binding SoundError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+               TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource ErrorBrush}" />
     <WrapPanel IsVisible="{Binding ShowAppOptions}" ItemSpacing="14" LineSpacing="6">
       <Button Command="{Binding Star}" ToolTip.Tip="{Binding FavoriteLabel}" AutomationProperties.Name="{Binding FavoriteLabel}"
               Foreground="{DynamicResource AccentBrush}" Background="Transparent">

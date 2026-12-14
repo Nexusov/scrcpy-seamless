@@ -201,11 +201,16 @@ static bool
 sc_fixture_parse_bootstrap(int argc, char *argv[],
                            struct sc_machine_config *config) {
     memset(config, 0, sizeof(*config));
+    config->audio_playback = true;
     bool machine = false;
     for (int index = 1; index < argc; ++index) {
         const char *argument = argv[index];
         if (!strcmp(argument, "--seamless-machine")) {
             machine = true;
+        } else if (!strcmp(argument, "--no-audio") ||
+                   !strcmp(argument, "--no-playback") ||
+                   !strcmp(argument, "--no-audio-playback")) {
+            config->audio_playback = false;
         } else if (!strncmp(argument, "--seamless-session-id=", 22)) {
             config->session_id = argument + 22;
         } else if (!strncmp(argument, "--seamless-parent-pid=", 22)) {

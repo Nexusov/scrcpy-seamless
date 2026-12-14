@@ -44,6 +44,7 @@ struct audio_fixture {
     unsigned streams_acquired;
     unsigned streams_released;
     bool allocating_array;
+    bool manual_pump;
     void *output_buffer;
     SDL_AudioStreamCallback callback;
     void *callback_userdata;
@@ -304,6 +305,10 @@ __wrap_SDL_ResumeAudioDevice(SDL_AudioDeviceID device) {
         return false;
     }
 
+    if (active_fixture->manual_pump) {
+        return true;
+    }
+
     return __real_SDL_ResumeAudioDevice(device);
 }
 
@@ -448,6 +453,56 @@ test_regulator_metrics(void) {
     fixture_destroy(&fixture);
 }
 
+/** Drive the real callback into a readable SDL stream while the dummy device stays paused. */
+static void
+test_live_mute(void) {
+    struct audio_fixture fixture;
+    fixture_init(&fixture, FAIL_NONE);
+    fixture.manual_pump = true;
+    atomic_bool muted;
+    atomic_init(&muted, true);
+    fixture.player.muted = &muted;
+    struct sc_frame_sink *sink = &fixture.player.frame_sink;
+    assert(sink->ops->open(sink, fixture.context, NULL));
+
+    SDL_AudioSpec spec = {
+        .freq = TEST_SAMPLE_RATE,
+        .format = SDL_AUDIO_F32LE,
+        .channels = TEST_CHANNELS,
+    };
+    SDL_AudioStream *probe = SDL_CreateAudioStream(&spec, &spec);
+    assert(probe);
+    enum { CHUNK = TEST_FRAME_SAMPLES * TEST_CHANNELS };
+    AVFrame *frame = make_audio_frame(3 * TEST_FRAME_SAMPLES);
+    float *pcm = (float *) frame->data[0];
+    for (unsigned i = 0; i < CHUNK; ++i) {
+        pcm[i] = 0.25f;
+        pcm[CHUNK + i] = -0.5f;
+        pcm[2 * CHUNK + i] = 0.75f;
+    }
+    assert(sink->ops->push(sink, frame));
+    av_frame_free(&frame);
+
+    float samples[CHUNK];
+    for (unsigned i = 0; i < 3; ++i) {
+        if (i) {
+            atomic_store(&muted, i == 2);
+        }
+        fixture.callback(fixture.callback_userdata, probe, sizeof(samples),
+                         sizeof(samples));
+        assert(SDL_GetAudioStreamData(probe, samples, sizeof(samples))
+               == (int) sizeof(samples));
+        for (unsigned j = 0; j < CHUNK; ++j) {
+            assert(samples[j] == (i == 1 ? -0.5f : 0.0f));
+        }
+    }
+    assert(!sc_audiobuf_can_read(&fixture.player.audioreg.buf));
+    assert(fixture.player.samples_submitted == 3 * TEST_FRAME_SAMPLES);
+    __real_SDL_DestroyAudioStream(probe);
+    sink->ops->close(sink);
+    fixture_destroy(&fixture);
+}
+
 /** Prove real stream destruction settles a currently executing callback. */
 static void
 test_callback_settlement(void) {
@@ -507,9 +562,11 @@ main(void) {
            SDL_GetRevision(), SDL_GetCurrentAudioDriver());
     test_partial_open_failures();
     test_regulator_metrics();
+    test_live_mute();
     test_callback_settlement();
     test_normal_close();
     SDL_Quit();
-    puts("audio lifetime: nine partial-open failures, regulator metrics, callback settlement, normal close passed");
+    puts("audio lifetime: nine partial-open failures, regulator metrics, "
+         "live mute, callback settlement, normal close passed");
     return 0;
 }

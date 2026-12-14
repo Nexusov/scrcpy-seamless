@@ -14,7 +14,8 @@ and the Android device protocol. Do not generate expected vectors from one
 codec and call that cross-language validation.
 The `desktop-native/runtime-contract.json` build claim is copied into 6C DEV
 runtime manifests; the Infrastructure parity test checks its product, version
-and required capabilities against the managed protocol constants. The claim
+and required capabilities against the managed protocol constants. Keep
+`audio-mute-v1` optional except for start-muted requests. The claim
 also declares a separate ConnectionPlanVersion for the bounded launch-plan
 bootstrap and ShortcutBindingsVersion for focused semantic keyboard remapping,
 without changing IPC v1. Missing older claims are incompatible with

@@ -114,6 +114,8 @@ internal static class Program
                 throw new InvalidOperationException("Machine host did not provide interactive commands.");
             }
 
+            bool muted = await machineSession.SetPlaybackMutedAsync(true, CancellationToken.None);
+            bool restored = await machineSession.SetPlaybackMutedAsync(false, CancellationToken.None);
             NativeFocusOutcome focus = await interactiveSession.FocusWindowAsync(CancellationToken.None);
             await session.StopAsync(NativeTerminationReason.UserStop, CancellationToken.None);
             NativeExit result = await session.Completion;
@@ -132,7 +134,7 @@ internal static class Program
             string temporaryStoppedPath = stoppedPath + ".tmp";
             byte[] stoppedIdentity = JsonSerializer.SerializeToUtf8Bytes(new StopIdentity(
                 machineSession.ProcessId, result.Reason.ToString(), focus.ToString(),
-                nativeReadyObserved, sessionStoppedObserved));
+                nativeReadyObserved, sessionStoppedObserved, muted, restored));
             await File.WriteAllBytesAsync(temporaryStoppedPath, stoppedIdentity);
             File.Move(temporaryStoppedPath, stoppedPath);
             stopped.Set();
@@ -150,5 +152,5 @@ internal static class Program
 
     /// <summary>Published only after the child, pipes and session have settled.</summary>
     private sealed record StopIdentity(int NativePid, string Reason, string Focus,
-        bool NativeReadyObserved, bool SessionStoppedObserved);
+        bool NativeReadyObserved, bool SessionStoppedObserved, bool Muted, bool Restored);
 }

@@ -48,12 +48,16 @@ Use the three buttons below **Start mirroring** before each session.
 - **Entire screen** opens the app picker. Search by app name or package, or
   keep the whole screen selected.
 - **Standard** uses your saved settings. Choose **Gaming** for up to 60 FPS,
-  **Presentation** for up to 30 FPS without audio, or **High quality** for a
-  20 Mbps video bitrate. Turning audio on in Presentation returns to Standard.
-- **Audio** toggles sound for this launch. A crossed-out speaker means sound is off.
+  **Presentation** to start muted at up to 30 FPS, or **High quality** for a
+  20 Mbps video bitrate. Enabling audio before starting Presentation switches
+  the preset back to Standard.
+- **Audio** turns playback on this PC on or off, even during mirroring.
+  A crossed-out speaker means muted. Muting keeps the stream running and
+  does not mute recordings or change the phone volume. If advanced settings
+  disable the audio stream or playback, enable audio before starting.
 
 **Start mirroring** changes to **Stop mirroring** in the same place. During
-the session the three buttons show the launch choices. **Show mirror window**
+the session the app and mode stay fixed. **Show mirror window**
 brings the mirror back into view when Windows permits it. Use **Reset** in
 the mode menu to clear pending choices without editing saved settings.
 

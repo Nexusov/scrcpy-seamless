@@ -11,6 +11,23 @@ namespace ScrcpySeamless.Core.Tests;
 /// <summary>Guards the committed launch boundary without a device or native process.</summary>
 public sealed class NativeLaunchPreflightTests
 {
+    /// <summary>Starting with silent playback still allows live unmute in that same session.</summary>
+    [Fact]
+    public void StartMutedIsPerInvocationAndKeepsTheAudioPipeline()
+    {
+        DeviceProfile profile = Profile();
+        ConfigurationV2 configuration = Configuration(profile);
+        AdbDevice device = new("SYNTHETIC_USB", AdbDeviceState.Device, null);
+        NativeLaunchPreparation muted = NativeLaunchPreflight.Prepare(configuration, "rev", profile.Id,
+            device, SessionId.New(), startMuted: true);
+        NativeLaunchPreparation standard = NativeLaunchPreflight.Prepare(configuration, "rev", profile.Id,
+            device, SessionId.New());
+
+        Assert.True(muted.Request!.StartMuted);
+        Assert.False(muted.Request.Mirroring.Options.ContainsKey("no-audio"));
+        Assert.False(standard.Request!.StartMuted);
+    }
+
     /// <summary>An explicit observed USB selector produces a detached request with raw native option spelling.</summary>
     [Fact]
     public void CommittedUsbSelectionKeepsRawOptionsAndRevision()

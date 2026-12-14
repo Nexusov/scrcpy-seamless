@@ -58,6 +58,10 @@ public sealed class MachineNativeCompositionMetadataTests
             Assert.False(startInfo.Environment.ContainsKey("SCRCPY_STOP_EVENT"));
             Assert.False(startInfo.Environment.ContainsKey("SCRCPY_RECONNECT_SERIAL"));
             Assert.False(startInfo.Environment.ContainsKey("ANDROID_SERIAL"));
+            Assert.False(startInfo.Environment.ContainsKey("SCRCPY_SEAMLESS_START_MUTED"));
+            NativeStartRequest muted = new(SessionId.New(), plan!, new MirroringPreferences(),
+                "SYNTHETIC_USB", TransportKind.Usb, null, "synthetic-revision", startMuted: true);
+            Assert.Equal("1", host.CreateStartInfo(muted).Environment["SCRCPY_SEAMLESS_START_MUTED"]);
         }
         finally
         {

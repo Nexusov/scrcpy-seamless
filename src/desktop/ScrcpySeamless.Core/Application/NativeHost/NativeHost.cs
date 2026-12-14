@@ -35,6 +35,7 @@ public sealed class NativeStartRequest
     public NetworkEndpoint? ReconnectEndpoint { get; }
     public string? ConfigurationRevision { get; }
     public string? AudioPackage { get; }
+    public bool StartMuted { get; }
     public MirroringPreferences Mirroring => new()
     {
         Reconnect = reconnect,
@@ -55,7 +56,8 @@ public sealed class NativeStartRequest
     /// <summary>Captures validated mirroring preferences without retaining a mutable caller dictionary.</summary>
     public NativeStartRequest(SessionId sessionId, ConnectionPlan plan, MirroringPreferences mirroring,
         string selectedAdbSerial, TransportKind selectedTransport,
-        NetworkEndpoint? reconnectEndpoint, string? configurationRevision, string? audioPackage = null)
+        NetworkEndpoint? reconnectEndpoint, string? configurationRevision, string? audioPackage = null,
+        bool startMuted = false)
     {
         if (sessionId.Value == Guid.Empty)
         {
@@ -87,6 +89,7 @@ public sealed class NativeStartRequest
         }
 
         AudioPackage = audioPackage;
+        StartMuted = startMuted;
         SessionId = sessionId;
         Plan = plan;
         SelectedAdbSerial = selectedAdbSerial;
@@ -206,6 +209,15 @@ public sealed record NativeLifecycleObservation(
     NativeLifecycleReason Reason,
     NativeLifecycleError Error,
     NativeGenerationMetrics? GenerationMetrics = null);
+
+/// <summary>Optional PC playback control, independent of audio capture and recording.</summary>
+public interface INativePlaybackAudio
+{
+    bool SupportsPlaybackMute { get; }
+
+    /// <summary>Returns true only when native confirmed the requested playback state.</summary>
+    Task<bool> SetPlaybackMutedAsync(bool muted, CancellationToken cancellationToken);
+}
 
 /// <summary>Optional machine-session operations; legacy native sessions remain valid INativeSession instances.</summary>
 public interface INativeInteractiveSession : INativeSession

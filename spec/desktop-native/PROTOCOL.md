@@ -83,7 +83,7 @@ fields are unsigned decimal JSON integer tokens containing only ASCII digits,
 with value 0..65535, independent of product and configuration versions.
 Negative-zero spelling, decimal points and exponent notation are invalid
 version tokens. Capabilities in v1 are `stop`, `focus-window` and
-`lifecycle-v1`, and the optional `generation-metrics-v1` extension. The
+`lifecycle-v1`, and optional `generation-metrics-v1` and `audio-mute-v1` extensions. The
 runtime sidecar continues to list the three mandatory capabilities. Native
 accepts the same major if all required capabilities are supported, ignores
 unknown *optional* supported capabilities, and negotiates the smaller minor.
@@ -96,7 +96,7 @@ mismatch is explicit, not a silent fallback. Before successful handshake only
 `hello` is legal. A duplicate `hello` afterward is a protocol error.
 Unexpected `helloResult`, command or lifecycle direction is a protocol error.
 
-`command` is `Stop` or `FocusWindow`. An unknown but bounded command token is
+`command` is `Stop`, `FocusWindow`, `MuteAudio` or `UnmuteAudio`. An unknown but bounded command token is
 decoded so the native dispatcher can return `unsupportedCommand`; no generic
 shell/ADB/CLI tunnel is implied. `requestId` is unique among in-flight
 commands and a duplicate in-flight ID fails. Result `requestId`, `sessionId`
@@ -105,6 +105,12 @@ and `command` must match the original. `commandResult.status` is `accepted`,
 `accepted` means a Stop request was accepted for work, **not** that all workers
 or the process have exited. `applied` means the FocusWindow attempt ran on
 the native main thread, **not** that Windows granted foreground focus.
+`MuteAudio` and `UnmuteAudio` require negotiated `audio-mute-v1`. Without it
+the result is `unsupportedCommand`. Disabled playback or stopping yields
+`invalidState`. For these two idempotent commands `applied` confirms the new
+PC playback flag for the owned process, including subsequent reconnects.
+It does not confirm audio availability or physical output. Desktop requires
+this extension when starting muted, otherwise it is optional.
 `Stop` is valid in ready/connecting/active/reconnecting states and becomes
 idempotent while stopping; `FocusWindow` is valid only while a presentation
 window exists, otherwise `noWindow`. Commands after terminal stop fail with

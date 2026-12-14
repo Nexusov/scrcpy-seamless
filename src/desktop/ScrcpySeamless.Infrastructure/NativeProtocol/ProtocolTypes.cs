@@ -52,12 +52,13 @@ public static class ProtocolCompatibility
     public const int Major = 1;
     public const int Minor = 0;
     public const string GenerationMetricsCapability = "generation-metrics-v1";
+    public const string AudioMuteCapability = "audio-mute-v1";
 
     public static IReadOnlyList<string> RequiredCapabilities { get; } =
         Array.AsReadOnly(new[] { "focus-window", "lifecycle-v1", "stop" });
 
     public static IReadOnlyList<string> SupportedCapabilities { get; } =
-        Array.AsReadOnly(RequiredCapabilities.Append(GenerationMetricsCapability).ToArray());
+        Array.AsReadOnly(RequiredCapabilities.Append(GenerationMetricsCapability).Append(AudioMuteCapability).ToArray());
 
     private static readonly HashSet<string> Supported = new(SupportedCapabilities, StringComparer.Ordinal);
 

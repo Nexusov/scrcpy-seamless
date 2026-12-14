@@ -107,7 +107,7 @@ public sealed partial class DeviceSessionViewModel
 
         if (target.Choice is { AppAudio: true } choice)
         {
-            if (choice.Package is null || choice.Preset == 2)
+            if (choice.Package is null)
             {
                 return new("tools.audioConflict");
             }
@@ -123,8 +123,9 @@ public sealed partial class DeviceSessionViewModel
         }
 
         snapshot = target.Choice?.Apply(snapshot) ?? snapshot;
+        bool startMuted = target.Choice?.StartMuted == true && LaunchSummary.PlaysAudio(snapshot.Mirroring);
         var preparation = NativeLaunchPreflight.Prepare(snapshot, target.Revision, profileId, target.Device, SessionId.New(),
-            target.Choice?.AudioPackage);
+            target.Choice?.AudioPackage, startMuted);
 
         if (!preparation.IsReady)
         {

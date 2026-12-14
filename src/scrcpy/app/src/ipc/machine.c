@@ -60,6 +60,9 @@ struct sc_machine_state {
     bool commands_closing;
     bool initialized;
     bool generation_metrics_negotiated;
+    bool audio_mute_negotiated;
+    bool audio_playback;
+    atomic_bool muted;
     bool handshake_written;
     LONG handshake_complete;
     char session_id[37];
@@ -370,6 +373,18 @@ sc_machine_init(const struct sc_machine_config *config) {
         return false;
     }
     memset(&machine, 0, sizeof(machine));
+    wchar_t initial[2];
+    DWORD length = GetEnvironmentVariableW(L"SCRCPY_SEAMLESS_START_MUTED",
+                                           initial, 2);
+    if (!length) {
+        if (GetLastError() != ERROR_ENVVAR_NOT_FOUND) {
+            return false;
+        }
+    } else if (length != 1 || initial[0] != L'1' || !config->audio_playback) {
+        return false;
+    }
+    atomic_init(&machine.muted, length == 1);
+    machine.audio_playback = config->audio_playback;
     machine.output = protocol_output;
     machine.input = GetStdHandle(STD_INPUT_HANDLE);
     machine.parent = sc_machine_open_parent(config->parent_pid,
@@ -453,8 +468,14 @@ sc_machine_handshake(void) {
         if (!strcmp(result.capabilities.values[index],
                     SC_IPC_GENERATION_METRICS_CAPABILITY)) {
             machine.generation_metrics_negotiated = true;
-            break;
+        } else if (!strcmp(result.capabilities.values[index],
+                           SC_IPC_AUDIO_MUTE_CAPABILITY)) {
+            machine.audio_mute_negotiated = true;
         }
+    }
+    if (atomic_load_explicit(&machine.muted, memory_order_relaxed) &&
+            !machine.audio_mute_negotiated) {
+        return false;
     }
     InterlockedExchange(&machine.handshake_complete, 1);
     return true;
@@ -492,7 +513,7 @@ sc_machine_focus_on_main(void *userdata) {
     free(focus);
 }
 
-/** Handle only the two reviewed commands; request IDs never repeat. */
+/** Handle negotiated commands in strictly increasing request order. */
 static bool
 sc_machine_dispatch(const struct sc_ipc_message *command) {
     EnterCriticalSection(&machine.mutex);
@@ -525,6 +546,17 @@ sc_machine_dispatch(const struct sc_ipc_message *command) {
     }
     if (machine.stop_requested) {
         return sc_machine_send_result(command, "invalidState");
+    }
+    bool mute = !strcmp(command->command, "MuteAudio");
+    if (mute || !strcmp(command->command, "UnmuteAudio")) {
+        if (!machine.audio_mute_negotiated) {
+            return sc_machine_send_result(command, "unsupportedCommand");
+        }
+        if (!machine.audio_playback) {
+            return sc_machine_send_result(command, "invalidState");
+        }
+        atomic_store_explicit(&machine.muted, mute, memory_order_relaxed);
+        return sc_machine_send_result(command, "applied");
     }
     if (strcmp(command->command, "FocusWindow")) {
         return sc_machine_send_result(command, "unsupportedCommand");
@@ -590,6 +622,13 @@ sc_machine_start(void (*request_stop)(void *), void *userdata) {
     machine.reader_thread = CreateThread(NULL, 0, sc_machine_reader,
                                          NULL, 0, NULL);
     return machine.reader_thread != NULL;
+}
+
+/** The command reader never touches the replaceable player or its stream. */
+const atomic_bool *
+sc_machine_audio_mute_flag(void) {
+    return machine.audio_mute_negotiated && machine.audio_playback
+         ? &machine.muted : NULL;
 }
 
 /** Machine route stays opt-in; legacy calls remain unchanged. */

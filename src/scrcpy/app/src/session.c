@@ -734,6 +734,9 @@ sc_session_start(struct sc_session *session) {
     if (options->audio_playback) {
         sc_audio_player_init(&session->audio_player, options->audio_buffer,
                              options->audio_output_buffer);
+#ifdef _WIN32
+        session->audio_player.muted = sc_machine_audio_mute_flag();
+#endif
         sc_frame_source_add_sink(&session->audio_decoder.frame_source,
                                  &session->audio_player.frame_sink);
     }
