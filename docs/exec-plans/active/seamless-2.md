@@ -1,6 +1,6 @@
 # Seamless 2.0 execution plan
 
-## Current status — Windows x64 release candidate
+## Windows x64 release source — 2.0.0
 
 The stabilization branch includes the P7.3 and autonomous-completion commits.
 Keep the language distribution branch separate. Use the Desktop project version
@@ -11,8 +11,9 @@ The stabilization work starts at RC6 (`18e0639120d2879a86f3315d1f42cde2563275a7`
 It covers automatic USB priority from either starting route and strict per-profile modes, matching changed
 connection ports at launch, virtualized Settings and portable distribution.
 See the [acceptance checklist](../../development/portable-rc-acceptance.md).
-The version in the binaries identifies this build. Public Stable publication,
-integration, hosted validation of this tip and physical acceptance remain open.
+The [release notes](../../RELEASE_NOTES.md) describe the Windows build.
+Use the tagged source and published asset digests to identify the release.
+The version alone does not establish hardware coverage.
 Do not transfer device results from earlier artifacts. The historical geometry
 transition and P7.1 activation failure remain unexplained.
 

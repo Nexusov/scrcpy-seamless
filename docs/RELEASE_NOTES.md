@@ -1,68 +1,80 @@
-## scrcpy Seamless 2.0 for Windows x64
+## Downloads
 
-You can now start a mirror over Wi-Fi, plug in a USB cable for a game,
-then unplug it and keep using the same window. In 1.0, switching back to
-USB meant restarting the mirror.
+- [Windows x64 ZIP](https://github.com/Nexusov/scrcpy-seamless/releases/download/v2.0.0/scrcpy-seamless-2.0.0-win-x64.zip) — extract the whole ZIP and run `ScrcpySeamless.Desktop.exe`
 
-**Download `scrcpy-seamless-2.0.0-win-x64.zip`** under Assets. Extract the
-whole ZIP to a new folder and open **`ScrcpySeamless.Desktop.exe`**.
-The app includes ADB and the .NET runtime.
+Requires Windows 11 x64 or Windows 10 x64 (build 19041 or newer).
+ADB and the .NET runtime are included
 
-![The new Devices page with a phone connected over Wi-Fi and the app, preset and audio controls below Start mirroring.](https://raw.githubusercontent.com/Nexusov/scrcpy-seamless/9970d10aae79e2ad0600ef2f3bceaa4cda60c73e/docs/images/devices.png)
+## Features
 
-### Your first connection
+scrcpy Seamless 2.0 adds a Windows control center to [scrcpy 5.1](https://github.com/Genymobile/scrcpy/releases/tag/v5.1).
+You can set up a phone, choose what to mirror and manage running sessions
+without opening a terminal
 
-- **Over USB**, turn on USB debugging, connect the phone and accept the prompt on it.
-- **Over Wi-Fi**, turn on Wireless debugging and choose **Set up Wi-Fi**. Pair by QR
-  code or six-digit code. If the phone remembers this PC, skip pairing. For a
-  manual connection, use the IP and port on the main Wireless debugging screen
-  after closing the pairing dialog.
+- **Switch connections in the same window.** In automatic mode, unplug the
+  cable to reconnect over Wi-Fi. Plug it back in and the app returns to USB
+  once the connection is stable. Expect a short pause during each switch
+- **Save a phone once.** Pair over Wi-Fi with a QR code or six-digit code.
+  Keep both connections in one profile and choose which one to use
+- **Diagnose connection problems.** Open **Troubleshoot connection** to see
+  whether the selected Wi-Fi address matches the one saved in your profile
+- **Launch a favorite app.** Pick an app or the entire screen, then choose
+  a preset for this session. Try **Gaming** for up to 60 FPS or
+  **Presentation** to start muted
+- **Control sound while mirroring.** Click **Audio** to mute playback on
+  your PC without changing the phone volume or muting a recording.
+  On Android 13 and later, you can capture just the selected app's audio
+  if the app allows it
+- **Start recording mid-session.** Click **Record MP4** on the toolbar and
+  click again to finish. Clips go to your Windows Videos folder.
+  A disconnect ends the clip
+- **Capture a screenshot or a short GIF.** Use the mirror toolbar to save
+  a PNG, copy the picture or record a silent GIF of up to 15 seconds.
+  Press **Alt+F8** to hide or show the toolbar
+- **See several phones at once.** Open the grid in **Sessions** and click
+  a tile to bring that phone's window forward
+- **Share the clipboard.** With **Sync on copy** enabled, copying text on
+  Windows also puts it on the phone's clipboard, even in the background
+- **Personalize the interface.** Follow the Windows theme or choose your
+  own colors. Download just the language you need
+- **Update from the app.** When an update is available, choose
+  **Install and restart app** to keep your profiles and settings
 
-For automatic switching, save both connections in the same profile, select
-**Automatic (prefer USB)** and enable reconnect. Keep Wireless debugging on.
-Expect a brief pause during the switch. Choose **Wi-Fi only** if you just
-want to charge the phone.
+![The Devices page with a phone connected over Wi-Fi and controls for apps, presets and audio](https://raw.githubusercontent.com/Nexusov/scrcpy-seamless/9970d10aae79e2ad0600ef2f3bceaa4cda60c73e/docs/images/devices.png)
 
-### What else changed
-
-**Devices** replaces the launcher. Pick an app or mirror the whole screen.
-Start and stop from the same button. Use **Audio** during a session to mute
-the PC without muting a recording or changing the phone volume.
-
-**Record MP4** saves a clip to your Windows Videos folder. A disconnect ends
-the clip. Press **Alt+F8** to hide or show the toolbar. You can also start
-with it hidden in **Settings → Appearance**.
-
-If you use more than one phone, open **Sessions** to see the mirrors in a
-grid. Click a tile to bring that window forward.
-
-Desktop follows your Windows theme. The globe in the sidebar opens the
-language list. English is included and 14 other languages are available
-to download.
-
-> [!IMPORTANT]
-> **Sync on copy** starts enabled. Copied text can reach every phone you're
-> controlling, even in the background. To opt out, clear **Settings →
-> Mirroring → Control → Sync on copy** and save before starting a session.
-
-### Upgrading
-
-**Upgrading from 1.0?** Keep the old folder. Set up your phone in Desktop or follow
-the [one-time import guide](https://github.com/Nexusov/scrcpy-seamless/blob/9970d10aae79e2ad0600ef2f3bceaa4cda60c73e/docs/development/desktop-configuration.md#one-way-legacy-migration).
-The old launcher still works from its original folder.
-
-**Using a 2.0 candidate?** Check **Settings → Updates**. For a manual update,
-close Desktop and copy the entire `data/` folder into the freshly extracted
-version. Keep your backup until you've checked your profiles and settings.
+## Your first connection
 
 USB mirroring requires Android 5.0 or later. Wireless debugging and audio
-forwarding need Android 11 or later. Capturing audio from one app requires
-Android 13 or later and the app must allow capture.
+forwarding need Android 11 or later
 
-[Setup guide](https://github.com/Nexusov/scrcpy-seamless/blob/9970d10aae79e2ad0600ef2f3bceaa4cda60c73e/README.md#connect-a-phone) ·
-[Report a problem](https://github.com/Nexusov/scrcpy-seamless/issues)
+> [!IMPORTANT]
+> **Sync on copy** is on by default. Even a password you copy can reach
+> every phone you're controlling. To turn this off before you start, clear
+> **Settings → Mirroring → Control → Sync on copy** and save
 
-scrcpy Seamless is an independent fork of [scrcpy 5.1](https://github.com/Genymobile/scrcpy/releases/tag/v5.1)
-under Apache 2.0. The `.sha256` files let you check the downloads.
-`scrcpy-seamless-2.0.0-dependency-sources.zip` contains the matching sources
-for FFmpeg (LGPL-2.1-or-later) and other [bundled libraries](https://github.com/Nexusov/scrcpy-seamless/blob/9970d10aae79e2ad0600ef2f3bceaa4cda60c73e/THIRD_PARTY.md).
+- **USB** — Turn on USB debugging, connect the phone and accept the prompt on it
+- **Wi-Fi** — Turn on Wireless debugging and choose **Set up Wi-Fi**.
+  If the phone remembers this PC, skip pairing. For a manual connection,
+  close the pairing dialog and use the IP and port on the main Wireless
+  debugging screen
+
+For automatic switching, save both connections in the same profile,
+select **Automatic (prefer USB)** and enable reconnect. Keep Wireless
+debugging on. Choose **Wi-Fi only** if you just want to charge the phone
+
+In **Devices**, choose **Start mirroring**. Use the same button to stop
+
+## Updating the app
+
+Check **Settings → Updates** for a new version. To update manually,
+close the app and copy the entire `data/` folder into the freshly extracted
+version. Keep your backup until you've checked your profiles and settings
+
+[Setup guide](https://github.com/Nexusov/scrcpy-seamless#connect-a-phone) ·
+[Discussions](https://github.com/Nexusov/scrcpy-seamless/discussions) ·
+[Report a problem](https://github.com/Nexusov/scrcpy-seamless/issues/new)
+
+scrcpy Seamless is an independent fork of scrcpy under Apache 2.0.
+The `.sha256` files let you check the downloads.
+[`scrcpy-seamless-2.0.0-dependency-sources.zip`](https://github.com/Nexusov/scrcpy-seamless/releases/download/v2.0.0/scrcpy-seamless-2.0.0-dependency-sources.zip) contains the matching sources
+for FFmpeg (LGPL-2.1-or-later) and other [bundled libraries](https://github.com/Nexusov/scrcpy-seamless/blob/v2.0.0/THIRD_PARTY.md)
