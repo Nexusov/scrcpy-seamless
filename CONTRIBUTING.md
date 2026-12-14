@@ -2,6 +2,9 @@
 
 Start with a focused issue or pull request describing the behavior you want to
 change. Keep unrelated cleanup separate so reviewers can assess each change.
+For 2.0, use the [portable source build](docs/development/portable-packaging.md),
+[Desktop checks](docs/development/desktop-build.md) and machine conformance
+lanes. Report sensitive issues through the [security process](SECURITY.md).
 
 ## Run the checks
 
@@ -20,6 +23,18 @@ Tests use synthetic devices, temporary files, private shortcut directories, and
 isolated instance locks. They require no phone, downloaded runtime, or GitHub
 credentials. Publication tests push only to disposable local repositories.
 GitHub Actions runs the same command on Windows for pull requests and `main`.
+
+For documentation changes, also run the local link and anchor check:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\docs-check.ps1
+```
+
+The CI documentation step runs the same command. It does not check external
+websites. For option specification or generated-output changes, also run the
+read-only SpecGen `verify` command documented in
+[option development](docs/development/options.md); CI runs it with the pinned
+.NET SDK after locked restore.
 
 ## Find the right module
 
@@ -49,8 +64,8 @@ portable ZIP creation, follow [BUILD.md](docs/BUILD.md).
 - Preserve USB, Wi-Fi, combined mode, saved settings, and old launcher compatibility.
 - Never commit `phone.json`, pairing codes, ADB keys, logs, shortcuts, local build
   configuration, downloaded dependencies, or generated ZIPs.
-- Add new runtime modules to the packager's explicit file list and validate a ZIP
-  if you change imports, wrappers, documentation paths, or package layout.
+- Verify the generated portable inventory and a ZIP when changing published
+  dependencies, runtime imports or package layout.
 
 ## Update upstream or publish
 
@@ -61,6 +76,7 @@ disconnection. Do not change the imported baseline hashes just to bypass a faile
 packaging check. Dependency changes also require updated notices and source archives.
 
 Maintainers should follow [PACKAGING.md](docs/PACKAGING.md) for provenance and the
-publication workflow. The publisher pushes `main` and then moves the existing
-release tag with a lease; uploading the portable ZIP and matching checksum remains
-a separate step. Test changes and the exact package before publishing.
+publication workflow. The legacy publisher rejects an existing release tag and
+atomically pushes `main` with a new tag; uploading the portable ZIP and matching
+checksum remains a separate step. Test changes and the exact package before
+publishing.

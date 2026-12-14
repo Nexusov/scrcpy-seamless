@@ -1,0 +1,58 @@
+{
+  "cs": {
+    "devices.live.codeVisibility.hide": "Skrýt párovací kód",
+    "devices.live.codeVisibility.show": "Zobrazit párovací kód"
+  },
+  "da": {
+    "devices.live.codeVisibility.hide": "Skjul parringskode",
+    "devices.live.codeVisibility.show": "Vis parringskode"
+  },
+  "de": {
+    "devices.live.codeVisibility.hide": "Kopplungscode ausblenden",
+    "devices.live.codeVisibility.show": "Kopplungscode anzeigen"
+  },
+  "es": {
+    "devices.live.codeVisibility.hide": "Ocultar código de vinculación",
+    "devices.live.codeVisibility.show": "Mostrar código de vinculación"
+  },
+  "fr": {
+    "devices.live.codeVisibility.hide": "Masquer le code d’association",
+    "devices.live.codeVisibility.show": "Afficher le code d’association"
+  },
+  "ja": {
+    "devices.live.codeVisibility.hide": "ペア設定コードを隠す",
+    "devices.live.codeVisibility.show": "ペア設定コードを表示"
+  },
+  "ko": {
+    "devices.live.codeVisibility.hide": "페어링 코드 숨기기",
+    "devices.live.codeVisibility.show": "페어링 코드 표시"
+  },
+  "pl": {
+    "devices.live.codeVisibility.hide": "Ukryj kod parowania",
+    "devices.live.codeVisibility.show": "Pokaż kod parowania"
+  },
+  "pt-BR": {
+    "devices.live.codeVisibility.hide": "Ocultar código de pareamento",
+    "devices.live.codeVisibility.show": "Mostrar código de pareamento"
+  },
+  "ru": {
+    "devices.live.codeVisibility.hide": "Скрыть код сопряжения",
+    "devices.live.codeVisibility.show": "Показать код сопряжения"
+  },
+  "sv": {
+    "devices.live.codeVisibility.hide": "Dölj parkopplingskoden",
+    "devices.live.codeVisibility.show": "Visa parkopplingskoden"
+  },
+  "tr": {
+    "devices.live.codeVisibility.hide": "Eşleme kodunu gizle",
+    "devices.live.codeVisibility.show": "Eşleme kodunu göster"
+  },
+  "uk": {
+    "devices.live.codeVisibility.hide": "Приховати код сполучення",
+    "devices.live.codeVisibility.show": "Показати код сполучення"
+  },
+  "zh-Hans": {
+    "devices.live.codeVisibility.hide": "隐藏配对码",
+    "devices.live.codeVisibility.show": "显示配对码"
+  }
+}

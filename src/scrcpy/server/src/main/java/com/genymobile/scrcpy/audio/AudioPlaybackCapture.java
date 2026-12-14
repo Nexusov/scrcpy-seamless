@@ -20,14 +20,20 @@ import java.nio.ByteBuffer;
 public final class AudioPlaybackCapture implements AudioCapture {
 
     private final boolean keepPlayingOnDevice;
+    private final String packageName;
+
+    private Class<?> audioPolicyClass; // android.media.audiopolicy.AudioPolicy.class
+    private Object audioPolicy; // instance of hidden class android.media.audiopolicy.AudioPolicy
 
     private AudioRecord recorder;
     private AudioRecordReader reader;
 
-    public AudioPlaybackCapture(boolean keepPlayingOnDevice) {
+    public AudioPlaybackCapture(boolean keepPlayingOnDevice, String packageName) {
         this.keepPlayingOnDevice = keepPlayingOnDevice;
+        this.packageName = packageName;
     }
 
+    @TargetApi(AndroidVersions.API_33_ANDROID_13)
     @SuppressLint("PrivateApi")
     private AudioRecord createAudioRecord() throws AudioCaptureException {
         // See <https://github.com/Genymobile/scrcpy/issues/4380>
@@ -38,24 +44,9 @@ public final class AudioPlaybackCapture implements AudioCapture {
             // AudioMixingRule.Builder audioMixingRuleBuilder = new AudioMixingRule.Builder();
             Object audioMixingRuleBuilder = audioMixingRuleBuilderClass.getConstructor().newInstance();
 
-            // audioMixingRuleBuilder.setTargetMixRole(AudioMixingRule.MIX_ROLE_PLAYERS);
-            int mixRolePlayersConstant = audioMixingRuleClass.getField("MIX_ROLE_PLAYERS").getInt(null);
-            Method setTargetMixRoleMethod = audioMixingRuleBuilderClass.getMethod("setTargetMixRole", int.class);
-            setTargetMixRoleMethod.invoke(audioMixingRuleBuilder, mixRolePlayersConstant);
-
-            AudioAttributes attributes = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build();
-
-            // audioMixingRuleBuilder.addMixRule(AudioMixingRule.RULE_MATCH_ATTRIBUTE_USAGE, attributes);
-            int ruleMatchAttributeUsageConstant = audioMixingRuleClass.getField("RULE_MATCH_ATTRIBUTE_USAGE").getInt(null);
-            Method addMixRuleMethod = audioMixingRuleBuilderClass.getMethod("addMixRule", int.class, Object.class);
-            addMixRuleMethod.invoke(audioMixingRuleBuilder, ruleMatchAttributeUsageConstant, attributes);
-
-            // AudioMixingRule audioMixingRule = builder.build();
-            Object audioMixingRule = audioMixingRuleBuilderClass.getMethod("build").invoke(audioMixingRuleBuilder);
-
-            // audioMixingRuleBuilder.voiceCommunicationCaptureAllowed(true);
-            Method voiceCommunicationCaptureAllowedMethod = audioMixingRuleBuilderClass.getMethod("voiceCommunicationCaptureAllowed", boolean.class);
-            voiceCommunicationCaptureAllowedMethod.invoke(audioMixingRuleBuilder, true);
+            Integer uid = packageName == null ? null : AudioPackage.resolveUid(packageName);
+            Object audioMixingRule = AudioPlaybackRule.build(audioMixingRuleBuilder, audioMixingRuleClass, Build.VERSION.SDK_INT,
+                    usage -> new AudioAttributes.Builder().setUsage(usage).build(), uid);
 
             Class<?> audioMixClass = Class.forName("android.media.audiopolicy.AudioMix");
             Class<?> audioMixBuilderClass = Class.forName("android.media.audiopolicy.AudioMix$Builder");
@@ -77,7 +68,7 @@ public final class AudioPlaybackCapture implements AudioCapture {
             // AudioMix audioMix = audioMixBuilder.build();
             Object audioMix = audioMixBuilderClass.getMethod("build").invoke(audioMixBuilder);
 
-            Class<?> audioPolicyClass = Class.forName("android.media.audiopolicy.AudioPolicy");
+            audioPolicyClass = Class.forName("android.media.audiopolicy.AudioPolicy");
             Class<?> audioPolicyBuilderClass = Class.forName("android.media.audiopolicy.AudioPolicy$Builder");
 
             // AudioPolicy.Builder audioPolicyBuilder = new AudioPolicy.Builder();
@@ -88,6 +79,7 @@ public final class AudioPlaybackCapture implements AudioCapture {
             addMixMethod.invoke(audioPolicyBuilder, audioMix);
 
             // AudioPolicy audioPolicy = audioPolicyBuilder.build();
+            @SuppressWarnings("checkstyle:HiddenField")
             Object audioPolicy = audioPolicyBuilderClass.getMethod("build").invoke(audioPolicyBuilder);
 
             // AudioManager.registerAudioPolicyStatic(audioPolicy);
@@ -98,11 +90,26 @@ public final class AudioPlaybackCapture implements AudioCapture {
                 throw new RuntimeException("registerAudioPolicy() returned " + result);
             }
 
-            // audioPolicy.createAudioRecordSink(audioPolicy);
-            Method createAudioRecordSinkClass = audioPolicyClass.getMethod("createAudioRecordSink", audioMixClass);
-            return (AudioRecord) createAudioRecordSinkClass.invoke(audioPolicy, audioMix);
+            // Keep the AudioPolicy instance to unregister on stop()
+            this.audioPolicy = audioPolicy;
+
+            // Package replacement during policy registration must not redirect the capture.
+            if (uid != null && AudioPackage.resolveUid(packageName) != uid) {
+                throw new IllegalStateException("Application UID changed");
+            }
+
+            Method createAudioRecordSink = audioPolicyClass.getMethod("createAudioRecordSink", audioMixClass);
+            AudioRecord sink = (AudioRecord) createAudioRecordSink.invoke(audioPolicy, audioMix);
+            if (sink == null) {
+                throw new IllegalStateException("Playback capture unavailable");
+            }
+            return sink;
         } catch (Exception e) {
-            Ln.e("Could not capture audio playback", e);
+            if (packageName != null) {
+                Ln.e("Cannot capture the selected app's audio exclusively");
+            } else {
+                Ln.e("Could not capture audio playback", e);
+            }
             throw new AudioCaptureException();
         }
     }
@@ -127,6 +134,21 @@ public final class AudioPlaybackCapture implements AudioCapture {
         if (recorder != null) {
             // Will call .stop() if necessary, without throwing an IllegalStateException
             recorder.release();
+        }
+        if (audioPolicy != null) {
+            unregisterAudioPolicy();
+        }
+    }
+
+    @SuppressLint("PrivateApi")
+    private void unregisterAudioPolicy() {
+        try {
+            // AudioManager.unregisterAudioPolicyAsyncStatic(audioPolicy);
+            Method method = AudioManager.class.getDeclaredMethod("unregisterAudioPolicyAsyncStatic", audioPolicyClass);
+            method.setAccessible(true);
+            method.invoke(null, audioPolicy);
+        } catch (ReflectiveOperationException e) {
+            Ln.e("Could not unregister audio policy", e);
         }
     }
 

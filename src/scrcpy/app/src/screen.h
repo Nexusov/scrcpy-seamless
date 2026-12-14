@@ -23,24 +23,17 @@
 #include "trait/frame_sink.h"
 #include "trait/mouse_processor.h"
 #include "util/thread.h"
+#include "video_ingress.h"
 
 #ifdef __APPLE__
 # define SC_DISPLAY_FORCE_OPENGL_CORE_PROFILE
 #endif
 
 struct sc_screen {
-    struct sc_frame_sink frame_sink; // frame sink trait
-
-#ifndef NDEBUG
-    bool open; // track the open/close state to assert correct behavior
-#endif
-
     bool video;
     bool camera;
     bool window_aspect_ratio_lock;
     bool flex_display;
-
-    struct sc_controller *controller;
 
     struct sc_screen_bg_color {
         uint8_t r;
@@ -53,10 +46,11 @@ struct sc_screen {
     struct sc_mouse_capture mc; // only used in mouse relative mode
     struct sc_fps_counter fps_counter;
 
-    struct sc_mutex mutex;
-    struct sc_frame_buffer fb; // protected by mutex
-    // When true, a frame size change must not cause the window to be resized
-    bool prevent_auto_resize; // protected by mutex
+    struct sc_video_ingress ingress;
+    struct sc_dispatcher *dispatcher; // application-owned, outlives this screen
+    sc_dispatcher_generation generation; // SDL main thread
+    bool event_watch_installed;
+    bool resize_in_progress; // reject reentrant resize effects
 
     // The initial requested window properties
     struct {
@@ -89,11 +83,14 @@ struct sc_screen {
     // rectangle of the content (excluding black borders)
     struct SDL_FRect rect;
     bool window_shown;
-
-    // only accessed from the thread calling sc_frame_sink_ops functions
-    struct sc_stream_session current_session;
+#ifdef _WIN32
+    bool tools_hidden;
+    uint64_t presented;
+    uint64_t skipped;
+#endif
 
     AVFrame *frame;
+    AVFrame *candidate_frame;
 
     bool paused;
     AVFrame *resume_frame;
@@ -105,6 +102,9 @@ struct sc_screen {
     bool disconnected;
     bool disconnect_started;
     struct sc_disconnect disconnect;
+    // Application-scoped helper borrows this stable screen until its join.
+    void *disconnect_icon; // SDL atomic pointer; at most one owned surface
+    SDL_AtomicInt disconnect_timed_out;
 
     // Track resize requests caused by frame-size changes
     struct sc_resize_tracker {
@@ -114,6 +114,8 @@ struct sc_screen {
 };
 
 struct sc_screen_params {
+    struct sc_dispatcher *dispatcher;
+    sc_dispatcher_generation generation;
     bool video;
     bool camera;
     bool flex_display;
@@ -125,9 +127,12 @@ struct sc_screen_params {
     struct sc_gamepad_processor *gp;
 
     struct sc_mouse_bindings mouse_bindings;
+    bool text_input;
     bool legacy_paste;
     bool clipboard_autosync;
+    bool clipboard_sync_on_copy;
     uint8_t shortcut_mods; // OR of enum sc_shortcut_mod values
+    const struct sc_shortcut_bindings *shortcut_bindings;
 
     const char *window_title;
     bool always_on_top;
@@ -158,6 +163,10 @@ sc_screen_init(struct sc_screen *screen, const struct sc_screen_params *params);
 void
 sc_screen_prepare_reconnect(struct sc_screen *screen);
 
+// Revoke borrowed input endpoints and frame ingress before destination stop.
+void
+sc_screen_detach(struct sc_screen *screen);
+
 // Bind a new session without recreating the SDL window.
 void
 sc_screen_rebind(struct sc_screen *screen,
@@ -171,6 +180,10 @@ sc_screen_clear_pending_frames(struct sc_screen *screen);
 // must be called before sc_screen_join()
 void
 sc_screen_interrupt(struct sc_screen *screen);
+
+/* Stop all app-owned helpers before asynchronous final presentation join. */
+void
+sc_screen_interrupt_helpers(struct sc_screen *screen);
 
 // join any inner thread
 void
@@ -190,6 +203,12 @@ sc_screen_hide_window(struct sc_screen *screen);
 // toggle the fullscreen mode
 void
 sc_screen_toggle_fullscreen(struct sc_screen *screen);
+
+#ifdef _WIN32
+/** Return an owned, opaque snapshot of the rendered window on the SDL thread. */
+SDL_Surface *
+sc_screen_capture(struct sc_screen *screen);
+#endif
 
 // resize window to optimal size (remove black borders)
 void
@@ -217,9 +236,14 @@ void
 sc_screen_handle_disconnection(struct sc_screen *screen);
 
 // convert point from window coordinates to frame coordinates
-// x and y are expressed in pixels
+// x and y are expressed in SDL window coordinates
 struct sc_point
 sc_screen_convert_window_to_frame_coords(struct sc_screen *screen,
-                                        int32_t x, int32_t y);
+                                         float x, float y);
+
+// return true if the point, expressed in SDL window coordinates, is inside the
+// content rectangle
+bool
+sc_screen_content_contains(struct sc_screen *screen, float x, float y);
 
 #endif

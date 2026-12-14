@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include "util/tick.h"
+#include "shortcut_bindings.h"
 
 enum sc_log_level {
     SC_LOG_LEVEL_VERBOSE,
@@ -43,6 +44,8 @@ enum sc_codec {
     SC_CODEC_H264,
     SC_CODEC_H265,
     SC_CODEC_AV1,
+    SC_CODEC_VP8,
+    SC_CODEC_VP9,
     SC_CODEC_OPUS,
     SC_CODEC_AAC,
     SC_CODEC_FLAC,
@@ -52,6 +55,12 @@ enum sc_codec {
 enum sc_video_source {
     SC_VIDEO_SOURCE_DISPLAY,
     SC_VIDEO_SOURCE_CAMERA,
+};
+
+enum sc_hwdec_mode {
+    SC_HWDEC_DISABLED,
+    SC_HWDEC_AUTO,
+    SC_HWDEC_D3D11VA,
 };
 
 enum sc_audio_source {
@@ -234,10 +243,14 @@ struct sc_port_range {
 
 #define SC_WINDOW_POSITION_UNDEFINED (-0x8000)
 
+struct sc_connection_launch_plan;
+
 struct scrcpy_options {
+    const struct sc_connection_launch_plan *connection_plan;
     const char *serial;
     const char *crop;
     const char *record_filename;
+    bool record_exclusive; // Application-generated recovery segment, not a CLI override.
     const char *window_title;
     const char *push_target;
     const char *render_driver;
@@ -253,6 +266,7 @@ struct scrcpy_options {
     enum sc_log_level log_level;
     enum sc_codec video_codec;
     enum sc_codec audio_codec;
+    enum sc_hwdec_mode hwdec;
     enum sc_video_source video_source;
     enum sc_audio_source audio_source;
     enum sc_record_format record_format;
@@ -265,6 +279,7 @@ struct scrcpy_options {
     uint32_t tunnel_host;
     uint16_t tunnel_port;
     uint8_t shortcut_mods; // OR of enum sc_shortcut_mod values
+    struct sc_shortcut_bindings shortcut_bindings;
     uint8_t min_size_alignment;
     uint16_t max_size;
     uint32_t video_bit_rate;
@@ -306,6 +321,7 @@ struct scrcpy_options {
     bool window_aspect_ratio_lock;
     bool window_borderless;
     bool mipmaps;
+    bool no_terminal_title;
     bool stay_awake;
     bool force_adb_forward;
     bool disable_screensaver;
@@ -313,6 +329,7 @@ struct scrcpy_options {
     bool legacy_paste;
     bool power_off_on_close;
     bool clipboard_autosync;
+    bool clipboard_sync_on_copy;
     bool downsize_on_error;
     bool tcpip;
     const char *tcpip_dst;
@@ -336,12 +353,14 @@ struct scrcpy_options {
     bool mouse_hover;
     bool audio_dup;
     const char *new_display; // [<width>x<height>][/<dpi>] parsed by the server
+    const char *vd_name;
     const char *start_app;
     bool vd_destroy_content;
     bool vd_system_decorations;
     bool camera_torch;
     bool keep_active;
     bool flex_display;
+    bool ignore_video_encoder_constraints;
 };
 
 extern const struct scrcpy_options scrcpy_options_default;

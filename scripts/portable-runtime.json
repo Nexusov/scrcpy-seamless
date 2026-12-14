@@ -1,0 +1,30 @@
+{
+  "SchemaVersion": 1,
+  "SourceBinaries": ["scrcpy.exe", "scrcpy-server"],
+  "Imports": {
+    "adb.exe": { "Archive": "platformTools", "Entry": "platform-tools/adb.exe", "Sha256": "850de62ff164027a78f23f4ff3e38b1c0b697d84b3271e72f27c345aac02bb5a" },
+    "AdbWinApi.dll": { "Archive": "platformTools", "Entry": "platform-tools/AdbWinApi.dll", "Sha256": "440711d973a1bec0aa50ba6cc9092c6b20fcc9cabbd96774630ef1eaa3f93e9f" },
+    "AdbWinUsbApi.dll": { "Archive": "platformTools", "Entry": "platform-tools/AdbWinUsbApi.dll", "Sha256": "fbdd4b8e9646df7c8bfbefae742727feb0ec23a364c33885de62dab86af902a5" },
+    "SDL3.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v5.1/SDL3.dll", "Sha256": "c9397f04d06497f6c369540e7d9c2983a0d90330cce41e83ff865272929c2d19" },
+    "avcodec-63.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v5.1/avcodec-63.dll", "Sha256": "465e451564c2ee8c657877e87dae08432d4bb6484315d8fc804cdc00bb9e0cce" },
+    "avformat-63.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v5.1/avformat-63.dll", "Sha256": "3b484c9c36b96aae5b4dff3c78989c2c54785a2f4817c3103e836d6a050813b7" },
+    "avutil-61.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v5.1/avutil-61.dll", "Sha256": "dcd1da270d5a3858fe1361a4173acd2241fd29426acec063c957145f07196983" },
+    "swresample-7.dll": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v5.1/swresample-7.dll", "Sha256": "f146320fbe04d746b61228ce78c3df3bf5739e60748bb2f87facbf85c8080f0b" },
+    "scrcpy.png": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v5.1/scrcpy.png", "Sha256": "8e8ca237898faa16014cdd118396af53405b423f3db0508c50cc3edce08eb313" },
+    "disconnected.png": { "Archive": "scrcpyRuntime", "Entry": "scrcpy-win64-v5.1/disconnected.png", "Sha256": "e394873cd3e2cc3ab0cca6212b10ed2a8a0fad11a05675c8a9fa6f26f3ae12c0" }
+  },
+  "PlatformToolsNotice": { "Entry": "platform-tools/NOTICE.txt", "Sha256": "50ba5419a9e1f9e1236dec2aabb18c0a179d225e29155567c9b0baf2fc94a302" },
+  "Notices": {
+    "Android-Platform-Tools-NOTICE.txt": "licenses/Android-Platform-Tools-NOTICE.txt",
+    "dav1d-COPYING.txt": "licenses/dav1d-COPYING.txt",
+    "FFmpeg-LGPL-2.1.txt": "licenses/FFmpeg-LGPL-2.1.txt",
+    "FFmpeg-LICENSE.md": "licenses/FFmpeg-LICENSE.md",
+    "GCC-GPL-3.0.txt": "licenses/GCC-GPL-3.0.txt",
+    "GCC-RUNTIME-EXCEPTION.txt": "licenses/GCC-RUNTIME-EXCEPTION.txt",
+    "MinGW-w64-COPYING.txt": "licenses/MinGW-w64-COPYING.txt",
+    "MinGW-w64-runtime-COPYING.txt": "licenses/MinGW-w64-runtime-COPYING.txt",
+    "SDL-LICENSE.txt": "licenses/SDL-LICENSE.txt",
+    "zlib-LICENSE.txt": "licenses/zlib-LICENSE.txt",
+    "yyjson-LICENSE.txt": "src/scrcpy/app/vendor/yyjson/LICENSE"
+  }
+}

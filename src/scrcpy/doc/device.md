@@ -80,13 +80,13 @@ scrcpy --turn-screen-off
 scrcpy -S   # short version
 ```
 
-Or by pressing <kbd>MOD</kbd>+<kbd>o</kbd> at any time (see
+Or by pressing <kbd>ALT</kbd>+<kbd>o</kbd> at any time (see
 [shortcuts](shortcuts.md)).
 
-To turn it back on, press <kbd>MOD</kbd>+<kbd>Shift</kbd>+<kbd>o</kbd>.
+To turn it back on, press <kbd>ALT</kbd>+<kbd>Shift</kbd>+<kbd>o</kbd>.
 
 On Android, the `POWER` button always turns the screen on. For convenience, if
-`POWER` is sent via _scrcpy_ (via right-click or <kbd>MOD</kbd>+<kbd>p</kbd>),
+`POWER` is sent via _scrcpy_ (via right-click or <kbd>ALT</kbd>+<kbd>p</kbd>),
 it will force to turn the screen off after a small delay (on a best effort
 basis). The physical `POWER` button will still cause the screen to be turned on.
 

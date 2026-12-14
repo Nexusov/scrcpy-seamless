@@ -1,0 +1,197 @@
+<UserControl Classes="workspace" xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
+             xmlns:views="using:ScrcpySeamless.Desktop.Views"
+             x:Class="ScrcpySeamless.Desktop.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <UserControl.Styles>
+    <Style Selector="Grid#SettingsRoot">
+      <Setter Property="Margin" Value="{DynamicResource PageInset}" />
+    </Style>
+    <Style Selector="Grid#SettingsRoot.compact">
+      <Setter Property="Margin" Value="16,8" />
+    </Style>
+    <Style Selector="Grid.compact WrapPanel#SettingsSectionNavigation Button">
+      <Setter Property="Padding" Value="8,4" />
+    </Style>
+  </UserControl.Styles>
+  <Grid Name="SettingsRoot" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8">
+    <Grid Name="SettingsHeader" Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="5">
+        <!-- The preview title must reflow before the adjacent Reset action at minimum width. -->
+        <TextBlock Name="SettingsTitle" Classes="pageTitle" Text="{Binding Title}" />
+        <TextBlock Name="SettingsSubtitle" Classes="muted" Text="{Binding Subtitle}" />
+      </StackPanel>
+      <Button Name="ResetDraftButton" Grid.Column="1" Content="{Binding ResetLabel}" Command="{Binding ResetDraftCommand}"
+              IsVisible="{Binding ShowResetDraftButton}"
+              VerticalAlignment="Bottom" AutomationProperties.AutomationId="settings.resetDraft"
+              AutomationProperties.Name="{Binding ResetLabel}" />
+    </Grid>
+    <Border Name="SettingsStatusBlock" Grid.Row="2" Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="8"
+            Padding="16,11">
+      <StackPanel Spacing="4">
+        <!-- Configuration actions apply only to the selected normal-mode data root. -->
+        <TextBlock Name="SettingsConfigurationStatus" Text="{Binding ConfigurationStatusMessage}"
+                   IsVisible="{Binding IsPersistent}" TextWrapping="NoWrap"
+                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ConfigurationStatusMessage}"
+                   AutomationProperties.HelpText="{Binding ConfigurationStatusMessage}"
+                   AutomationProperties.AutomationId="configuration.status" />
+        <WrapPanel IsVisible="{Binding IsPersistent}" ItemSpacing="8" LineSpacing="8">
+          <Button Name="ConfigurationApplyButton" Classes="primary" Content="{Binding ConfigurationApplyLabel}" Command="{Binding Configuration.ApplyCommand}"
+                  AutomationProperties.AutomationId="configuration.apply" />
+          <Button Name="ConfigurationCancelButton" Content="{Binding ConfigurationCancelLabel}" Command="{Binding Configuration.CancelCommand}"
+                  AutomationProperties.AutomationId="configuration.cancel" />
+          <Button Content="{Binding ConfigurationReloadLabel}" Command="{Binding Configuration.ReloadCommand}"
+                  AutomationProperties.AutomationId="configuration.reload" />
+        </WrapPanel>
+        <WrapPanel IsVisible="{Binding IsPersistent}" ItemSpacing="8" LineSpacing="8">
+          <Button Content="{Binding MigrationPrepareLabel}" Command="{Binding Configuration.PrepareMigrationCommand}"
+                  IsVisible="{Binding Configuration.CanPrepareMigration}"
+                  AutomationProperties.AutomationId="configuration.migration.prepare" />
+          <TextBlock Text="{Binding MigrationSummaryMessage}" IsVisible="{Binding Configuration.HasPreparedMigration}"
+                     TextWrapping="Wrap" VerticalAlignment="Center" />
+          <Button Content="{Binding MigrationCommitLabel}" Command="{Binding Configuration.CommitMigrationCommand}"
+                  IsVisible="{Binding Configuration.HasPreparedMigration}"
+                  AutomationProperties.AutomationId="configuration.migration.commit" />
+          <Button Content="{Binding MigrationCancelLabel}" Command="{Binding Configuration.CancelMigrationCommand}"
+                  IsVisible="{Binding Configuration.HasPreparedMigration}"
+                  AutomationProperties.AutomationId="configuration.migration.cancel" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+    <!-- Compact normal-mode actions preserve an option viewport at enlarged laptop metrics. -->
+    <Border Name="CompactSettingsToolbar" Grid.Row="2" IsVisible="False"
+            Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="8" Padding="8">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+          <Button Name="CompactConfigurationApplyButton" Classes="primary" Content="{Binding ConfigurationApplyLabel}" Command="{Binding Configuration.ApplyCommand}"
+                  AutomationProperties.AutomationId="configuration.compactApply" />
+          <Button Name="CompactConfigurationCancelButton" Content="{Binding ConfigurationCancelLabel}" Command="{Binding Configuration.CancelCommand}"
+                  AutomationProperties.AutomationId="configuration.compactCancel" />
+        </StackPanel>
+        <Expander Grid.Column="1" Name="CompactSettingsMoreActions" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="configuration.compactMore"
+                  AutomationProperties.HelpText="{Binding ConfigurationStatusMessage}">
+          <Expander.Header>
+            <TextBlock Text="{Binding ConfigurationStatusMessage}" TextWrapping="NoWrap"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding ConfigurationStatusMessage}"
+                       AutomationProperties.AutomationId="configuration.compactStatus" />
+          </Expander.Header>
+          <ScrollViewer MaxHeight="64" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="4">
+              <WrapPanel ItemSpacing="6">
+                <Button Content="{Binding ConfigurationReloadLabel}" Command="{Binding Configuration.ReloadCommand}"
+                        AutomationProperties.AutomationId="configuration.compactReload" />
+                <Button Command="{Binding Configuration.PrepareMigrationCommand}"
+                        IsVisible="{Binding Configuration.CanPrepareMigration}"
+                        AutomationProperties.AutomationId="configuration.compactMigration">
+                  <TextBlock Text="{Binding MigrationPrepareLabel}" TextWrapping="Wrap" />
+                </Button>
+              </WrapPanel>
+              <TextBlock Text="{Binding ConfigurationStatusMessage}" TextWrapping="Wrap" />
+              <WrapPanel IsVisible="{Binding Configuration.HasPreparedMigration}" ItemSpacing="6">
+                <TextBlock Text="{Binding MigrationSummaryMessage}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           ToolTip.Tip="{Binding MigrationSummaryMessage}" />
+                <Button Command="{Binding Configuration.CommitMigrationCommand}"
+                        AutomationProperties.AutomationId="configuration.compactMigrationCommit">
+                  <TextBlock Text="{Binding MigrationCommitLabel}" TextWrapping="Wrap" />
+                </Button>
+                <Button Command="{Binding Configuration.CancelMigrationCommand}"
+                        AutomationProperties.AutomationId="configuration.compactMigrationCancel">
+                  <TextBlock Text="{Binding MigrationCancelLabel}" TextWrapping="Wrap" />
+                </Button>
+              </WrapPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Expander>
+      </Grid>
+    </Border>
+    <WrapPanel Name="SettingsSectionNavigation" Grid.Row="1" ItemSpacing="6" LineSpacing="6">
+      <Button Classes="nav" Classes.active="{Binding IsMirroringSection}" Content="{Binding MirroringSectionLabel}"
+              Command="{Binding ShowMirroringCommand}" AutomationProperties.AutomationId="settings.section.mirroring"
+              AutomationProperties.Name="{Binding MirroringSectionLabel}" />
+      <Button Classes="nav" Classes.active="{Binding IsDesktopSection}" Content="{Binding DesktopSectionLabel}"
+              IsVisible="{Binding IsPersistent}" Command="{Binding ShowDesktopCommand}"
+              AutomationProperties.AutomationId="settings.section.desktop"
+              AutomationProperties.Name="{Binding DesktopSectionLabel}" />
+      <Button Classes="nav" Classes.active="{Binding IsShortcutsSection}" Content="{Binding ShortcutsSectionLabel}"
+              Command="{Binding ShowShortcutsCommand}" AutomationProperties.AutomationId="settings.section.shortcuts"
+              AutomationProperties.Name="{Binding ShortcutsSectionLabel}" />
+      <Button Classes="nav" Classes.active="{Binding IsUpdatesSection}" Content="{Binding UpdatesSectionLabel}"
+              IsVisible="{Binding HasReleaseChecks}" Command="{Binding ShowUpdatesCommand}"
+              AutomationProperties.AutomationId="settings.section.updates"
+              AutomationProperties.Name="{Binding UpdatesSectionLabel}" />
+    </WrapPanel>
+    <Grid Name="SettingsColumns" Grid.Row="3" ColumnDefinitions="160,*" ColumnSpacing="18"
+          IsVisible="{Binding IsMirroringSection}" IsEnabled="{Binding IsOptionEditorAvailable}">
+      <Grid Name="CategoryNavigation" Grid.Column="0" RowDefinitions="Auto,*" RowSpacing="8">
+        <TextBlock Grid.Row="0" Text="{Binding CategoriesLabel}" Classes="eyebrow" />
+        <ListBox Name="CategoryList" Classes="categories" ItemsSource="{Binding Categories}"
+                 Grid.Row="1"
+                 SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+                 AutomationProperties.AutomationId="settings.categories"
+                 AutomationProperties.Name="{Binding CategoriesLabel}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:SettingsCategory">
+              <TextBlock Text="{Binding Label}" Margin="6,4" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+      <ComboBox Name="CompactCategoryPicker" Grid.Column="0" IsVisible="False"
+                ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+                AutomationProperties.AutomationId="settings.compactCategories"
+                AutomationProperties.Name="{Binding CategoriesLabel}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:SettingsCategory">
+            <TextBlock Text="{Binding Label}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <Grid Name="SettingsResults" Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="12">
+        <Grid RowDefinitions="Auto,Auto" RowSpacing="4">
+          <TextBox Name="OptionSearch" Grid.Row="0" Text="{Binding SearchText, Mode=TwoWay}"
+                   PlaceholderText="{Binding SearchWatermark}"
+                   AutomationProperties.AutomationId="settings.search"
+                   AutomationProperties.Name="{Binding SearchLabel}" />
+          <TextBlock Name="SettingsShortcutHelp" Grid.Row="1" Text="{Binding ShortcutHelp}" Classes="muted" />
+        </Grid>
+        <ScrollViewer Name="OptionScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="12">
+            <ItemsControl ItemsSource="{Binding UnsupportedOverrides}" IsVisible="{Binding !!UnsupportedOverrides.Count}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:UnsupportedOverride">
+                  <Button Command="{Binding RemoveCommand}" AutomationProperties.Name="{Binding RemoveLabel}"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6">
+                    <TextBlock Text="{Binding RemoveLabel}" TextWrapping="Wrap" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding EmptyLabel}" IsVisible="{Binding HasNoResults}"
+                       Classes="muted" Margin="8,16" />
+            <ItemsControl Name="OptionCards" ItemsSource="{Binding VisibleRows}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <VirtualizingStackPanel CacheLength="0.5" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:OptionRowViewModel">
+                  <views:OptionRowView />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Grid>
+    <ContentControl Grid.Row="3" Content="{Binding Preferences}"
+                    IsVisible="{Binding IsDesktopSection}" />
+    <views:ShortcutsReferenceView Grid.Row="3" DataContext="{Binding}"
+                                  IsVisible="{Binding IsShortcutsSection}" />
+    <ScrollViewer Grid.Row="3" IsVisible="{Binding IsUpdatesSection}" HorizontalScrollBarVisibility="Disabled">
+      <views:ReleaseCheckView DataContext="{Binding Releases}" />
+    </ScrollViewer>
+  </Grid>
+</UserControl>

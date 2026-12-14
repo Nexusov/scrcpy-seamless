@@ -7,7 +7,8 @@
 
 #include "trait/packet_sink.h"
 
-#define SC_PACKET_SOURCE_MAX_SINKS 2
+// Decoder, invocation recorder and optional in-window recorder.
+#define SC_PACKET_SOURCE_MAX_SINKS 3
 
 /**
  * Packet source trait

@@ -7,6 +7,12 @@ $repositoryDirectory = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'provenance.ps1')
 $manifestPath = Join-Path $repositoryDirectory 'release-manifest.json'
 $releaseManifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+$mesonBuild = Get-Content -LiteralPath (Join-Path $repositoryDirectory 'src/scrcpy/meson.build') -Raw
+$nativeVersion = [regex]::Match($mesonBuild, "version:\s*'(?<Version>\d+\.\d+(?:\.\d+)?)'").Groups['Version'].Value
+
+if (-not $nativeVersion -or $releaseManifest.Upstream -cne "scrcpy $nativeVersion") {
+    throw 'The frozen 1.x release requires its matching native and launcher source checkout. Use the 2.0 portable staging tools for the current checkout.'
+}
 
 if (-not $RuntimeDirectory) {
     $RuntimeDirectory = Join-Path $repositoryDirectory 'outputs\scrcpy-seamless'

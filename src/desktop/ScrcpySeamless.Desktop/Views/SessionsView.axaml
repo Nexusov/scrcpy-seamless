@@ -1,0 +1,52 @@
+<UserControl Classes="workspace" xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
+             x:Class="ScrcpySeamless.Desktop.Views.SessionsView"
+             x:DataType="vm:SessionsWorkspaceViewModel">
+  <Grid>
+    <ScrollViewer Name="SessionDetails" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="{DynamicResource PageInset}" Spacing="{DynamicResource SectionGap}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBlock Classes="pageTitle" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+          <Button Grid.Column="1" Name="OpenGrid" Content="{Binding GridLabel}" Click="OpenGridClicked"
+                  AutomationProperties.AutomationId="sessions.grid" />
+        </Grid>
+        <TextBlock Classes="muted" Text="{Binding Description}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding SelectionLabel}" IsVisible="{Binding !!Entries.Count}" />
+        <WrapPanel ItemSpacing="8" LineSpacing="8">
+          <ComboBox ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedSession, Mode=TwoWay}"
+                    MinWidth="170" MaxWidth="320" IsVisible="{Binding !!Entries.Count}"
+                    AutomationProperties.Name="{Binding SelectionLabel}" AutomationProperties.AutomationId="sessions.selection">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DeviceSessionViewModel">
+                <TextBlock Text="{Binding SessionLabel}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SessionLabel}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Button Classes.primary="{Binding !Entries.Count}" Content="{Binding NewLabel}" Command="{Binding NewSessionCommand}" IsEnabled="{Binding CanAdd}"
+                  AutomationProperties.AutomationId="sessions.new" />
+          <Button Content="{Binding RemoveLabel}" Command="{Binding RemoveSessionCommand}" IsEnabled="{Binding CanRemove}"
+                  IsVisible="{Binding !!Entries.Count}"
+                  AutomationProperties.AutomationId="sessions.remove" />
+        </WrapPanel>
+        <TextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" TextWrapping="Wrap" />
+        <Button Content="{Binding SelectedSession.FocusLabel}" Command="{Binding SelectedSession.FocusCommand}"
+                IsVisible="{Binding SelectedSession.HasOwnedSession}" IsEnabled="{Binding SelectedSession.CanFocus}"
+                AutomationProperties.AutomationId="devices.focusMirror" />
+        <ContentControl Content="{Binding SelectedSession}" />
+      </StackPanel>
+    </ScrollViewer>
+    <Grid Name="Gallery" IsVisible="False" RowDefinitions="Auto,Auto,*"
+          Margin="{DynamicResource PageInset}" RowSpacing="10">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Classes="pageTitle" Text="{Binding GridLabel}" TextTrimming="CharacterEllipsis" />
+        <Button Name="CloseGrid" Grid.Column="1" Content="{Binding DetailsLabel}" Click="CloseGridClicked"
+                AutomationProperties.AutomationId="sessions.grid.close" />
+      </Grid>
+      <TextBlock Grid.Row="1" Text="{Binding GridHint}" TextWrapping="Wrap" Classes="muted" />
+      <UniformGrid Name="Tiles" Grid.Row="2" />
+      <TextBlock Name="EmptyGrid" Grid.Row="2" Text="{Binding GridEmpty}" Classes="muted"
+                 VerticalAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap" />
+    </Grid>
+  </Grid>
+</UserControl>

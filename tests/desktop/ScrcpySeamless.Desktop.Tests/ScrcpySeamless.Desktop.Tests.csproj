@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+    <PackageReference Include="Avalonia.Headless.XUnit" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/desktop/ScrcpySeamless.Desktop/ScrcpySeamless.Desktop.csproj" />
+    <ProjectReference Include="../../../src/desktop/ScrcpySeamless.Infrastructure/ScrcpySeamless.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

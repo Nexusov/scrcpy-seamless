@@ -111,6 +111,10 @@ sc_server_get_codec_name(enum sc_codec codec) {
             return "h265";
         case SC_CODEC_AV1:
             return "av1";
+        case SC_CODEC_VP8:
+            return "vp8";
+        case SC_CODEC_VP9:
+            return "vp9";
         case SC_CODEC_OPUS:
             return "opus";
         case SC_CODEC_AAC:
@@ -291,7 +295,12 @@ execute_server(struct sc_server *server,
     }
     // If audio is enabled, an "auto" audio source must have been resolved
     assert(params->audio_source != SC_AUDIO_SOURCE_AUTO || !params->audio);
-    if (params->audio_source != SC_AUDIO_SOURCE_OUTPUT && params->audio) {
+    if (params->audio_package) {
+        // An older server must reject this source rather than ignore a filter.
+        assert(params->audio && params->audio_source == SC_AUDIO_SOURCE_PLAYBACK);
+        VALIDATE_STRING(params->audio_package);
+        ADD_PARAM("audio_source=playback:%s", params->audio_package);
+    } else if (params->audio_source != SC_AUDIO_SOURCE_OUTPUT && params->audio) {
         ADD_PARAM("audio_source=%s",
                   sc_server_get_audio_source_name(params->audio_source));
     }
@@ -420,6 +429,9 @@ execute_server(struct sc_server *server,
     if (params->flex_display) {
         ADD_PARAM("flex_display=true");
     }
+    if (params->ignore_video_encoder_constraints) {
+        ADD_PARAM("ignore_video_encoder_constraints=true");
+    }
     if (params->display_ime_policy != SC_DISPLAY_IME_POLICY_UNDEFINED) {
         ADD_PARAM("display_ime_policy=%s",
             sc_server_get_display_ime_policy_name(params->display_ime_policy));
@@ -429,6 +441,10 @@ execute_server(struct sc_server *server,
     }
     if (!params->vd_system_decorations) {
         ADD_PARAM("vd_system_decorations=false");
+    }
+    if (params->vd_name) {
+        VALIDATE_STRING(params->vd_name);
+        ADD_PARAM("vd_name=%s", params->vd_name);
     }
     if (params->keep_active) {
         ADD_PARAM("keep_active=true");
@@ -958,6 +974,7 @@ run_server(void *data) {
     struct sc_server *server = data;
 
     const struct sc_server_params *params = &server->params;
+    server->failure = SC_SERVER_FAILURE_START;
 
     // Execute "adb start-server" before "adb devices" so that daemon starting
     // output/errors is correctly printed in the console ("adb devices" output
@@ -966,19 +983,6 @@ run_server(void *data) {
     if (!ok) {
         LOGE("Could not start adb server");
         goto error_connection_failed;
-    }
-
-    // Re-resolve the paired mDNS service before reconnecting to Wi-Fi.
-    const char *reconnect_serial = getenv("SCRCPY_RECONNECT_SERIAL");
-    bool reconnect_requested = reconnect_serial && params->req_serial
-                           && !strcmp(reconnect_serial, params->req_serial);
-
-    if (reconnect_requested) {
-        ok = sc_adb_connect(&server->intr, reconnect_serial, SC_ADB_SILENT);
-
-        if (!ok) {
-            goto error_connection_failed;
-        }
     }
 
     // params->tcpip_dst implies params->tcpip
@@ -1008,19 +1012,12 @@ run_server(void *data) {
         } else if (params->select_tcpip) {
             selector.type = SC_ADB_DEVICE_SELECT_TCPIP;
         } else {
-            // No explicit selection, check $ANDROID_SERIAL
-            const char *env_serial = getenv("ANDROID_SERIAL");
-            if (env_serial) {
-                LOGI("Using ANDROID_SERIAL: %s", env_serial);
-                selector.type = SC_ADB_DEVICE_SELECT_SERIAL;
-                selector.serial = env_serial;
-            } else {
-                selector.type = SC_ADB_DEVICE_SELECT_ALL;
-            }
+            selector.type = SC_ADB_DEVICE_SELECT_ALL;
         }
         struct sc_adb_device device;
         ok = sc_adb_select_device(&server->intr, &selector, 0, &device);
         if (!ok) {
+            server->failure = SC_SERVER_FAILURE_TRANSIENT_CONNECTION;
             goto error_connection_failed;
         }
 
@@ -1049,6 +1046,7 @@ run_server(void *data) {
         }
         ok = sc_server_configure_tcpip_known_address(server, tcpip_dst, plus);
         if (!ok) {
+            server->failure = SC_SERVER_FAILURE_TRANSIENT_CONNECTION;
             goto error_connection_failed;
         }
     }
@@ -1069,8 +1067,15 @@ run_server(void *data) {
         if (pid == SC_PROCESS_NONE) {
             goto error_connection_failed;
         }
-        sc_process_wait(pid, NULL); // ignore exit code
-        sc_process_close(pid);
+        sc_exit_code exit_code = sc_process_wait(pid, true);
+        if (exit_code) {
+            if (exit_code != SC_EXIT_CODE_NONE) {
+                LOGE("Server returned with value %" SC_PRIexitcode, exit_code);
+            } else {
+                LOGE("Server exited unexpectedly");
+            }
+            goto error_connection_failed;
+        }
         // Wake up await_for_server()
         server->cbs->on_connected(server, server->cbs_userdata);
         return 0;
@@ -1117,9 +1122,9 @@ run_server(void *data) {
     // The tunnel is always closed by server_connect_to()
     if (!ok) {
         sc_process_terminate(pid);
-        sc_process_wait(pid, true); // ignore exit code
         sc_process_observer_join(&observer);
         sc_process_observer_destroy(&observer);
+        sc_process_close(pid);
         goto error_connection_failed;
     }
 

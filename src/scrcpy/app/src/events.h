@@ -21,6 +21,12 @@ enum {
     SC_EVENT_AOA_OPEN_ERROR,
     SC_EVENT_DISCONNECTED_ICON_LOADED,
     SC_EVENT_DISCONNECTED_TIMEOUT,
+    // Application-owned wakeups must survive the legacy session event flush.
+    SC_EVENT_DISPATCHER_WAKEUP,
+    // Fixed owner latches use value-scoped FIFO wakeups, never owner pointers.
+    SC_EVENT_SESSION_NOTIFICATION,
+    SC_EVENT_SERVER_TRANSIENT_FAILURE,
+    SC_EVENT_PROTOCOL_ERROR,
 };
 
 bool
@@ -29,23 +35,12 @@ sc_push_event_impl(uint32_t type, void *ptr, const char *name);
 #define sc_push_event(TYPE) sc_push_event_impl(TYPE, NULL, # TYPE)
 #define sc_push_event_with_data(TYPE, PTR) sc_push_event_impl(TYPE, PTR, # TYPE)
 
-typedef SDL_MainThreadCallback sc_runnable_fn;
-
 bool
-sc_main_thread_init(void);
+sc_dequeue_event(uint32_t type, SDL_Event *event);
 
+#ifdef _WIN32
 void
-sc_main_thread_destroy(void);
-
-bool
-sc_run_on_main_thread(sc_runnable_fn run, void *userdata, bool wait_complete);
-
-// Resume callbacks after all previous session threads have joined.
-void
-sc_main_thread_resume(void);
-
-// Reject new runnables after this call
-void
-sc_main_thread_stop(void);
+sc_set_windows_ctrl_c_handler(void);
+#endif
 
 #endif

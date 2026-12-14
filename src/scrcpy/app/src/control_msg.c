@@ -189,6 +189,15 @@ sc_control_msg_serialize(const struct sc_control_msg *msg, uint8_t *buf) {
             sc_write16be(&buf[1], msg->resize_display.width);
             sc_write16be(&buf[3], msg->resize_display.height);
             return 5;
+        case SC_CONTROL_MSG_TYPE_SCAN_FILE: {
+            const char *path = msg->scan_file.path;
+            if (!path || !*path || strlen(path) > SC_CONTROL_MSG_SCAN_FILE_PATH_MAX_LENGTH) {
+                LOGW("Invalid media scan path length");
+                return 0;
+            }
+            return 1 + write_string(&buf[1], path,
+                                    SC_CONTROL_MSG_SCAN_FILE_PATH_MAX_LENGTH);
+        }
         case SC_CONTROL_MSG_TYPE_EXPAND_NOTIFICATION_PANEL:
         case SC_CONTROL_MSG_TYPE_EXPAND_SETTINGS_PANEL:
         case SC_CONTROL_MSG_TYPE_COLLAPSE_PANELS:
@@ -209,6 +218,9 @@ void
 sc_control_msg_log(const struct sc_control_msg *msg) {
 #define LOG_CMSG(fmt, ...) LOGV("input: " fmt, ## __VA_ARGS__)
     switch (msg->type) {
+        case SC_CONTROL_MSG_TYPE_SCAN_FILE:
+            LOG_CMSG("scan transferred media");
+            break;
         case SC_CONTROL_MSG_TYPE_INJECT_KEYCODE:
             LOG_CMSG("key %-4s code=%d repeat=%" PRIu32 " meta=%06lx",
                      KEYEVENT_ACTION_LABEL(msg->inject_keycode.action),
@@ -368,6 +380,9 @@ sc_control_msg_destroy(struct sc_control_msg *msg) {
             break;
         case SC_CONTROL_MSG_TYPE_START_APP:
             free(msg->start_app.name);
+            break;
+        case SC_CONTROL_MSG_TYPE_SCAN_FILE:
+            free(msg->scan_file.path);
             break;
         default:
             // do nothing

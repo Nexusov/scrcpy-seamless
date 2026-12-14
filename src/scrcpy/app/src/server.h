@@ -26,6 +26,7 @@ struct sc_server_params {
     enum sc_codec audio_codec;
     enum sc_video_source video_source;
     enum sc_audio_source audio_source;
+    const char *audio_package; // borrowed from the invocation, NULL for an unfiltered source
     enum sc_camera_facing camera_facing;
     const char *crop;
     const char *video_codec_options;
@@ -52,6 +53,7 @@ struct sc_server_params {
     bool control;
     uint32_t display_id;
     const char *new_display;
+    const char *vd_name;
     enum sc_display_ime_policy display_ime_policy;
     bool video;
     bool audio;
@@ -75,7 +77,13 @@ struct sc_server_params {
     bool vd_system_decorations;
     bool keep_active;
     bool flex_display;
+    bool ignore_video_encoder_constraints;
     uint8_t list;
+};
+
+enum sc_server_failure {
+    SC_SERVER_FAILURE_START,
+    SC_SERVER_FAILURE_TRANSIENT_CONNECTION,
 };
 
 struct sc_server {
@@ -83,6 +91,8 @@ struct sc_server {
     struct sc_server_params params;
     char *serial;
     char *device_socket_name;
+    /* Written by the worker before publishing its failed-connection callback. */
+    enum sc_server_failure failure;
 
     sc_thread thread;
     struct sc_server_info info; // initialized once connected
