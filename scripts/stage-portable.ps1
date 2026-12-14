@@ -188,9 +188,14 @@ try {
     $readme = @"
 # scrcpy Seamless $Version
 
-Extract the complete ZIP to a folder on Windows x64. Open ScrcpySeamless.Desktop.exe
-from the extracted directory. Keep runtime and the Desktop libraries beside it.
-The app includes its .NET runtime. Device discovery and mirroring require a user action.
+Extract the complete ZIP to a new, writable folder on Windows x64.
+Open ScrcpySeamless.Desktop.exe. Leave the runtime folder and libraries beside it.
+Desktop looks for your phone at startup. Choose Start mirroring when you're ready.
+
+For USB, enable USB debugging and accept the prompt on the phone.
+For Wi-Fi, turn on Wireless debugging and choose Set up Wi-Fi in Desktop.
+Pair once using a QR code or a six-digit code. If asked for a connection address,
+use the IP and port on the main Wireless debugging screen after closing the pairing dialog.
 
 Use Devices > Troubleshoot connection to review a device and profile. During an active
 controllable session, copied PC text can reach connected phones even in the

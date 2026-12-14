@@ -7,7 +7,7 @@ same clean Git commit. Device and interactive acceptance are separate checks.
 
 ## Update a portable installation
 
-Choose **Update available**, then **Install and restart**. The app stages and
+Choose **Update available**, then **Install and restart app**. The app stages and
 verifies the complete new package. If there are unsaved edits, its usual close
 dialog asks whether to save them. After active sessions settle and the original
 Desktop process exits, a Windows helper copies `data/`, swaps the package into
