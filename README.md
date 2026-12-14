@@ -4,9 +4,9 @@ Mirror and control your Android phone from Windows. Unplug the USB cable and
 the mirror can reconnect over Wi-Fi in the same window. Plug it back in and
 the app switches back to USB once the connection is stable
 
-**[Download for Windows x64](https://github.com/Nexusov/scrcpy-seamless/releases)** · [Discussions](https://github.com/Nexusov/scrcpy-seamless/discussions) · [New issue](https://github.com/Nexusov/scrcpy-seamless/issues/new) · [Report a bug][bug-report] · [Build from source](docs/development/portable-packaging.md)
+**[Download for Windows x64](https://github.com/Nexusov/scrcpy-seamless/releases)** · [Discussions](https://github.com/Nexusov/scrcpy-seamless/discussions) · [New issue](https://github.com/Nexusov/scrcpy-seamless/issues/new/choose) · [Report a bug][bug-report] · [Build from source](docs/development/portable-packaging.md)
 
-[bug-report]: https://github.com/Nexusov/scrcpy-seamless/issues/new?title=%5BBug%5D%20&body=**What%20happened%3F**%0A%0A%0A**What%20did%20you%20expect%3F**%0A%0A%0A**Steps%20to%20reproduce**%0A%0A1.%20%0A%0A**Setup**%0A%0A-%20scrcpy%20Seamless%20version%3A%20%0A-%20Windows%20version%3A%20%0A-%20Android%20version%3A%20%0A-%20Connection%20(USB%20or%20Wi-Fi)%3A%20%0A%0A%3C!--%20Remove%20pairing%20codes%2C%20IP%20addresses%2C%20serial%20numbers%20and%20personal%20data%20before%20posting.%20--%3E
+[bug-report]: https://github.com/Nexusov/scrcpy-seamless/issues/new?template=bug_report.yml
 
 ## Table of contents
 

@@ -1,7 +1,12 @@
 # Contributing
 
-Start with a focused issue or pull request describing the behavior you want to
-change. Keep unrelated cleanup separate so reviewers can assess each change.
+Please follow the [code of conduct](CODE_OF_CONDUCT.md).
+Use [Discussions](https://github.com/Nexusov/scrcpy-seamless/discussions) for
+questions and early ideas. To report a bug, [describe an accessibility
+barrier](ACCESSIBILITY.md#report-a-barrier) or request a feature, choose an
+[issue template](https://github.com/Nexusov/scrcpy-seamless/issues/new/choose).
+
+Keep pull requests focused so reviewers can assess each change.
 For 2.0, use the [portable source build](docs/development/portable-packaging.md),
 [Desktop checks](docs/development/desktop-build.md) and machine conformance
 lanes. Report sensitive issues through the [security process](SECURITY.md).

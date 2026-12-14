@@ -1,0 +1,43 @@
+name: Bug report
+description: Tell us what went wrong and how to reproduce it.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Remove pairing codes, IP addresses, device serials,
+        personal paths and clipboard contents. Avoid posting raw logs or profiles.
+        [Report security vulnerabilities privately](https://github.com/Nexusov/scrcpy-seamless/security/advisories/new).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include what you expected and any error message you can safely share.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do just before it happened?
+      placeholder: |
+        1. Started mirroring over USB
+        2. Unplugged the cable while Wi-Fi was connected
+  - type: input
+    id: version
+    attributes:
+      label: scrcpy Seamless version
+      description: If the app won't open, check the name of the ZIP you downloaded.
+  - type: input
+    id: platform
+    attributes:
+      label: Windows and Android versions
+      placeholder: Windows 11, Android 15
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      options:
+        - USB
+        - Wi-Fi
+        - Switching between USB and Wi-Fi
+        - Not connected or not relevant
