@@ -135,6 +135,11 @@ public sealed partial class DeviceSessionViewModelTests
             runner.Rows += CardRunner.Wireless;
             devices.RefreshCommand.Execute(null);
             window.UpdateLayout();
+            var switchPhone = Assert.IsType<ToggleButton>(Item("devices.switchPhone"));
+            Assert.True(switchPhone.Focus(NavigationMethod.Tab));
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.UpdateLayout();
             Assert.True(Item("devices.observedSelection").IsEffectivelyVisible);
             Assert.Equal(2, Assert.Single(devices.PhoneCards).Connections.Count);
             Assert.Null(host.Request);
@@ -147,9 +152,9 @@ public sealed partial class DeviceSessionViewModelTests
     }
 
     [AvaloniaTheory]
-    [InlineData(980, true)]
-    [InlineData(420, false)]
-    public async Task ReadyPhoneOffersModesAndExplicitAppPicker(int width, bool wide)
+    [InlineData(980)]
+    [InlineData(420)]
+    public async Task ReadyPhoneOffersModesAndExplicitAppPicker(int width)
     {
         using Fixture fixture = new();
         var (composition, runner, host) = await CreatePhoneCardsAsync(fixture);
@@ -167,18 +172,41 @@ public sealed partial class DeviceSessionViewModelTests
                 control => AutomationProperties.GetAutomationId(control) == id);
 
             window.UpdateLayout();
-            var modes = Assert.IsType<ListBox>(Item("launch.modes"));
-            Assert.True(modes.IsEffectivelyVisible);
-            Assert.Equal(4, modes.ItemCount);
-            Assert.Equal(0, modes.SelectedIndex);
-            var cards = modes.GetVisualDescendants().OfType<ListBoxItem>().ToArray();
-            Assert.Equal(wide ? 1 : 2, cards.Select(card => card.Bounds.Y).Distinct().Count());
             var mirror = Item("devices.mirror");
             var summary = Item("devices.phoneSummary");
-            Assert.Equal(wide, mirror.TranslatePoint(default, window)!.Value.Y <
+            Assert.True(mirror.TranslatePoint(default, window)!.Value.Y >=
                 summary.TranslatePoint(new(0, summary.Bounds.Height), window)!.Value.Y);
-            modes.SelectedIndex = 1;
+            Assert.InRange(mirror.TranslatePoint(new(mirror.Bounds.Width / 2, 0), window)!.Value.X,
+                width / 2.0 - 10, width / 2.0 + 10);
+            var sound = Assert.IsType<ToggleButton>(Item("launch.sound"));
+            Assert.True(sound.IsChecked);
+            Assert.True(sound.Focus(NavigationMethod.Tab));
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Assert.False(sound.IsChecked);
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Assert.True(sound.IsChecked);
+            var modePicker = Assert.IsType<Button>(Item("launch.modePicker"));
+            Assert.True(modePicker.Focus(NavigationMethod.Tab));
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Dispatcher.UIThread.RunJobs();
+            var menu = Assert.IsType<Flyout>(modePicker.Flyout);
+            Assert.True(menu.IsOpen);
+            var menuContent = Assert.IsType<StackPanel>(menu.Content);
+            var modes = Assert.Single(menuContent.GetVisualDescendants().OfType<ListBox>());
+            Assert.Equal(4, modes.ItemCount);
+            Assert.Equal(0, modes.SelectedIndex);
+            Assert.True(modes.ContainerFromIndex(0)!.Focus(NavigationMethod.Tab));
+            window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(menu.IsOpen);
             Assert.Equal(1, tools.Preset);
+            modePicker.Flyout!.ShowAt(modePicker);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, modes.SelectedIndex);
+            menu.Hide();
             var picker = Assert.IsType<Button>(Item("launch.choose"));
             Assert.True(picker.Focus(NavigationMethod.Tab));
             Assert.Empty(catalog.Commands);
@@ -217,7 +245,13 @@ public sealed partial class DeviceSessionViewModelTests
             Assert.False(flyout.IsOpen);
             Assert.Equal("Музыка", tools.TargetLabel);
             tools.Clear.Execute(null);
+            Assert.Equal(0, tools.Preset);
+            Assert.True(modePicker.Focus(NavigationMethod.Tab));
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(menu.IsOpen);
             Assert.Equal(0, modes.SelectedIndex);
+            menu.Hide();
             Assert.False(Item("launch.audio").IsEffectivelyVisible);
             Assert.False(composition.HasDirtyGroups);
             Assert.Equal(0, host.Starts);
@@ -725,9 +759,12 @@ public sealed partial class DeviceSessionViewModelTests
             Assert.Equal(2, routes.Length);
             Assert.True(routes[0].Focus());
             Assert.InRange(routes[0].Bounds.Width, 30, width);
-            routes[0].Command!.Execute(null);
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
-            Assert.True(routes[0].IsFocused);
+            Assert.False(routes[0].IsEffectivelyVisible);
+            Assert.True(Assert.Single(window.GetVisualDescendants().OfType<Button>(),
+                button => AutomationProperties.GetAutomationId(button) == "devices.mirror").IsFocused);
             devices.WatchUsb = true;
             Assert.True(devices.WatchUsb);
             composition.Configuration.Reconnect = !composition.Configuration.Reconnect;

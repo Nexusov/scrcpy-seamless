@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using ScrcpySeamless.Core;
 using ScrcpySeamless.Core.Adb;
 using ScrcpySeamless.Infrastructure.Configuration;
 
@@ -30,10 +31,27 @@ public sealed partial class DevicesViewModel
         private set => SetProperty(ref savePhoneError, value);
     }
 
-    public bool ShowHeaderRefresh => IsLiveEnabled && IsWirelessSetupClosed && HasReadyDevice;
-    public bool ShowDiscoveryCard => IsLiveEnabled && (IsWirelessSetupOpen
-        ? HasObservedDevices || HasRunningMirror || DiscoveryState == LiveDiscoveryState.Error
-        : !HasReadyDevice || ObservedDevices.Count != 1 || SessionActions?.ShowPhoneSummary != true);
+    private bool choosingPhone;
+
+    public bool ChoosingPhone
+    {
+        get => choosingPhone;
+        set
+        {
+            if (SetProperty(ref choosingPhone, value))
+            {
+                OnPropertyChanged(nameof(ShowDiscoveryCard));
+            }
+        }
+    }
+
+    public string SwitchPhoneLabel => text.Get("devices.flow.switchPhone");
+    public string? LaunchLockedLabel => HasRunningMirror ? text.Get("devices.flow.launchLocked") : null;
+    public bool ShowHeaderRefresh => IsLiveEnabled && IsWirelessSetupClosed && HasReadyDevice && !HasRunningMirror;
+    public bool ShowSwitchPhone => ShowHeaderRefresh && ObservedDevices.Count > 1 && SessionActions?.ShowPhoneSummary == true;
+    public bool ShowDiscoveryCard => IsLiveEnabled && !HasRunningMirror && (IsWirelessSetupOpen
+        ? ConnectionVerified || DiscoveryState == LiveDiscoveryState.Error
+        : !HasReadyDevice || SessionActions?.ShowPhoneSummary != true || ShowSwitchPhone && ChoosingPhone);
     public bool ShowConnectionStep => connectingStep;
     public bool ShowCodeEntry => enteringCode && !IsQrPairing;
     public bool ShowPairSuccess => connectingStep && PairingOutcome?.Paired == true;
@@ -116,6 +134,11 @@ public sealed partial class DevicesViewModel
             return;
         }
 
+        ResetWirelessSetup();
+    });
+
+    private void ResetWirelessSetup()
+    {
         PairingOutcome = null;
         PairingMessage = null;
         ManualConnectionEndpoint = string.Empty;
@@ -127,7 +150,66 @@ public sealed partial class DevicesViewModel
         UseDiscoveredPairing();
         ClearConnectionFeedback();
         SetConnectionStep(false);
-    });
+    }
+
+    private sealed record WifiSetup(PhoneSearch Search, bool SaveFirst);
+
+    private WifiSetup? SetupContext() =>
+        IsWirelessSetupOpen && ShowConnectionStep && !WatchUsb &&
+        SessionActions is { HasOwnedSession: false, IsShuttingDown: false,
+            Configuration: { IsDirty: false, HasPendingProfileEdit: false, IsBusy: false, RequiresReload: false } } entry
+            ? new WifiSetup(CaptureSelection(entry), ShowGuidedSetup && entry.CanSaveFirstPhone) : null;
+
+    private async Task ConfirmSetupAsync(WifiSetup? setup, long generation, NetworkEndpoint endpoint,
+        CancellationToken cancellationToken)
+    {
+        long scan = discoveryGeneration + 1;
+        await RefreshCoreAsync(cancellationToken, awaitPublication: true);
+
+        if (setup is null || setup != SetupContext() || !CurrentConnection() ||
+            connectionServicesFresh && ConnectionServices.Count(row => row.Service.Endpoint == endpoint) > 1 ||
+            pairingServicesFresh && PairingServices.Any(row => row.Service.Endpoint == endpoint))
+        {
+            return;
+        }
+
+        var matches = ObservedDevices.Where(row => row.Device.TransportKind == AdbTransportKind.Network &&
+            ObservedRoute(row.Device)?.Endpoint == endpoint).Take(2).ToArray();
+
+        if (matches is not [var choice] || choice.Device.State != AdbDeviceState.Device)
+        {
+            return;
+        }
+
+        var entry = setup.Search.Entry;
+
+        if (entry.Configuration.Draft?.Profiles is { Count: > 0 } profiles &&
+            (UniqueWifiMatch(profiles, choice.Device) is not { } known || !HasWifiRoute(known)))
+        {
+            return;
+        }
+
+        SelectConnection(choice);
+
+        if (setup.SaveFirst && CanSavePhone)
+        {
+            await SavePhoneAsync();
+        }
+
+        if (!CurrentConnection() || !ReferenceEquals(SessionActions, entry) ||
+            SelectedDeviceChoice != choice || entry.SelectedLaunchProfile is null ||
+            entry.SelectedLaunchProfile != UniqueWifiProfile(choice.Device) || !CanCloseWirelessSetup)
+        {
+            return;
+        }
+
+        ResetWirelessSetup();
+        CloseWirelessSetup();
+
+        bool CurrentConnection() => !cancellationToken.IsCancellationRequested && CanRefresh &&
+            scan == discoveryGeneration && generation == connectionGeneration && connectedEndpoint == endpoint &&
+            ConnectionVerified;
+    }
 
     private void SetConnectionStep(bool value)
     {
@@ -143,6 +225,14 @@ public sealed partial class DevicesViewModel
     {
         OnPropertyChanged(nameof(ShowDiscoveryCard));
         OnPropertyChanged(nameof(ShowHeaderRefresh));
+        OnPropertyChanged(nameof(ShowSwitchPhone));
+        OnPropertyChanged(nameof(LaunchLockedLabel));
+
+        if (!ShowSwitchPhone)
+        {
+            ChoosingPhone = false;
+        }
+
         OnPropertyChanged(nameof(ConnectionAdvice));
         OnPropertyChanged(nameof(CollapsedWifiHint));
         OnPropertyChanged(nameof(ConnectionFeedback));
@@ -150,6 +240,7 @@ public sealed partial class DevicesViewModel
         OnPropertyChanged(nameof(HasPairNotice));
         OnPropertyChanged(nameof(HasConnectionNotice));
         OnPropertyChanged(nameof(ShowCodeEntry));
+        OnPropertyChanged(nameof(ConnectLabel));
         OnPropertyChanged(nameof(CanSavePhone));
         OnPropertyChanged(nameof(SavePhoneHelp));
         savePhoneCommand?.NotifyCanExecuteChanged();
@@ -179,6 +270,10 @@ public sealed partial class DevicesViewModel
             {
                 SavePhoneError = text.Get("devices.flow.failed");
             }
+        }
+        catch (Exception)
+        {
+            SavePhoneError = text.Get("devices.flow.failed");
         }
         finally
         {

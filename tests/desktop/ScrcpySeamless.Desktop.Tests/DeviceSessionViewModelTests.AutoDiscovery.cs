@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ScrcpySeamless.Core;
 using ScrcpySeamless.Core.Adb;
@@ -231,7 +232,7 @@ public sealed partial class DeviceSessionViewModelTests
     }
 
     [AvaloniaFact]
-    public async Task AutoDiscoverySavesOnlyTheChosenServiceAfterExplicitFirstProfileSave()
+    public async Task ExplicitConnectSavesOnlyTheChosenServiceAfterFreshConfirmation()
     {
         using Fixture fixture = new();
         var composition = fixture.CreateComposition("absent-runtime");
@@ -251,13 +252,129 @@ public sealed partial class DeviceSessionViewModelTests
         devices.OpenWirelessSetup();
         devices.ConnectionStepCommand.Execute(null);
         devices.SelectedConnectionService = Assert.Single(devices.ConnectionServices);
-        await devices.ConnectAsync();
-        devices.PhoneCards.Single().Connections.Single().Select.Execute(null);
-        Assert.True(devices.ConnectionVerified);
+        Assert.Equal("Connect and save phone", devices.ConnectLabel);
+        Assert.False(devices.ShowProfileStep);
         Assert.False(File.Exists(composition.DataPaths.ConfigurationFile));
-        await devices.SavePhoneAsync();
+        await devices.ConnectAsync();
+        Assert.False(devices.IsWirelessSetupOpen);
+        Assert.False(devices.ShowConnectionStep);
+        Assert.False(devices.ShowWifiIntroduction);
+        Assert.Equal("phone.local:45322", devices.SelectedObservedDevice?.Serial);
+        Assert.True(File.Exists(composition.DataPaths.ConfigurationFile));
         Assert.Null(devices.SavePhoneError);
-        Assert.Equal("demo-svc", Assert.Single(composition.Configuration.Draft!.Profiles).MdnsIdentity?.Value);
+        var saved = Assert.Single(composition.Configuration.Draft!.Profiles);
+        Assert.Equal("demo-svc", saved.MdnsIdentity?.Value);
+        Assert.Equal(saved.Id, devices.SessionActions!.SelectedLaunchProfile?.Id);
+        Assert.False(devices.HasRunningMirror);
+        Assert.True(await composition.ShutdownLiveAsync());
+    }
+
+    [AvaloniaFact]
+    public async Task ExplicitConnectUsesOnlyTheRequestedPhoneAndReusesItsSavedProfile()
+    {
+        using Fixture fixture = new();
+        var (composition, runner, host) = await CreatePhoneCardsAsync(fixture);
+        var devices = composition.Devices;
+        var revision = composition.Configuration.Revision;
+        runner.ConnectedRows = "other.local:40001 device transport_id:13\nphone.local:40001 device transport_id:12\n";
+        devices.OpenWirelessSetup();
+        devices.ShowManualConnection();
+        devices.ManualConnectionEndpoint = "phone.local:40001";
+        Assert.False(devices.ShowSessionPanel);
+        Assert.False(devices.ShowDiscoveryCard);
+        await devices.ConnectAsync();
+        Assert.False(devices.IsWirelessSetupOpen);
+        Assert.False(devices.ShowDiscoveryCard);
+        Assert.True(devices.ShowSwitchPhone);
+        Assert.True(devices.ShowSessionPanel);
+        Assert.Equal("phone.local:40001", devices.SelectedObservedDevice?.Serial);
+        Assert.Equal(Assert.Single(composition.Profiles.Profiles), devices.SessionActions!.SelectedLaunchProfile);
+        Assert.Equal(revision, composition.Configuration.Revision);
+        Assert.True(devices.SessionActions.MirrorAction.Enabled);
+        Assert.Null(host.Request);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExplicitConnectWaitsForPostedDiscoveryAndRejectsChangedAddress(bool changed)
+    {
+        using Fixture fixture = new();
+        var composition = fixture.CreateComposition("absent-runtime");
+        await composition.InitializeAsync(TestContext.Current.CancellationToken);
+        var devices = composition.Devices;
+        var runner = new CardRunner { Rows = "", ConnectedRows = CardRunner.Wireless };
+        AdbGateway gateway = new(runner);
+        devices.AttachLiveServices(new AdbDiscoveryService(gateway), new AdbPairingService(gateway),
+            action => Dispatcher.UIThread.Post(action), gateway);
+        composition.Profiles.AttachObservedDevices(devices);
+        devices.OpenWirelessSetup();
+        Dispatcher.UIThread.RunJobs();
+        devices.ShowManualConnection();
+        devices.ManualConnectionEndpoint = "phone.local:45322";
+        var connecting = devices.ConnectAsync();
+        Assert.False(File.Exists(composition.DataPaths.ConfigurationFile));
+
+        if (changed)
+        {
+            devices.ManualConnectionEndpoint = "other.local:45555";
+        }
+
+        await connecting;
+        Assert.Equal(changed, devices.IsWirelessSetupOpen);
+        Assert.Equal(!changed, File.Exists(composition.DataPaths.ConfigurationFile));
+        Assert.False(devices.HasRunningMirror);
+
+        if (changed)
+        {
+            Assert.Null(devices.SelectedObservedDevice);
+            Assert.Empty(composition.Configuration.Draft!.Profiles);
+            Assert.Equal("other.local:45555", devices.ManualConnectionEndpoint);
+        }
+        else
+        {
+            var profile = Assert.Single(composition.Configuration.Draft!.Profiles);
+            Assert.Equal("phone.local:45322", profile.ConnectionEndpoint?.ToString());
+            Assert.Null(profile.MdnsIdentity);
+            Assert.Equal(profile.Id, devices.SessionActions!.SelectedLaunchProfile?.Id);
+        }
+
+        Assert.True(await composition.ShutdownLiveAsync());
+    }
+
+    [AvaloniaTheory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("other.local:45322 device transport_id:13\n", false)]
+    [InlineData("phone.local:45322 offline transport_id:12\n", false)]
+    [InlineData(CardRunner.Wireless + "phone.local:45322 device transport_id:13\n", false)]
+    [InlineData(CardRunner.Wireless, true)]
+    public async Task ExplicitConnectNeverSavesUnconfirmedRoutesOrPendingDrafts(string? rows, bool edited)
+    {
+        using Fixture fixture = new();
+        var composition = fixture.CreateComposition("absent-runtime");
+        await composition.InitializeAsync(TestContext.Current.CancellationToken);
+        var devices = composition.Devices;
+        var runner = new CardRunner { Rows = "", ConnectedRows = rows };
+        AdbGateway gateway = new(runner);
+        devices.AttachLiveServices(new AdbDiscoveryService(gateway), new AdbPairingService(gateway), action => action(), gateway);
+        composition.Profiles.AttachObservedDevices(devices);
+        devices.OpenWirelessSetup();
+        devices.ShowManualConnection();
+        devices.ManualConnectionEndpoint = "phone.local:45322";
+
+        if (edited)
+        {
+            composition.Configuration.Reconnect = !composition.Configuration.Reconnect;
+        }
+
+        await devices.ConnectAsync();
+        Assert.True(devices.IsWirelessSetupOpen);
+        Assert.Equal(edited, composition.Configuration.IsDirty);
+        Assert.Null(devices.SelectedObservedDevice);
+        Assert.Empty(composition.Configuration.Draft!.Profiles);
+        Assert.False(File.Exists(composition.DataPaths.ConfigurationFile));
+        Assert.False(devices.HasRunningMirror);
         Assert.True(await composition.ShutdownLiveAsync());
     }
 

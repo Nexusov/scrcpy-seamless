@@ -1,8 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input.Platform;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Avalonia.Interactivity;
-using Avalonia.Markup.Xaml;
 using ScrcpySeamless.Desktop.Presentation;
 
 namespace ScrcpySeamless.Desktop.Views;
@@ -13,7 +14,7 @@ public partial class DevicesView : UserControl
     /// <summary>Loads the typed Devices workspace.</summary>
     public DevicesView()
     {
-        AvaloniaXamlLoader.Load(this);
+        InitializeComponent();
         DetachedFromVisualTree += (_, _) =>
         {
             if (DataContext is DevicesViewModel { IsQrPairing: true } devices)
@@ -21,6 +22,32 @@ public partial class DevicesView : UserControl
                 devices.CancelPair();
             }
         };
+    }
+
+    private void ChooseRoute(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { IsFocused: true } route)
+        {
+            return;
+        }
+
+        // The command can collapse the chooser. Keep keyboard navigation on the next action.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!route.IsEffectivelyVisible && SessionPanel.IsEffectivelyVisible)
+            {
+                SessionPanel.GetVisualDescendants().OfType<DeviceSessionView>().FirstOrDefault()
+                    ?.FocusPrimary();
+            }
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void ResizeHeader(object? sender, SizeChangedEventArgs args)
+    {
+        if (sender is Grid header)
+        {
+            header.Classes.Set("compact", args.NewSize.Width < 42 * FontSize);
+        }
     }
 
     private void ResizeActions(object? sender, SizeChangedEventArgs args)

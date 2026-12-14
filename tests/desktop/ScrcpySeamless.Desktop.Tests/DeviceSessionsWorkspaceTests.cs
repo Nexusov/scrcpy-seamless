@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -266,10 +267,14 @@ public sealed partial class DeviceSessionViewModelTests
             Button Action(string id) => Assert.Single(window.GetVisualDescendants().OfType<Button>(),
                 button => AutomationProperties.GetAutomationId(button) == id);
             var mirror = Action("devices.mirror");
-            var stop = Action("devices.stop");
+            window.UpdateLayout();
+            var idlePosition = mirror.TranslatePoint(default, window);
+            var idleSize = mirror.Bounds.Size;
+            Assert.True(idleSize.Width >= 240 && idleSize.Height >= 48);
+            Assert.Same(actions.MirrorCommand, mirror.Command);
             var focus = Action("devices.focusMirror");
             Assert.True(mirror.IsEffectivelyEnabled);
-            Assert.False(stop.IsEffectivelyEnabled);
+            Assert.False(actions.CanStop);
             Assert.False(focus.IsEffectivelyEnabled);
             actions.SelectedLaunchProfile = null;
             Assert.False(mirror.IsEffectivelyEnabled);
@@ -280,8 +285,14 @@ public sealed partial class DeviceSessionViewModelTests
             composition.Devices.SelectedDeviceChoice = Assert.Single(composition.Devices.ObservedDevices);
             Assert.True(mirror.IsEffectivelyEnabled);
             Task starting = actions.MirrorAsync();
-            Assert.False(mirror.IsEffectivelyEnabled);
+            window.UpdateLayout();
+            var stop = Action("devices.stop");
+            Assert.Same(mirror, stop);
+            Assert.Same(actions.StopCommand, stop.Command);
             Assert.True(stop.IsEffectivelyEnabled);
+            Assert.True(stop.IsEffectivelyVisible);
+            Assert.Equal(idleSize, stop.Bounds.Size);
+            Assert.Equal(idlePosition, stop.TranslatePoint(default, window));
             Assert.False(focus.IsEffectivelyEnabled);
             await starting;
             Assert.True(focus.IsEffectivelyEnabled);
@@ -290,7 +301,9 @@ public sealed partial class DeviceSessionViewModelTests
             Assert.False(stop.IsEffectivelyEnabled);
             Assert.True(await stopping);
             Assert.True(mirror.IsEffectivelyEnabled);
-            Assert.False(stop.IsEffectivelyEnabled);
+            Assert.False(actions.CanStop);
+            Assert.Same(mirror, Action("devices.mirror"));
+            Assert.Same(actions.MirrorCommand, mirror.Command);
             Assert.False(focus.IsEffectivelyEnabled);
             window.UpdateLayout();
             Assert.True(mirror.Focus(NavigationMethod.Tab));

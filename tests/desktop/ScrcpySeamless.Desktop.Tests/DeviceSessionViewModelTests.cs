@@ -34,7 +34,7 @@ public sealed partial class DeviceSessionViewModelTests
         await devices.RefreshAsync(TestContext.Current.CancellationToken);
         var route = Assert.Single(Assert.Single(devices.PhoneCards).Connections);
         Assert.Null(devices.SelectedObservedDevice);
-        Assert.Contains("Select Wi-Fi", route.Label);
+        Assert.Equal("Use Wi-Fi", route.Label);
         route.Select.Execute(null);
         Assert.True(devices.ShowProfileStep);
         Assert.False(File.Exists(composition.DataPaths.ConfigurationFile));

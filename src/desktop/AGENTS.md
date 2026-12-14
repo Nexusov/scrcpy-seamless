@@ -2,7 +2,9 @@
 
 Keep first-profile setup explicit. The Devices shortcut may save only the
 first profile from a fresh selection with no other pending edits. It must
-never launch the mirror as a side effect. Reuse the selected-device association checks
+never launch the mirror as a side effect. Explicit Wi-Fi connect may save
+the first phone only when the button names that action and fresh discovery
+confirms the same unambiguous endpoint and selection. Reuse the selected-device association checks
 and never replace unstaged input. Profiles can stage edits separately or stage
 and save through the shared configuration owner. Keep the scope of each save
 and discard action visible. Preserve catalogue and CLI search when shortening
@@ -43,7 +45,9 @@ download on launch. Preview stays independent of network and saved language.
 Keep sidebar language selection on the same adapter as Appearance. The sun
 and moon toggle the appearance draft without committing other settings.
 Load phone apps only on explicit picker open or refresh. Keep list navigation
-separate from choosing an app and starting a mirror.
+separate from choosing an app and starting a mirror. Keep app, mode and audio
+choices scoped to one launch. Display the owned session's captured choices
+until it settles.
 
 Keep Connection Doctor read-only. Share CaptureLaunchTarget and PrepareLaunch
 with Mirror, which must also check the click-time selection after reading the

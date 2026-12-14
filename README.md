@@ -33,21 +33,29 @@ They treat the RC as older and the final 2.0.0 as the same version.
 3. Return to **Devices**, select the connection and saved profile, then choose
    **Start mirroring**.
 
-For wireless setup, choose **Set up Wi-Fi**. Pair a new phone once, then use
-**Connect over Wi-Fi**. The pairing code screen and the main Wireless debugging
-screen show different ports. **Troubleshoot connection** opens Connection Doctor
-to explain the current selection without changing it.
+Choose **Set up Wi-Fi** to pair by QR code or a six-digit code. If you have
+already paired the phone, skip to the connection step. Use the address on
+the main Wireless debugging screen. The pairing dialog uses a different port.
+**Connect and save phone** saves the first phone after Desktop confirms the
+connection. An existing matching profile is reused. If several phones are
+available, use **Switch phone** to choose a different phone or route.
+**Troubleshoot connection** explains the current selection.
 
 ### Choose what to mirror
 
-Leave **Entire screen** selected for a regular mirror. To start one app,
-select **Choose an app** and search by name or package. Desktop loads the
-list from the selected phone when you open the picker. **Reset** returns
-to the entire screen and the default mode without editing your saved settings.
+Use the three buttons below **Start mirroring** before each session.
 
-Under **Mirroring mode**, choose **Gaming** for up to 60 FPS, **Presentation**
-for up to 30 FPS without audio, or **High quality** for a 20 Mbps video bitrate.
-**Default** uses your saved settings.
+- **Entire screen** opens the app picker. Search by app name or package, or
+  keep the whole screen selected.
+- **Standard** uses your saved settings. Choose **Gaming** for up to 60 FPS,
+  **Presentation** for up to 30 FPS without audio, or **High quality** for a
+  20 Mbps video bitrate. Turning audio on in Presentation returns to Standard.
+- **Audio** toggles sound for this launch. A crossed-out speaker means sound is off.
+
+**Start mirroring** changes to **Stop mirroring** in the same place. During
+the session the three buttons show the launch choices. **Show mirror window**
+brings the mirror back into view when Windows permits it. Use **Reset** in
+the mode menu to clear pending choices without editing saved settings.
 
 ### Change language or theme
 

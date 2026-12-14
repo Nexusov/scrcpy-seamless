@@ -9,9 +9,19 @@ using ScrcpySeamless.Infrastructure.Adb;
 
 namespace ScrcpySeamless.Desktop.Presentation;
 
-internal sealed record LaunchChoice(string? Package, bool Separate, int Preset, bool AppAudio = false)
+internal sealed record LaunchSummary(string? AppName, int Preset, bool Sound)
 {
-    internal string? AudioPackage => AppAudio ? Package : null;
+    internal static bool PlaysAudio(MirroringPreferences? preferences)
+    {
+        bool Enabled(string option) => preferences?.Options.GetValueOrDefault(option).ValueKind == JsonValueKind.True;
+        return !Enabled("no-audio") && !Enabled("no-audio-playback") && !Enabled("no-playback");
+    }
+}
+
+internal sealed record LaunchChoice(string? Package, bool Separate, int Preset, bool AppAudio = false,
+    bool? Sound = null)
+{
+    internal string? AudioPackage => AppAudio && Sound != false ? Package : null;
 
     internal ConfigurationV2 Apply(ConfigurationV2 source)
     {
@@ -33,10 +43,20 @@ internal sealed record LaunchChoice(string? Package, bool Separate, int Preset, 
             }
         }
 
-        if (AudioPackage is not null)
+        if (Sound == true || AudioPackage is not null)
         {
             options.Remove("no-audio");
             options.Remove("no-audio-playback");
+
+            // --no-playback suppresses both outputs. Only re-enable audio.
+            if (options.Remove("no-playback", out var playback) && playback.ValueKind == JsonValueKind.True)
+            {
+                options["no-video-playback"] = playback;
+            }
+        }
+
+        if (AudioPackage is not null)
+        {
             Set("audio-source", "playback");
             options["require-audio"] = JsonSerializer.SerializeToElement(true);
         }
@@ -51,6 +71,12 @@ internal sealed record LaunchChoice(string? Package, bool Separate, int Preset, 
         if (Preset == 2)
         {
             Set("max-fps", "30");
+        }
+
+        if (Preset == 2 || Sound == false)
+        {
+            options.Remove("audio-dup");
+            options.Remove("require-audio");
             options["no-audio"] = JsonSerializer.SerializeToElement(true);
         }
 
@@ -106,8 +132,8 @@ public sealed class AppChoice(PhoneApp app, bool favorite) : IDisposable
 public sealed partial class DevicesViewModel
 {
     public bool HasLaunchTools => LaunchTools is not null;
-    public bool ShowLaunchTools => LaunchTools is { } tools && IsWirelessSetupClosed && !HasRunningMirror &&
-        (HasReadyDevice && SessionActions?.ShowLaunchControls == true || tools.HasSelection);
+    public bool ShowLaunchTools => LaunchTools is { } tools && IsWirelessSetupClosed &&
+        (HasRunningMirror || HasReadyDevice && SessionActions?.ShowLaunchControls == true || tools.HasSelection);
     public LaunchToolsViewModel? LaunchTools { get; private set; }
 
     internal void AttachTools(PhoneTools tools, PresentationText labels, string directory)
@@ -125,6 +151,11 @@ public sealed partial class DevicesViewModel
             if (change.PropertyName is nameof(SelectedObservedDevice) or nameof(IsObservationStale))
             {
                 LaunchTools.SelectionChanged();
+            }
+
+            if (change.PropertyName is nameof(ShowLaunchTools) or nameof(SessionActions))
+            {
+                LaunchTools.RefreshSummary();
             }
         };
     }
@@ -151,6 +182,7 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
     private int preset;
     private bool separate;
     private bool appAudio;
+    private bool? soundOverride;
     private string query = "";
     private string? notice;
     private CancellationTokenSource? active;
@@ -181,20 +213,36 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
         {
             SelectScreen();
             Preset = 0;
+            soundOverride = null;
+            RefreshSummary();
+            OnPropertyChanged(nameof(HasSelection));
         });
         Star = new ActionCommand(ToggleFavorite);
     }
 
     public bool CanLoad => !closed && active is null && !owner.IsObservationStale &&
         owner.SelectedObservedDevice is { State: AdbDeviceState.Device, TransportId: > 0 };
-    public bool HasSelection => Chosen is not null || Preset > 0 || AppAudio;
-    internal LaunchChoice? Selection => HasSelection ? new(Chosen?.Package, Separate, Preset, AppAudio) : null;
+    public bool HasSelection => Chosen is not null || Preset > 0 || AppAudio || soundOverride.HasValue;
+    internal LaunchChoice? Selection => HasSelection
+        ? new(Chosen?.Package, Separate, Preset, AppAudio && RequestedSound, soundOverride)
+        : null;
+    private LaunchSummary? Active => owner.SessionActions?.ActiveLaunch;
+    private bool RequestedSound => soundOverride ?? DefaultSound;
+    private bool DefaultSound => Preset != 2 &&
+        (AppAudio || LaunchSummary.PlaysAudio(owner.SessionActions?.Configuration.Draft?.Mirroring));
     public IReadOnlyList<LaunchModeChoice> Modes { get; }
     public string ModeLabel => text.Get("launchUi.mode");
     public string SessionHint => text.Get("launchUi.session");
     public string SourceLabel => text.Get("launchUi.source");
     public string ScreenLabel => text.Get("launchUi.screen");
-    public string TargetLabel => Chosen?.Name ?? ScreenLabel;
+    private string? DisplayedAppName => Active is { } current ? current.AppName : Chosen?.Name;
+    public string TargetLabel => DisplayedAppName ?? ScreenLabel;
+    public bool ShowScreenIcon => DisplayedAppName is null;
+    public bool ShowRunningAppIcon => Active?.AppName is not null;
+    public string PresetLabel => Modes[Active?.Preset ?? Preset].Label;
+    public string SourceSummary => $"{SourceLabel} — {TargetLabel}";
+    public string ModeSummary => $"{ModeLabel} — {PresetLabel}";
+    public string SoundLabel => text.Get("devices.audio");
     public string ChooseLabel => text.Get(HasApp ? "launchUi.change" : "launchUi.choose");
     public string NoMatchesLabel => text.Get("launchUi.noMatches");
     public string ClipboardLabel => text.Get("shortcuts.group.clipboard");
@@ -210,10 +258,23 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
     public string Status => notice is null ? "" : text.Get(notice);
     public bool HasApps => apps.Count > 0;
     public bool HasApp => Chosen is not null;
+    public bool ShowAppOptions => HasApp && !owner.HasRunningMirror;
     public bool Busy => active is not null;
     public AsyncActionCommand Load { get; }
     public ActionCommand Clear { get; }
     public ActionCommand Star { get; }
+
+    internal void RefreshSummary()
+    {
+        OnPropertyChanged(nameof(TargetLabel));
+        OnPropertyChanged(nameof(ShowScreenIcon));
+        OnPropertyChanged(nameof(ShowRunningAppIcon));
+        OnPropertyChanged(nameof(PresetLabel));
+        OnPropertyChanged(nameof(SourceSummary));
+        OnPropertyChanged(nameof(ModeSummary));
+        OnPropertyChanged(nameof(Sound));
+        OnPropertyChanged(nameof(ShowAppOptions));
+    }
 
     public void SelectScreen()
     {
@@ -247,8 +308,11 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
             if ((value is null || apps.Contains(value)) && SetProperty(ref chosen, value))
             {
                 OnPropertyChanged(nameof(TargetLabel));
+                OnPropertyChanged(nameof(ShowScreenIcon));
+                OnPropertyChanged(nameof(SourceSummary));
                 OnPropertyChanged(nameof(ChooseLabel));
                 OnPropertyChanged(nameof(HasApp));
+                OnPropertyChanged(nameof(ShowAppOptions));
                 OnPropertyChanged(nameof(IsFavorite));
                 OnPropertyChanged(nameof(HasSelection));
             }
@@ -262,8 +326,37 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
         {
             if (value is >= 0 and <= 3 && SetProperty(ref preset, value))
             {
+                if (preset == 2 && soundOverride == true)
+                {
+                    soundOverride = null;
+                }
+
+                OnPropertyChanged(nameof(PresetLabel));
+                OnPropertyChanged(nameof(ModeSummary));
+                OnPropertyChanged(nameof(Sound));
                 OnPropertyChanged(nameof(HasSelection));
             }
+        }
+    }
+
+    public bool Sound
+    {
+        get => Active?.Sound ?? RequestedSound;
+        set
+        {
+            if (owner.HasRunningMirror || value == Sound)
+            {
+                return;
+            }
+
+            if (value && Preset == 2)
+            {
+                Preset = 0;
+            }
+
+            soundOverride = value == DefaultSound ? null : value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelection));
         }
     }
 
@@ -274,6 +367,12 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
         {
             if (SetProperty(ref appAudio, value))
             {
+                if (value)
+                {
+                    Sound = true;
+                }
+
+                OnPropertyChanged(nameof(Sound));
                 OnPropertyChanged(nameof(HasSelection));
             }
         }

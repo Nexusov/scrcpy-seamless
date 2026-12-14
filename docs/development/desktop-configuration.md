@@ -153,12 +153,13 @@ opens with a validated runtime, Devices starts one cancellable search. The
 main **Find devices** button repeats that search on demand. Preview, secondary
 activation, configuration loading and navigation do not start a search.
 
-For a single ready route, the phone summary replaces the redundant selector.
-Use the refresh icon to repeat **Find devices**. The information button beside
-the profile shows fallback guidance and the optional USB launch checkbox.
-Multiple phones or routes retain explicit selection. During mirroring the
-summary uses the acquired profile and model. It omits unverified channels and
-does not present a discovery result as the live transport after a handover.
+The ready phone summary replaces the route list. Use **Switch phone** to
+reopen the list when there are alternatives. The refresh icon repeats
+**Find devices**. Connection details show fallback guidance and the optional
+USB launch checkbox. One primary button switches between Start and Stop.
+During mirroring the summary uses the acquired profile, with observed channel
+details available on demand. A later discovery result cannot establish the
+live transport after a handover.
 
 An authoritative empty device list permits at most one connection attempt.
 A saved service needs one unambiguous current connection advertisement.
@@ -192,7 +193,7 @@ Refresh distinguishes a
 failed/stale observation from an authoritative empty result; selecting a saved
 profile does not select an ADB transport. Pairing and connection endpoints have
 different purposes. An already paired endpoint can be connected manually when
-mDNS discovery is unavailable. Pairing and connecting leave profiles unchanged.
+mDNS discovery is unavailable. Pairing alone never saves a phone.
 Starting a mirror remains a separate action.
 
 Use either QR or a six-digit code. Pairing advances to the connection step.
@@ -204,9 +205,17 @@ The main search can select one available phone and a uniquely matching
 saved profile. Verified dual routes prefer USB in Automatic mode. Several
 phones require a card selection. Ambiguous profiles require a manual choice.
 A subsequent search can recompute its own selection but respects a manual
-choice. For the first profile **Save this phone**
-uses the existing association and revision-checked save on Devices when no
-other draft is pending. The device model is optional display text only.
+choice.
+
+**Connect and save phone** can save the first profile after an explicit
+Wi-Fi connection. The UI waits for publication of a fresh device list.
+A single available route must match the requested address, with the same
+selection, revision and setup context, and no other pending edits. A unique
+existing profile can be selected without rewriting it. On success the wizard
+closes. Ambiguity or a failed save leaves manual selection available.
+**Save this phone** remains available for a first manual selection. Both
+paths use the same association and revision-checked save. The device model
+is optional display text only.
 The profile is selected for a separate **Start mirroring** action. If ADB
 lists a chosen service as a direct endpoint, first save can retain its
 unique verified service name too. Discovery never rewrites an existing
@@ -514,10 +523,12 @@ separate product path with its own permissions, pairing and recovery behavior.
 
 The Devices page can query the selected transport for launchable packages.
 Names and icons stay in memory. Up to 256 starred package names are kept in
-`favorite-apps.txt` under the current data root. App selection and presets
-overlay a copy of the committed launch options and are cleared after
-acquisition. They do not write the profile, application settings or reconnect
-policy. The optional USB watch runs only while Desktop stays open and disarms
+`favorite-apps.txt` under the current data root. App, mode and audio choices
+overlay a copy of the committed launch options. Acquisition captures their
+summary per session and clears pending choices. The read-only summary during
+mirroring describes the launch request, without asserting audible output.
+These controls never write the profile, settings or reconnect policy.
+The optional USB watch runs only while Desktop stays open and disarms
 on incompatible edits, selection changes or a launch. It requires a newly
 observed USB absence and return for the chosen profile.
 

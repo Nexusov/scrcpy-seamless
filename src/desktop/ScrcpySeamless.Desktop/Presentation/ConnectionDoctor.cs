@@ -10,14 +10,17 @@ public sealed partial class DevicesViewModel
     private AdbFailureKind deviceFailure;
 
     public bool ShowNewSession => ShowGuidedSetup && SessionActions is null or { HasOwnedSession: true };
-    public bool ShowProfileStep => ShowGuidedSetup && HasReadyDevice && SessionActions is { HasOwnedSession: false, ProfileChoices.Count: 0 };
+    private bool ShowSelection => IsWirelessSetupClosed || ConnectionVerified;
+    public bool ShowProfileStep => ShowSelection && ShowGuidedSetup && HasReadyDevice &&
+        SessionActions is { HasOwnedSession: false, ProfileChoices.Count: 0 };
     public bool ShowSessionPanel => SessionActions is { } entry &&
-        (entry.HasStatus || entry.HasOwnedSession || entry.CanCopySessionEvidence || HasReadyDevice && entry.ShowLaunchControls);
+        (entry.HasOwnedSession || ShowSelection &&
+            (entry.HasStatus || entry.CanCopySessionEvidence || HasReadyDevice && entry.ShowLaunchControls));
     public bool HasReadyDevice => SelectedObservedDevice?.State == AdbDeviceState.Device;
-    public bool ShowSetupAction => IsLiveEnabled && IsWirelessSetupClosed;
+    public bool ShowSetupAction => IsLiveEnabled && IsWirelessSetupClosed && !(HasRunningMirror && ShowNewSession);
     public bool ShowWifiInstructions => IsLiveEnabled && (IsWirelessSetupOpen || ShowWifiIntroduction);
-    public bool ShowWifiIntroduction => IsWirelessSetupClosed && (!HasReadyDevice || IsPairing ||
-        PairingMessage is not null || ShowConnectionStep);
+    public bool ShowWifiIntroduction => IsWirelessSetupClosed &&
+        (IsPairing || !HasRunningMirror && (!HasReadyDevice || PairingMessage is not null || ShowConnectionStep));
 
     public string ConnectionHint => text.Get(DiscoveryState switch
     {
@@ -94,7 +97,7 @@ public sealed partial class DevicesViewModel
         }
 
         if (change.PropertyName is nameof(SelectedObservedDevice) or nameof(SelectedConnectionEndpoint)
-            or nameof(DiscoveryState) or nameof(IsQrPairing) or nameof(CanRefresh)
+            or nameof(DiscoveryState) or nameof(IsQrPairing) or nameof(CanRefresh) or nameof(IsConnecting)
             or nameof(ConfigurationWorkspaceViewModel.IsDirty) or nameof(ConfigurationWorkspaceViewModel.CanEdit)
             or nameof(PairingDiscoveryStatusLabel) or nameof(PairingMessage) or nameof(ConnectionMessage)
             or nameof(IsWirelessSetupOpen) or nameof(IsLiveEnabled) or nameof(SessionActions) or nameof(DeviceSessionViewModel.SelectedLaunchProfile)

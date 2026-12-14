@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -13,13 +12,36 @@ public partial class LaunchToolsView : UserControl
     {
         InitializeComponent();
         Apps.AddHandler(KeyDownEvent, ConfirmApp, RoutingStrategies.Tunnel);
+        ModeList.AddHandler(KeyDownEvent, ConfirmMode, RoutingStrategies.Tunnel);
     }
 
-    private void ResizeModes(object? sender, SizeChangedEventArgs args)
+    private void ResizeCommands(object? sender, SizeChangedEventArgs args)
     {
-        if (sender is UniformGrid modes)
+        if (sender is Grid commands)
         {
-            modes.Columns = args.NewSize.Width >= 46 * FontSize ? 4 : 2;
+            commands.Classes.Set("compact", args.NewSize.Width < 33 * FontSize);
+        }
+    }
+
+    private void OpenModes(object? sender, EventArgs args)
+    {
+        ModeList.ContainerFromIndex(ModeList.SelectedIndex)?.Focus();
+    }
+
+    private void TapMode(object? sender, TappedEventArgs args)
+    {
+        if (args.Source is Control source && source.FindAncestorOfType<ListBoxItem>(true)?.DataContext is LaunchModeChoice)
+        {
+            ModePicker.Flyout?.Hide();
+        }
+    }
+
+    private void ConfirmMode(object? sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.Enter)
+        {
+            args.Handled = true;
+            ModePicker.Flyout?.Hide();
         }
     }
 

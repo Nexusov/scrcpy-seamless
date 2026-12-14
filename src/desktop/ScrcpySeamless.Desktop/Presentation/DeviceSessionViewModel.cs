@@ -40,6 +40,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
     private int? processId;
     private string channelEvidence;
     private string focusStatus;
+    private bool presentingVideo;
     private ulong? lastLifecycleSequence;
     private NativeVideoEvidence video;
     private NativeChannelEvidence audio;
@@ -145,15 +146,25 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
     public string Status
     {
         get => status;
-        private set
-        {
-            if (SetProperty(ref status, value) && !HasStatus)
-            {
-                HasStatus = true;
-                OnPropertyChanged(nameof(HasStatus));
-            }
-        }
+        private set => SetSessionStatus(value);
     }
+
+    private void SetSessionStatus(string value, bool presenting = false)
+    {
+        presentingVideo = presenting;
+
+        if (SetProperty(ref status, value, nameof(Status)) && !HasStatus)
+        {
+            HasStatus = true;
+            OnPropertyChanged(nameof(HasStatus));
+        }
+
+        OnPropertyChanged(nameof(PhoneState));
+        OnPropertyChanged(nameof(ShowLiveVideo));
+        OnPropertyChanged(nameof(IsPhoneReady));
+        OnPropertyChanged(nameof(ShowIdleStatus));
+    }
+
     public int? ProcessId { get => processId; private set => SetProperty(ref processId, value); }
     public string ChannelEvidence { get => channelEvidence; private set => SetProperty(ref channelEvidence, value); }
     public string VideoEvidence => text.Get(video switch
@@ -202,6 +213,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
         OnPropertyChanged(nameof(AudioEvidence));
         OnPropertyChanged(nameof(ControlEvidence));
         OnPropertyChanged(nameof(KnownChannels));
+        OnPropertyChanged(nameof(ShowConnectionDetails));
     }
 
     public string FocusStatus { get => focusStatus; private set => SetProperty(ref focusStatus, value); }
@@ -254,6 +266,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
 
             startCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             startTask = StartCoreAsync(target, startCancellation.Token);
+            Status = text.Get("sessions.status.starting");
             launch = startTask;
         }
 
@@ -294,14 +307,13 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (!ReserveLaunch(request, target.Profile.Label, target.Device.Model))
+            if (!ReserveLaunch(request, target.Profile.Label, target.Device.Model, target.Choice))
             {
                 Status = text.Get("sessions.profileOwned");
                 return;
             }
 
             launchReservation = request.SessionId;
-            Status = text.Get("sessions.status.starting");
             INativeSession started = await target.Host.StartAsync(request, cancellationToken);
             bool mustStop;
             Task<bool>? lateStop = null;
@@ -529,7 +541,8 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
                 NativeLifecycleEventType.FatalError => "fatalError",
                 _ => "nativeReady",
             };
-            Status = text.Get("devices.machine." + eventKey);
+            SetSessionStatus(text.Get("devices.machine." + eventKey),
+                lifecycleProjection.EventType is NativeLifecycleEventType.StreamStarted or NativeLifecycleEventType.StreamResumed);
             ChannelEvidence = text.Get(lifecycleProjection.Video switch
             {
                 NativeVideoEvidence.ObservedFrame => "devices.machine.channelsVideoFrame",

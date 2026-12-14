@@ -293,6 +293,10 @@ public sealed class LiveDevicesTests
         Assert.Null(devices.SelectedConnectionEndpoint);
         Assert.False(devices.CanConnect);
         Assert.Null(gateway.ConnectedEndpoint);
+        devices.CloseWirelessSetup();
+        devices.OpenWirelessSetup();
+        Assert.True(devices.ShowPairSuccess);
+        devices.DisposeLive();
     }
 
     [Fact]
@@ -942,6 +946,39 @@ public sealed class LiveDevicesTests
         Assert.Null(gateway.ConnectedEndpoint);
     }
 
+    [AvaloniaTheory]
+    [InlineData(420)]
+    [InlineData(980)]
+    public void ReopeningEmptyAddressStepOffersQrAgain(int width)
+    {
+        var devices = CreateDevices(new FakeGateway());
+        var view = new DevicesView { DataContext = devices };
+        var window = new Window { Width = width, Height = 680, Content = view };
+
+        try
+        {
+            window.Show();
+            devices.OpenWirelessSetup();
+            devices.ConnectionStepCommand.Execute(null);
+            Assert.True(devices.IsManualConnection && devices.ShowConnectionStep);
+            devices.CloseWirelessSetup();
+            Assert.True(devices.IsWirelessSetupClosed);
+            devices.OpenWirelessSetupCommand.Execute(null);
+            window.UpdateLayout();
+
+            var qr = Assert.Single(view.GetVisualDescendants().OfType<Button>(),
+                control => AutomationProperties.GetAutomationId(control) == "devices.pairQr");
+            Assert.True(qr.IsEffectivelyVisible);
+            Assert.True(qr.Focus());
+            Assert.False(devices.IsPairing);
+        }
+        finally
+        {
+            window.Close();
+            devices.DisposeLive();
+        }
+    }
+
     [Fact]
     public void AlreadyPairedStepExplainsMissingAddressAndDoesNotUseHiddenInput()
     {
@@ -962,6 +999,7 @@ public sealed class LiveDevicesTests
         Assert.False(devices.HasConnectionNotice);
         devices.CloseWirelessSetup();
         devices.OpenWirelessSetup();
+        Assert.True(devices.ShowConnectionStep);
         Assert.Equal("phone.local:39123", devices.SelectedConnectionEndpoint?.ToString());
         devices.PairingStepCommand.Execute(null);
         Assert.Null(devices.SelectedConnectionEndpoint);

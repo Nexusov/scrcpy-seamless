@@ -5,6 +5,12 @@
              x:Class="ScrcpySeamless.Desktop.Views.DevicesView"
              x:DataType="vm:DevicesViewModel">
   <UserControl.Styles>
+    <Style Selector="Button.actionRow:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Grid.compact TextBlock.headerAction">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
     <Style Selector="TextBlock.setupNotice">
       <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
     </Style>
@@ -20,18 +26,36 @@
   </UserControl.Styles>
   <ScrollViewer HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="{DynamicResource PageInset}" Spacing="{DynamicResource SectionGap}">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" MinHeight="40" SizeChanged="ResizeHeader">
         <StackPanel Spacing="5">
           <TextBlock Classes="pageTitle" Text="{Binding Title}" TextWrapping="Wrap" />
           <TextBlock Classes="muted" IsVisible="{Binding IsPreview}" Text="{Binding Subtitle}" />
         </StackPanel>
-        <Button Grid.Column="1" Padding="8" Background="Transparent" BorderBrush="Transparent"
-                Foreground="{DynamicResource TextMutedBrush}" IsVisible="{Binding ShowHeaderRefresh}"
-                ToolTip.Tip="{Binding RefreshLabel}" AutomationProperties.Name="{Binding RefreshLabel}"
-                Command="{Binding RefreshCommand}" IsEnabled="{Binding CanRefresh}"
-                AutomationProperties.AutomationId="devices.refreshHeader">
-          <PathIcon Width="20" Height="20" Data="M20,5 V1 H22 V10 H13 V8 H18.9 A8,8 0 1,0 19.5,15 H21.7 A10,10 0 1,1 20,5 Z" />
-        </Button>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <ToggleButton IsVisible="{Binding ShowSwitchPhone}" IsChecked="{Binding ChoosingPhone, Mode=TwoWay}"
+                        AutomationProperties.Name="{Binding SwitchPhoneLabel}" ToolTip.Tip="{Binding SwitchPhoneLabel}"
+                        AutomationProperties.AutomationId="devices.switchPhone">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Width="17" Height="15" Data="M0 5 L5 0 V4 H18 V6 H5 V10 Z M20 15 L15 10 V14 H2 V16 H15 V20 Z"/>
+              <TextBlock Classes="headerAction" Text="{Binding SwitchPhoneLabel}" />
+            </StackPanel>
+          </ToggleButton>
+          <Button IsVisible="{Binding HasRunningMirror}" IsEnabled="{Binding SessionActions.CanFocus}"
+                  Command="{Binding SessionActions.FocusCommand}" ToolTip.Tip="{Binding SessionActions.FocusLabel}"
+                  AutomationProperties.Name="{Binding SessionActions.FocusLabel}" AutomationProperties.AutomationId="devices.focusMirror">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Width="17" Height="15" Data="M1 1 H21 V16 H1 Z M3 5 V14 H19 V5 Z M6 18 H16 V20 H6 Z" />
+              <TextBlock Classes="headerAction" Text="{Binding SessionActions.FocusLabel}" />
+            </StackPanel>
+          </Button>
+          <Button Padding="8" Background="Transparent" BorderBrush="Transparent"
+                  Foreground="{DynamicResource TextMutedBrush}" IsVisible="{Binding ShowHeaderRefresh}"
+                  ToolTip.Tip="{Binding RefreshLabel}" AutomationProperties.Name="{Binding RefreshLabel}"
+                  Command="{Binding RefreshCommand}" IsEnabled="{Binding CanRefresh}"
+                  AutomationProperties.AutomationId="devices.refreshHeader">
+            <PathIcon Width="20" Height="20" Data="M20,5 V1 H22 V10 H13 V8 H18.9 A8,8 0 1,0 19.5,15 H21.7 A10,10 0 1,1 20,5 Z" />
+          </Button>
+        </StackPanel>
         <StackPanel Grid.Column="1" Spacing="5" IsVisible="{Binding IsPreview}"
                     VerticalAlignment="Bottom" MinWidth="210">
           <TextBlock Text="{Binding ScenarioLabel}" FontSize="{DynamicResource SmallFontSize}" Classes="muted" />
@@ -74,7 +98,7 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:PhoneConnection">
-                            <Button Command="{Binding Select}"
+                            <Button Command="{Binding Select}" Click="ChooseRoute"
                                     AutomationProperties.Name="{Binding Description}" ToolTip.Tip="{Binding Description}">
                               <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
                             </Button>
@@ -111,16 +135,13 @@
           </WrapPanel>
         </StackPanel>
       </Border>
-      <ContentControl Content="{Binding SessionActions}" IsVisible="{Binding ShowSessionPanel}" />
+      <ContentControl Name="SessionPanel" Content="{Binding SessionActions}" IsVisible="{Binding ShowSessionPanel}" />
       <StackPanel IsVisible="{Binding ShowAddressComparison}" Spacing="6">
         <TextBlock Text="{Binding AddressComparison}" TextWrapping="Wrap" />
         <Button Content="{Binding ReviewProfileLabel}" Command="{Binding ReviewProfileCommand}"
                 AutomationProperties.AutomationId="devices.reviewProfile" />
       </StackPanel>
-      <Button Content="{Binding MoreSessionsLabel}" Command="{Binding SessionsWorkspace.NewSessionCommand}"
-              IsEnabled="{Binding SessionsWorkspace.CanAdd}" IsVisible="{Binding ShowNewSession}"
-              AutomationProperties.AutomationId="devices.newSession" />
-      <StackPanel IsVisible="{Binding ShowWifiInstructions}" Spacing="8">
+      <StackPanel IsVisible="{Binding ShowWifiInstructions}" Spacing="8" MaxWidth="580">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
           <Border Width="40" Height="40" CornerRadius="10" VerticalAlignment="Top"
                   Background="{DynamicResource AccentSoftBrush}">
@@ -149,85 +170,22 @@
           </StackPanel>
         </Grid>
       </StackPanel>
-      <Border IsVisible="{Binding ShowLaunchTools}">
-        <views:LaunchToolsView DataContext="{Binding LaunchTools}" />
-      </Border>
-      <StackPanel IsVisible="{Binding !IsPreview}" Spacing="8">
-        <Border Height="1" Background="{DynamicResource BorderBrush}" />
-        <UniformGrid Columns="1" SizeChanged="ResizeActions">
-          <Button Classes="actionRow" Command="{Binding OpenWirelessSetupCommand}"
-                  AutomationProperties.Name="{Binding OpenWirelessSetupLabel}"
-                  IsVisible="{Binding ShowSetupAction}" AutomationProperties.AutomationId="devices.openWirelessSetup">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
-              <PathIcon Width="18" Height="19" Foreground="{DynamicResource AccentBrush}"
-                        Data="M2,1 H15 V6 H13 V3 H4 V21 H13 V18 H15 V23 H2 Z M7,17 H10 V19 H7 Z M16,7 H18 V11 H22 V13 H18 V17 H16 V13 H12 V11 H16 Z"/>
-              <TextBlock Grid.Column="1" Text="{Binding OpenWirelessSetupLabel}" FontWeight="Medium" TextWrapping="Wrap" />
-            </Grid>
-          </Button>
-          <ToggleButton Name="ConnectionDoctor" Classes="actionRow" AutomationProperties.Name="{Binding DoctorTitle}"
-                        IsChecked="{Binding DoctorOpen, Mode=TwoWay}" AutomationProperties.AutomationId="devices.doctor">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
-              <PathIcon Width="18" Height="18" Foreground="{DynamicResource AccentBrush}"
-                        Data="M12,0 A12,12 0 1,0 12,24 A12,12 0 1,0 12,0 M12,2 A10,10 0 1,1 12,22 A10,10 0 1,1 12,2 M3,12 H7 L10,5 L14,15 L16,11 H21 V13 H17 L14,20 L10,10 L8,14 H3 Z" />
-              <TextBlock Grid.Column="1" Text="{Binding DoctorTitle}" FontWeight="Medium" TextWrapping="Wrap" />
-              <PathIcon Grid.Column="2" Width="7" Height="12" Foreground="{DynamicResource TextMutedBrush}"
-                          Data="M0,1.5 L1.5,0 L7.5,6 L1.5,12 L0,10.5 L4.5,6 Z" />
-            </Grid>
-          </ToggleButton>
-          <ToggleButton Name="ClipboardOptions" Classes="actionRow" IsVisible="{Binding HasLaunchTools}"
-                        AutomationProperties.Name="{Binding LaunchTools.ClipboardLabel}" AutomationProperties.AutomationId="devices.clipboard">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
-              <PathIcon Width="17" Height="19" Foreground="{DynamicResource AccentBrush}"
-                        Data="M7 3 V1 H17 V3 H21 V22 H3 V3 Z M5 5 V20 H19 V5 H17 V7 H7 V5 Z M9 3 V5 H15 V3 Z M8 10 H16 V12 H8 Z M8 15 H14 V17 H8 Z" />
-              <TextBlock Grid.Column="1" Text="{Binding LaunchTools.ClipboardLabel}" FontWeight="Medium" TextWrapping="Wrap" />
-            </Grid>
-          </ToggleButton>
-        </UniformGrid>
-        <StackPanel IsVisible="{Binding DoctorOpen}" Spacing="10" Margin="4,8">
-          <TextBlock IsVisible="{Binding IsLiveEnabled}" Classes="muted" TextWrapping="Wrap" Text="{Binding DoctorHint}" />
-          <ItemsControl ItemsSource="{Binding DoctorRows}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:StatusMetric">
-                <StackPanel Spacing="3" Margin="0,5">
-                  <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
-                  <TextBlock Text="{Binding Value}" TextWrapping="Wrap"
-                             AutomationProperties.AutomationId="{Binding AutomationId}" />
-                </StackPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <Button Content="{Binding RefreshLabel}" Command="{Binding ScanOnlyCommand}" IsEnabled="{Binding CanRefresh}"
-                  IsVisible="{Binding IsLiveEnabled}" AutomationProperties.AutomationId="doctor.refresh" />
-        </StackPanel>
-        <StackPanel IsVisible="{Binding #ClipboardOptions.IsChecked}" Spacing="8" DataContext="{Binding LaunchTools}"
-                    x:DataType="vm:LaunchToolsViewModel">
-          <WrapPanel ItemSpacing="8" LineSpacing="8">
-            <Button IsEnabled="{Binding CanLoad}" Click="SendImage">
-              <TextBlock Text="{Binding SendLabel}" TextWrapping="Wrap" />
-            </Button>
-            <Button IsEnabled="{Binding CanLoad}" Click="ReadText">
-              <TextBlock Text="{Binding OcrLabel}" TextWrapping="Wrap" />
-            </Button>
-          </WrapPanel>
-          <TextBox Name="Recognized" IsReadOnly="True" IsVisible="False" MaxHeight="168" TextWrapping="Wrap"
-                   AutomationProperties.Name="{Binding OcrLabel}" />
-        </StackPanel>
-        <TextBlock Text="{Binding LaunchTools.Status}" TextWrapping="Wrap"
-                   IsVisible="{Binding LaunchTools.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-      </StackPanel>
-      <Border Classes="card" IsVisible="{Binding IsWirelessSetupOpen}">
+      <Border Classes="card" IsVisible="{Binding IsWirelessSetupOpen}" MaxWidth="580" AutomationProperties.AutomationId="devices.setupSteps">
         <StackPanel Spacing="10">
           <StackPanel Spacing="10" IsVisible="{Binding !ShowConnectionStep}">
             <TextBlock Classes="sectionTitle" Text="{Binding PairHeading}" />
             <TextBlock Text="{Binding PairMethodLabel}" TextWrapping="Wrap" IsVisible="{Binding !IsPairing}" />
             <WrapPanel ItemSpacing="8" LineSpacing="8" IsVisible="{Binding !IsPairing}">
-              <Button Content="{Binding PairQrLabel}" Command="{Binding PairQrCommand}" IsEnabled="{Binding CanRefresh}"
+              <Button Classes="primary" Content="{Binding PairQrLabel}" Command="{Binding PairQrCommand}" IsEnabled="{Binding CanRefresh}"
                       AutomationProperties.AutomationId="devices.pairQr" />
               <Button Content="{Binding UseCodeLabel}" Command="{Binding EnterCodeCommand}" IsVisible="{Binding !ShowCodeEntry}"
                       AutomationProperties.AutomationId="devices.enterCode" />
             </WrapPanel>
-            <Button Content="{Binding SkipPairLabel}" Command="{Binding ConnectionStepCommand}"
-                    IsVisible="{Binding !IsPairing}" AutomationProperties.AutomationId="devices.skipPair" />
+            <Button Command="{Binding ConnectionStepCommand}" Background="Transparent" BorderBrush="Transparent"
+                    Foreground="{DynamicResource AccentBrush}" AutomationProperties.Name="{Binding SkipPairLabel}"
+                    IsVisible="{Binding !IsPairing}" AutomationProperties.AutomationId="devices.skipPair">
+              <TextBlock Text="{Binding SkipPairLabel}" TextWrapping="Wrap" />
+            </Button>
             <StackPanel Spacing="8" IsVisible="{Binding IsQrPairing}">
               <TextBlock Text="{Binding QrInstructions}" TextWrapping="Wrap" IsVisible="{Binding ShowQrInstructions}" />
               <Image Source="{Binding PairingQrImage}" MaxWidth="246" MaxHeight="246" HorizontalAlignment="Left"
@@ -331,19 +289,98 @@
                       AutomationProperties.AutomationId="devices.useDiscoveredConnection" />
             </StackPanel>
             <WrapPanel ItemSpacing="8" LineSpacing="8" IsVisible="{Binding ShowConnectionAction}">
-              <Button Classes="primary" Content="{Binding ConnectLabel}" Command="{Binding ConnectCommand}"
-                      IsEnabled="{Binding CanConnect}" AutomationProperties.AutomationId="devices.connect" />
+              <Button Classes="primary" Command="{Binding ConnectCommand}" AutomationProperties.Name="{Binding ConnectLabel}"
+                      IsEnabled="{Binding CanConnect}" AutomationProperties.AutomationId="devices.connect">
+                <TextBlock Text="{Binding ConnectLabel}" TextWrapping="Wrap" />
+              </Button>
               <Button Content="{Binding CancelConnectLabel}" Command="{Binding CancelConnectCommand}"
                       IsVisible="{Binding CanCancelConnect}" IsEnabled="{Binding CanCancelConnect}" AutomationProperties.AutomationId="devices.cancelConnect" />
             </WrapPanel>
             <TextBlock Text="{Binding ConnectionFeedback}" TextWrapping="Wrap" FontWeight="SemiBold"
                        Classes.setupNotice="{Binding HasConnectionNotice}"
                        IsVisible="{Binding ConnectionFeedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <Button Content="{Binding PairAgainLabel}" Command="{Binding PairingStepCommand}" IsEnabled="{Binding CanRefresh}"
-                    AutomationProperties.AutomationId="devices.backToPairing" />
+            <Button Command="{Binding PairingStepCommand}" IsEnabled="{Binding CanRefresh}"
+                    AutomationProperties.Name="{Binding PairAgainLabel}" AutomationProperties.AutomationId="devices.backToPairing">
+              <TextBlock Text="{Binding PairAgainLabel}" TextWrapping="Wrap" />
+            </Button>
           </StackPanel>
         </StackPanel>
       </Border>
+      <Border IsVisible="{Binding ShowLaunchTools}" ToolTip.Tip="{Binding LaunchLockedLabel}">
+        <Border IsEnabled="{Binding !HasRunningMirror}">
+          <views:LaunchToolsView DataContext="{Binding LaunchTools}" />
+        </Border>
+      </Border>
+      <StackPanel IsVisible="{Binding !IsPreview}" Spacing="8">
+        <Border Height="1" Background="{DynamicResource BorderBrush}" />
+        <UniformGrid Columns="1" SizeChanged="ResizeActions">
+          <Button Classes="actionRow" Command="{Binding SessionsWorkspace.NewSessionCommand}"
+                  IsEnabled="{Binding SessionsWorkspace.CanAdd}" IsVisible="{Binding ShowNewSession}"
+                  AutomationProperties.Name="{Binding MoreSessionsLabel}" AutomationProperties.AutomationId="devices.newSession">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+              <PathIcon Width="18" Height="18" Foreground="{DynamicResource AccentBrush}"
+                        Data="M0 0 H21 V8 H19 V2 H2 V14 H11 V16 H0 Z M16 10 H18 V14 H22 V16 H18 V20 H16 V16 H12 V14 H16 Z"/>
+              <TextBlock Grid.Column="1" Text="{Binding MoreSessionsLabel}" FontWeight="Medium" TextWrapping="Wrap" />
+            </Grid>
+          </Button>
+          <Button Classes="actionRow" IsEnabled="{Binding !HasRunningMirror}" Command="{Binding OpenWirelessSetupCommand}"
+                  AutomationProperties.Name="{Binding OpenWirelessSetupLabel}"
+                  IsVisible="{Binding ShowSetupAction}" AutomationProperties.AutomationId="devices.openWirelessSetup">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+              <PathIcon Width="18" Height="19" Foreground="{DynamicResource AccentBrush}"
+                        Data="M2,1 H15 V6 H13 V3 H4 V21 H13 V18 H15 V23 H2 Z M7,17 H10 V19 H7 Z M16,7 H18 V11 H22 V13 H18 V17 H16 V13 H12 V11 H16 Z"/>
+              <TextBlock Grid.Column="1" Text="{Binding OpenWirelessSetupLabel}" FontWeight="Medium" TextWrapping="Wrap" />
+            </Grid>
+          </Button>
+          <ToggleButton Name="ConnectionDoctor" Classes="actionRow" AutomationProperties.Name="{Binding DoctorTitle}"
+                        IsChecked="{Binding DoctorOpen, Mode=TwoWay}" AutomationProperties.AutomationId="devices.doctor">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+              <PathIcon Width="18" Height="18" Foreground="{DynamicResource AccentBrush}"
+                        Data="M12,0 A12,12 0 1,0 12,24 A12,12 0 1,0 12,0 M12,2 A10,10 0 1,1 12,22 A10,10 0 1,1 12,2 M3,12 H7 L10,5 L14,15 L16,11 H21 V13 H17 L14,20 L10,10 L8,14 H3 Z" />
+              <TextBlock Grid.Column="1" Text="{Binding DoctorTitle}" FontWeight="Medium" TextWrapping="Wrap" />
+            </Grid>
+          </ToggleButton>
+          <ToggleButton Name="ClipboardOptions" Classes="actionRow" IsVisible="{Binding HasLaunchTools}"
+                        AutomationProperties.Name="{Binding LaunchTools.ClipboardLabel}" AutomationProperties.AutomationId="devices.clipboard">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+              <PathIcon Width="17" Height="19" Foreground="{DynamicResource AccentBrush}"
+                        Data="M7 3 V1 H17 V3 H21 V22 H3 V3 Z M5 5 V20 H19 V5 H17 V7 H7 V5 Z M9 3 V5 H15 V3 Z M8 10 H16 V12 H8 Z M8 15 H14 V17 H8 Z" />
+              <TextBlock Grid.Column="1" Text="{Binding LaunchTools.ClipboardLabel}" FontWeight="Medium" TextWrapping="Wrap" />
+            </Grid>
+          </ToggleButton>
+        </UniformGrid>
+        <StackPanel IsVisible="{Binding DoctorOpen}" Spacing="10" Margin="4,8">
+          <TextBlock IsVisible="{Binding IsLiveEnabled}" Classes="muted" TextWrapping="Wrap" Text="{Binding DoctorHint}" />
+          <ItemsControl ItemsSource="{Binding DoctorRows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:StatusMetric">
+                <StackPanel Spacing="3" Margin="0,5">
+                  <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Value}" TextWrapping="Wrap"
+                             AutomationProperties.AutomationId="{Binding AutomationId}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Content="{Binding RefreshLabel}" Command="{Binding ScanOnlyCommand}" IsEnabled="{Binding CanRefresh}"
+                  IsVisible="{Binding IsLiveEnabled}" AutomationProperties.AutomationId="doctor.refresh" />
+        </StackPanel>
+        <StackPanel IsVisible="{Binding #ClipboardOptions.IsChecked}" Spacing="8" DataContext="{Binding LaunchTools}"
+                    x:DataType="vm:LaunchToolsViewModel">
+          <WrapPanel ItemSpacing="8" LineSpacing="8">
+            <Button IsEnabled="{Binding CanLoad}" Click="SendImage">
+              <TextBlock Text="{Binding SendLabel}" TextWrapping="Wrap" />
+            </Button>
+            <Button IsEnabled="{Binding CanLoad}" Click="ReadText">
+              <TextBlock Text="{Binding OcrLabel}" TextWrapping="Wrap" />
+            </Button>
+          </WrapPanel>
+          <TextBox Name="Recognized" IsReadOnly="True" IsVisible="False" MaxHeight="168" TextWrapping="Wrap"
+                   AutomationProperties.Name="{Binding OcrLabel}" />
+        </StackPanel>
+        <TextBlock Text="{Binding LaunchTools.Status}" TextWrapping="Wrap"
+                   IsVisible="{Binding LaunchTools.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
       <Border Classes="card" IsVisible="{Binding IsEmpty}"
               AutomationProperties.AutomationId="devices.empty">
         <StackPanel Spacing="12" Margin="4,8,4,12">

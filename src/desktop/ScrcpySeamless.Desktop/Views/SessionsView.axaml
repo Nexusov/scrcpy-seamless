@@ -30,6 +30,9 @@
                   AutomationProperties.AutomationId="sessions.remove" />
         </WrapPanel>
         <TextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" TextWrapping="Wrap" />
+        <Button Content="{Binding SelectedSession.FocusLabel}" Command="{Binding SelectedSession.FocusCommand}"
+                IsVisible="{Binding SelectedSession.HasOwnedSession}" IsEnabled="{Binding SelectedSession.CanFocus}"
+                AutomationProperties.AutomationId="devices.focusMirror" />
         <ContentControl Content="{Binding SelectedSession}" />
       </StackPanel>
     </ScrollViewer>

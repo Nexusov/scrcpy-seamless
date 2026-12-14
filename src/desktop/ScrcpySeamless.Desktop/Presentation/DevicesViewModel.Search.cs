@@ -147,6 +147,12 @@ public sealed partial class DevicesViewModel
             ConnectionServices.Count(row => row.Service.Endpoint == observed.Endpoint) <= 1);
     }
 
+    private DeviceProfile? UniqueWifiMatch(IEnumerable<DeviceProfile> profiles, AdbDevice device)
+    {
+        var matches = profiles.Where(profile => MatchesWifi(profile, device)).Take(2).ToArray();
+        return matches is [var match] ? match : null;
+    }
+
     private SavedProfileChoice? UniqueWifiProfile(AdbDevice device)
     {
         if (device is not { State: AdbDeviceState.Device, TransportKind: AdbTransportKind.Network } ||
@@ -155,8 +161,7 @@ public sealed partial class DevicesViewModel
             return null;
         }
 
-        var matches = draft.Profiles.Where(profile => MatchesWifi(profile, device)).Take(2).ToArray();
-        return matches is [var match] && TryResolveWifi(match, device, out _)
+        return UniqueWifiMatch(draft.Profiles, device) is { } match && TryResolveWifi(match, device, out _)
             ? SessionActions.ProfileChoices.FirstOrDefault(row => row.Id == match.Id) : null;
     }
 }

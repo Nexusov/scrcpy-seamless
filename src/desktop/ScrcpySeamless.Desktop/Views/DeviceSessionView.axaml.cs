@@ -1,5 +1,5 @@
 using Avalonia.Controls;
-using Avalonia.Markup.Xaml;
+using Avalonia.Input;
 
 namespace ScrcpySeamless.Desktop.Views;
 
@@ -7,13 +7,7 @@ namespace ScrcpySeamless.Desktop.Views;
 public partial class DeviceSessionView : UserControl
 {
     /// <summary>Loads the typed session view.</summary>
-    public DeviceSessionView() => AvaloniaXamlLoader.Load(this);
+    public DeviceSessionView() => InitializeComponent();
 
-    private void ResizeHero(object? sender, SizeChangedEventArgs args)
-    {
-        if (sender is Grid hero)
-        {
-            hero.Classes.Set("wide", args.NewSize.Width >= 44 * FontSize);
-        }
-    }
+    internal void FocusPrimary() => PrimaryAction.Focus(NavigationMethod.Tab);
 }

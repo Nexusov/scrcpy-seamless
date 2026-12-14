@@ -160,7 +160,8 @@ public sealed partial class DevicesViewModel
 
     public string PairLabel => text.Get("devices.live.pair");
     public string CancelPairLabel => text.Get("devices.live.cancelPair");
-    public string ConnectLabel => text.Get("devices.live.connect");
+    public string ConnectLabel => text.Get(SetupContext() is { SaveFirst: true }
+        ? "devices.flow.connectSave" : "devices.live.connect");
     public string CancelConnectLabel => text.Get("devices.live.cancelConnect");
     public string PairEligibilityMessage => text.Get(EvaluatePairEligibility().MessageKey);
     public string PairingDiscoveryStatusLabel => text.Get(pairingDiscoveryState switch
@@ -416,6 +417,13 @@ public sealed partial class DevicesViewModel
 
         isWirelessSetupOpen = false;
 
+        // An empty address shortcut is not a draft. Offer pairing again on the next open.
+        if (ShowConnectionStep && !ShowPairSuccess && ManualConnectionEndpoint.Length == 0 &&
+            SelectedConnectionService is null && ConnectionMessage is null)
+        {
+            SetConnectionStep(false);
+        }
+
         // Closing owns only the snapshot started by opening this section.
         if (IsDiscovering && discoveryGeneration == wirelessSetupRefreshGeneration)
         {
@@ -583,7 +591,8 @@ public sealed partial class DevicesViewModel
     }
 
     /// <summary>Runs one owned discovery attempt and ignores superseded completions.</summary>
-    private async Task RefreshCoreAsync(CancellationToken cancellationToken, PhoneSearch? search = null)
+    private async Task RefreshCoreAsync(CancellationToken cancellationToken, PhoneSearch? search = null,
+        bool awaitPublication = false)
     {
         if (!IsLiveEnabled || isPairing || isConnecting)
         {
@@ -634,7 +643,16 @@ public sealed partial class DevicesViewModel
 
             var identities = await ReadNetworkIdentitiesAsync(devices, ownedCancellation.Token);
             ownedCancellation.Token.ThrowIfCancellationRequested();
-            dispatch!(() => PublishDiscovery(generation, devices, services, identities, search, requested));
+            void Publish() => PublishDiscovery(generation, devices, services, identities, search, requested);
+
+            if (awaitPublication)
+            {
+                await PublishOnUiAsync(Publish);
+            }
+            else
+            {
+                dispatch!(Publish);
+            }
         }
         catch (OperationCanceledException) when (ownedCancellation.IsCancellationRequested)
         {
@@ -779,14 +797,8 @@ public sealed partial class DevicesViewModel
         OnPropertyChanged(nameof(CanConnect));
     }
 
-    /// <summary>Connects one explicitly chosen endpoint without pairing or saving a profile.</summary>
-    public Task ConnectAsync(CancellationToken cancellationToken = default)
-    {
-        return TrackAdbOperation(() => ConnectCoreAsync(cancellationToken), direct: true);
-    }
-
-    /// <summary>Owns one bounded ADB connect command and rejects superseded results.</summary>
-    private async Task ConnectCoreAsync(CancellationToken cancellationToken)
+    /// <summary>Only a fresh observation of this explicit connection may complete setup.</summary>
+    public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
         if (!CanConnect)
         {
@@ -794,9 +806,40 @@ public sealed partial class DevicesViewModel
             return;
         }
 
-        NetworkEndpoint endpoint = ResolveConnectionEndpoint()!;
-        ClearConnectionFeedback();
+        var endpoint = ResolveConnectionEndpoint()!;
+        var setup = SetupContext();
         long generation = ++connectionGeneration;
+        await TrackAdbOperation(() => ConnectCoreAsync(generation, endpoint, cancellationToken), direct: true);
+
+        if (generation == connectionGeneration && connectedEndpoint == endpoint && IsLiveEnabled)
+        {
+            await TrackAdbOperation(() => ConfirmSetupAsync(setup, generation, endpoint, cancellationToken));
+        }
+    }
+
+    // The production UI dispatcher posts asynchronously. Do not inspect pre-publication state.
+    private Task PublishOnUiAsync(Action publish)
+    {
+        TaskCompletionSource published = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        dispatch!(() =>
+        {
+            try
+            {
+                publish();
+                published.SetResult();
+            }
+            catch (Exception exception)
+            {
+                published.SetException(exception);
+            }
+        });
+        return published.Task;
+    }
+
+    /// <summary>Owns one bounded ADB connect command and rejects superseded results.</summary>
+    private async Task ConnectCoreAsync(long generation, NetworkEndpoint endpoint, CancellationToken cancellationToken)
+    {
+        ClearConnectionFeedback();
         CancellationTokenSource ownedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         connectionCancellation = ownedCancellation;
         isConnecting = true;
@@ -811,7 +854,8 @@ public sealed partial class DevicesViewModel
         try
         {
             AdbResult<bool> result = await connectionGateway!.ConnectAsync(endpoint, ownedCancellation.Token);
-            dispatch!(() => PublishConnection(generation, endpoint, result));
+            ownedCancellation.Token.ThrowIfCancellationRequested();
+            await PublishOnUiAsync(() => PublishConnection(generation, endpoint, result));
         }
         catch (OperationCanceledException) when (ownedCancellation.IsCancellationRequested)
         {
@@ -847,7 +891,7 @@ public sealed partial class DevicesViewModel
         FinishConnection();
     }
 
-    /// <summary>Publishes only the latest exact endpoint and refreshes after completed connect.</summary>
+    /// <summary>Publishes only the latest exact endpoint.</summary>
     private void PublishConnection(long generation, NetworkEndpoint endpoint, AdbResult<bool> result)
     {
         if (liveDisposed || generation != connectionGeneration)
@@ -860,11 +904,6 @@ public sealed partial class DevicesViewModel
         ConnectionMessage = text.Get(connected ? "devices.live.connectSucceeded" : "devices.live.connectFailed");
         OnPropertyChanged(nameof(ConnectedEndpointLabel));
         FinishConnection();
-
-        if (connected)
-        {
-            _ = RefreshAsync();
-        }
     }
 
     /// <summary>Preserves uncertainty when a connect command is cancelled.</summary>

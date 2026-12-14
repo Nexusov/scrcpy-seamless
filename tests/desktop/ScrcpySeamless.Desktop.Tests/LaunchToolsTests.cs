@@ -18,6 +18,40 @@ namespace ScrcpySeamless.Desktop.Tests;
 
 public sealed class LaunchToolsTests
 {
+    [Theory]
+    [InlineData("no-audio")]
+    [InlineData("no-audio-playback")]
+    [InlineData("no-playback")]
+    public void OneLaunchCanEnableAudioWithoutChangingSavedPlayback(string disabled)
+    {
+        ConfigurationV2 saved = new();
+        saved.Mirroring.Options[disabled] = JsonSerializer.SerializeToElement(true);
+        Assert.False(LaunchSummary.PlaysAudio(saved.Mirroring));
+        var launch = new LaunchChoice(null, false, 0, Sound: true).Apply(saved);
+        var result = OptionSelectionValidator.EvaluateForDesktop(launch.Mirroring);
+        Assert.True(result.IsValid);
+        Assert.True(LaunchSummary.PlaysAudio(launch.Mirroring));
+        Assert.DoesNotContain("--" + disabled, result.Arguments);
+        Assert.Equal(disabled == "no-playback", result.Arguments.Contains("--no-video-playback"));
+        Assert.True(Assert.Single(saved.Mirroring.Options).Value.GetBoolean());
+    }
+
+    [Fact]
+    public void MutingOverridesAudioDuplicationOnlyForTheCurrentLaunch()
+    {
+        ConfigurationV2 saved = new();
+        saved.Mirroring.Options["audio-source"] = JsonSerializer.SerializeToElement("playback");
+        saved.Mirroring.Options["audio-dup"] = JsonSerializer.SerializeToElement(true);
+        var launch = new LaunchChoice(null, false, 1, Sound: false).Apply(saved);
+        var result = OptionSelectionValidator.EvaluateForDesktop(launch.Mirroring);
+        Assert.True(result.IsValid);
+        Assert.Contains("--no-audio", result.Arguments);
+        Assert.Contains("--max-fps=60", result.Arguments);
+        Assert.DoesNotContain("--audio-dup", result.Arguments);
+        Assert.True(saved.Mirroring.Options["audio-dup"].GetBoolean());
+        Assert.False(saved.Mirroring.Options.ContainsKey("no-audio"));
+    }
+
     [Fact]
     public void FilteringRequiresTheMatchingBundledNativeRevision()
     {

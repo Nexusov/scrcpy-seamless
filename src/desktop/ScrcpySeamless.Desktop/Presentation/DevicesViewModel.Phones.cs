@@ -150,7 +150,7 @@ public sealed partial class DevicesViewModel
                 ? text.Get("devices.flow.wifi") : RouteLabel(device);
             string state = StateLabel(device);
             bool ready = device.State == AdbDeviceState.Device;
-            string label = ready ? string.Format(text.Get("devices.flow.choose"), route, state) : $"{route} · {state}";
+            string label = ready ? string.Format(text.Get("devices.flow.choose"), route) : $"{route} · {state}";
             string selected = ready ? string.Format(text.Get("devices.flow.selected"), route) : label;
             return new(choice, label, DescribeObservedDevice(device), new ActionCommand(() => SelectConnection(choice)),
                 selected) { Selected = choice == SelectedDeviceChoice };
@@ -166,6 +166,7 @@ public sealed partial class DevicesViewModel
         }
 
         automaticSelection = null;
+        ChoosingPhone = false;
         SelectedDeviceChoice = choice;
 
         if (SessionActions is { HasOwnedSession: false } entry &&

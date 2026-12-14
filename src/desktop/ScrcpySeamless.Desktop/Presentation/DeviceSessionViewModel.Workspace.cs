@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using ScrcpySeamless.Core;
 using ScrcpySeamless.Core.Adb;
 using ScrcpySeamless.Core.Application.Activation;
@@ -23,7 +24,24 @@ public sealed partial class DeviceSessionViewModel
         }
     }
 
-    public string ReadyLabel => text.Get("devices.flow.launchReady");
+    public string ReadyLabel => ShowUsbBadge || ShowWifiBadge
+        ? string.Format(text.Get("devices.flow.connectedVia"), text.Get(ShowUsbBadge ? "devices.usb" : "devices.flow.wifi"))
+        : text.Get("devices.flow.launchReady");
+
+    public string PrimaryLabel => HasOwnedSession ? StopLabel : StartLabel;
+    public string PrimaryAutomationId => HasOwnedSession ? "devices.stop" : "devices.mirror";
+    public ICommand PrimaryCommand => HasOwnedSession ? StopCommand : MirrorCommand;
+    public bool CanUsePrimary => HasOwnedSession ? CanStop : MirrorAction.Enabled;
+    public bool ShowPrimary => HasOwnedSession || ShowLaunchControls;
+
+    public bool ShowProfileSelection => ShowLaunchControls && (ShowProfilePicker || !ShowPhoneSummary);
+    public bool IsPhoneReady => !HasOwnedSession || ShowLiveVideo;
+    public bool ShowLiveVideo => HasOwnedSession && presentingVideo;
+    public string PhoneState => !HasOwnedSession ? ReadyLabel
+        : ShowLiveVideo ? text.Get("devices.flow.mirroring") : Status;
+    public bool ShowConnectionDetails => HasOwnedSession ? KnownChannels.Count > 0 : devices.ShowBackupHint;
+    public bool ShowIdleStatus => HasStatus && !HasOwnedSession;
+
     public bool ShowPhoneSummary => HasOwnedSession || MirrorAction.Enabled;
     public bool ShowUsbBadge => !HasOwnedSession && devices.SelectedObservedDevice?.TransportKind == AdbTransportKind.Usb;
     public bool ShowWifiBadge => !HasOwnedSession && devices.SelectedObservedDevice?.TransportKind == AdbTransportKind.Network;
@@ -60,6 +78,17 @@ public sealed partial class DeviceSessionViewModel
 
     internal void RefreshPhoneSummary()
     {
+        OnPropertyChanged(nameof(PrimaryLabel));
+        OnPropertyChanged(nameof(PrimaryAutomationId));
+        OnPropertyChanged(nameof(PrimaryCommand));
+        OnPropertyChanged(nameof(CanUsePrimary));
+        OnPropertyChanged(nameof(ShowPrimary));
+        OnPropertyChanged(nameof(ShowProfileSelection));
+        OnPropertyChanged(nameof(IsPhoneReady));
+        OnPropertyChanged(nameof(PhoneState));
+        OnPropertyChanged(nameof(ShowConnectionDetails));
+        OnPropertyChanged(nameof(ShowIdleStatus));
+        OnPropertyChanged(nameof(ShowLiveVideo));
         OnPropertyChanged(nameof(PhoneTitle));
         OnPropertyChanged(nameof(PhoneSubtitle));
         OnPropertyChanged(nameof(ShowPhoneSummary));
@@ -90,7 +119,9 @@ public sealed partial class DeviceSessionViewModel
         ownershipRegistry = registry;
     }
 
-    private bool ReserveLaunch(NativeStartRequest request, string profileLabel, string? model)
+    internal LaunchSummary? ActiveLaunch { get; private set; }
+
+    private bool ReserveLaunch(NativeStartRequest request, string profileLabel, string? model, LaunchChoice? choice)
     {
         if (ownershipRegistry?.TryAdd(request.SessionId, request.ProfileId) == false)
         {
@@ -102,6 +133,8 @@ public sealed partial class DeviceSessionViewModel
             reservedSession = request.SessionId;
             capturedProfileLabel = profileLabel;
             capturedModel = model;
+            ActiveLaunch = new(choice?.Package is null ? null : devices.LaunchTools?.Chosen?.Name,
+                choice?.Preset ?? 0, LaunchSummary.PlaysAudio(request.Mirroring));
         }
 
         OnPropertyChanged(nameof(SessionLabel));
@@ -119,6 +152,7 @@ public sealed partial class DeviceSessionViewModel
             }
 
             reservedSession = null;
+            ActiveLaunch = null;
         }
 
         ownershipRegistry?.Remove(expected);
