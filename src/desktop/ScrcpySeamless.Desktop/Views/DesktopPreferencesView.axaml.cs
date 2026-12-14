@@ -14,6 +14,14 @@ public partial class DesktopPreferencesView : UserControl
         AvaloniaXamlLoader.Load(this);
     }
 
+    private void OnLanguageListOpened(object? sender, EventArgs args)
+    {
+        if (sender is ComboBox { DataContext: LanguageSettingsViewModel languages })
+        {
+            languages.RefreshRows();
+        }
+    }
+
     /// <summary>Awaits the owned preferences save without blocking Avalonia's UI thread.</summary>
     private async void OnApplyClicked(object? sender, RoutedEventArgs eventArgs)
     {

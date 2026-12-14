@@ -38,6 +38,26 @@ For wireless setup, choose **Set up Wi-Fi**. Pair a new phone once, then use
 screen show different ports. **Troubleshoot connection** opens Connection Doctor
 to explain the current selection without changing it.
 
+### Choose what to mirror
+
+Leave **Entire screen** selected for a regular mirror. To start one app,
+select **Choose an app** and search by name or package. Desktop loads the
+list from the selected phone when you open the picker. **Reset** returns
+to the entire screen and the default mode without editing your saved settings.
+
+Under **Mirroring mode**, choose **Gaming** for up to 60 FPS, **Presentation**
+for up to 30 FPS without audio, or **High quality** for a 20 Mbps video bitrate.
+**Default** uses your saved settings.
+
+### Change language or theme
+
+Use the globe in the sidebar to open the language dialog. Search by name
+or language code. The current language is highlighted. A checked document
+marks a downloaded translation. Click outside the dialog or press Esc to close it.
+Desktop downloads a translation only if needed. The theme follows Windows by default. Use the
+moon or sun to preview dark or light mode. In **Settings → Appearance**, choose
+**System** to follow Windows again or **Save changes** to keep your choice.
+
 ### Keep the mirror open when changing connections
 
 In **Profiles**, choose a phone, set **Connection mode**, then choose

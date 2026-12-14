@@ -38,7 +38,6 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
     private string status;
     private SavedProfileChoice? selectedLaunchProfile;
     private int? processId;
-    private nint windowHandle;
     private string channelEvidence;
     private string focusStatus;
     private ulong? lastLifecycleSequence;
@@ -82,7 +81,6 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
     public ICommand FocusCommand { get; }
     public string StartLabel => text.Get("sessions.mirror");
     public string StopLabel => text.Get("sessions.stop");
-    public string DetailsLabel => text.Get("devices.live.sessionDetails");
     public string EvidenceLabel => text.Get("devices.live.copyEvidence");
     public string ProfileLabel => text.Get("sessions.profile");
 
@@ -143,7 +141,6 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
         set => SetProperty(ref selectedLaunchProfile, value);
     }
     public bool HasStatus { get; private set; }
-    public bool HasSessionDetails => HasStatus && host is not null;
 
     public string Status
     {
@@ -154,23 +151,10 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
             {
                 HasStatus = true;
                 OnPropertyChanged(nameof(HasStatus));
-                OnPropertyChanged(nameof(HasSessionDetails));
             }
         }
     }
     public int? ProcessId { get => processId; private set => SetProperty(ref processId, value); }
-    public nint WindowHandle
-    {
-        get => windowHandle;
-        private set
-        {
-            if (SetProperty(ref windowHandle, value))
-            {
-                OnPropertyChanged(nameof(HasObservedWindowHandle));
-            }
-        }
-    }
-    public bool HasObservedWindowHandle => windowHandle != nint.Zero;
     public string ChannelEvidence { get => channelEvidence; private set => SetProperty(ref channelEvidence, value); }
     public string VideoEvidence => text.Get(video switch
     {
@@ -342,7 +326,6 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
             }
 
             ProcessId = (started as INativeHandshakeEvidence)?.ProcessId;
-            WindowHandle = nint.Zero;
             ChannelEvidence = text.Get("devices.machine.channelsUnknown");
             SetChannels(NativeVideoEvidence.Unknown, NativeChannelEvidence.Unknown, NativeChannelEvidence.Unknown);
             FocusStatus = string.Empty;
@@ -436,7 +419,6 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
             await SettleSessionAsync(owned);
             Status = text.Get("sessions.message.launchCancelled");
             ProcessId = null;
-            WindowHandle = nint.Zero;
             return true;
         }
         catch (Exception exception)
@@ -635,7 +617,6 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
                     {
                         Status = string.Format(text.Get("sessions.message.ended"), result.Reason);
                         ProcessId = null;
-                        WindowHandle = nint.Zero;
                     }
                 }
             }
@@ -932,7 +913,6 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
             }
 
             ProcessId = null;
-            WindowHandle = nint.Zero;
             return true;
         }
         catch (Exception exception)
@@ -954,7 +934,6 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
 
                     await SettleSessionAsync(owned);
                     ProcessId = null;
-                    WindowHandle = nint.Zero;
                     bool settledUnsuccessfulSession = automaticTerminalCleanup &&
                         exception is NativeStopException stopFailure && owned.Completion.IsCompletedSuccessfully &&
                         stopFailure.MatchesTerminalFailure(owned.SessionId, await owned.Completion);

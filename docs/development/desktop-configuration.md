@@ -44,7 +44,7 @@ count and SHA-256 of each optional JSON pack. The package excludes the pack
 files. The application reads only its current data root and never requests
 translations at startup. Preview uses English without a persistent adapter.
 
-A user action in **Settings → Appearance** downloads a missing pack from
+Selecting a language in the sidebar or **Settings → Appearance** downloads a missing pack from
 `Nexusov/scrcpy-seamless`, commit `18e0639120d2879a86f3315d1f42cde2563275a7`, under `lang/`. The
 download has a 30-second budget and a 256 KiB cap. Redirects are disabled.
 Locale, schema, complete key set, nonblank messages and formatting fields
@@ -55,7 +55,8 @@ The pinned v1 translations predate scrcpy 5.1. Desktop supplies the three
 `vd-name` strings for each supported locale from a small embedded resource
 only when the entire triplet is absent. Installed RC4 and RC5 packs are
 recognized by their pinned digests. Embedded supplements fill only complete
-missing groups, including the RC6 toolbar, grid and app audio messages.
+missing groups, including the RC6 toolbar, grid and app audio messages and
+the `launchUi` group for launch choices and language search.
 Partial groups fail. Downloads use only the current byte count and hash.
 A new mirror receives a snapshot of the current toolbar labels at launch.
 An open mirror retains its language until the next launch.
@@ -63,10 +64,21 @@ An open mirror retains its language until the next launch.
 The portable cache and selection live under `data/translations/`. The
 selection is independent of Apply/Cancel for appearance or mirroring drafts.
 Switching to English or another valid installed language requires no network.
+The sidebar opens a centered modal with the active language highlighted.
+The dialog and Appearance list mark downloaded packs only after local validation.
+English is built in. Searching the list filters the same rows without disk reads.
+An outside press on the dimmed area dismisses the modal and consumes the click.
+A successful choice closes the dialog. Errors leave it open for another choice.
+Closing the dialog cancels a download started there and restores sidebar focus.
 A missing or incompatible selected pack falls back to English and can be
 downloaded again. Never remove English or the current selection. Close cancels
 and awaits an outstanding download. Previously reported status messages and
 external diagnostic identifiers can retain their original wording.
+
+The sidebar theme button offers the opposite of the effective window theme,
+including when Windows controls the current theme. It previews a change in
+the existing appearance draft. Only saving the draft persists the choice.
+Appearance retains all three options, with System as the initial default.
 
 ## Storage and authority
 

@@ -128,7 +128,7 @@ public sealed class LaunchToolsTests
         }
     }
 
-    private sealed class CaptureRunner : IAdbProcessRunner
+    internal sealed class CaptureRunner : IAdbProcessRunner
     {
         internal List<IReadOnlyList<string>> Commands { get; } = [];
 

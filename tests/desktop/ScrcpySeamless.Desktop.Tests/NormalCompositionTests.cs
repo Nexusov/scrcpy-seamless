@@ -2,6 +2,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Controls;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using System.Security.Cryptography;
 using System.Text;
@@ -20,6 +21,50 @@ namespace ScrcpySeamless.Desktop.Tests;
 /// <summary>Exercises the selected DEV root through real Desktop composition and restart.</summary>
 public sealed class NormalCompositionTests
 {
+    [AvaloniaTheory]
+    [InlineData(true, 660)]
+    [InlineData(false, 1080)]
+    public async Task SidebarTogglesTheRenderedThemeWithoutCommittingPreferences(bool dark, int width)
+    {
+        using TemporaryDataRoot root = new();
+        var composition = Create(root.Path);
+        await composition.InitializeAsync(CancellationToken.None);
+        MainWindow window = new(composition.Shell)
+        {
+            Width = width,
+            Height = 460,
+            RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light,
+        };
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            var toggle = Assert.IsType<Button>(window.FindControl<Button>("ToggleThemeButton"));
+            var language = Assert.IsType<Button>(window.FindControl<Button>("LanguageButton"));
+            Assert.Equal(AppTheme.System, composition.Shell.SelectedTheme.Theme);
+            Assert.False(composition.Preferences.IsDirty);
+            Assert.True(language.IsEffectivelyVisible && toggle.IsEffectivelyVisible);
+            Assert.True(composition.Shell.IsSidebarCompact
+                ? toggle.Bounds.Top >= language.Bounds.Bottom
+                : toggle.Bounds.Left >= language.Bounds.Right);
+            Assert.Equal(dark, window.FindControl<PathIcon>("SunGlyph")!.IsEffectivelyVisible);
+            Assert.Equal(!dark, window.FindControl<PathIcon>("MoonGlyph")!.IsEffectivelyVisible);
+            Assert.True(toggle.Focus(NavigationMethod.Tab));
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Assert.Equal(dark ? DesktopTheme.Light : DesktopTheme.Dark, composition.Preferences.Theme);
+            Assert.True(composition.Preferences.IsDirty);
+            Assert.False(File.Exists(composition.DataPaths.DesktopPreferencesFile));
+            composition.Preferences.ThemeIndex = (int)DesktopTheme.System;
+            Assert.Equal(AppTheme.System, composition.Shell.SelectedTheme.Theme);
+            Assert.False(composition.Preferences.IsDirty);
+        }
+        finally
+        {
+            window.Close();
+            await composition.Preferences.Languages!.CloseAsync();
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]

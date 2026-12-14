@@ -292,6 +292,12 @@ public sealed partial class DeviceSessionViewModelTests
             Assert.True(mirror.IsEffectivelyEnabled);
             Assert.False(stop.IsEffectivelyEnabled);
             Assert.False(focus.IsEffectivelyEnabled);
+            window.UpdateLayout();
+            Assert.True(mirror.Focus(NavigationMethod.Tab));
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(),
+                label => label.IsEffectivelyVisible && label.Text == actions.Status);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<Expander>(),
+                panel => panel.IsEffectivelyVisible && AutomationProperties.GetAutomationId(panel) == "devices.sessionDetails");
         }
         finally
         {

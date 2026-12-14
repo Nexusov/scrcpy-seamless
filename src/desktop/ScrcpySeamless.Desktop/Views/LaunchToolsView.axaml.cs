@@ -1,43 +1,75 @@
 using Avalonia.Controls;
-using Avalonia.Input.Platform;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using ScrcpySeamless.Desktop.Presentation;
 
 namespace ScrcpySeamless.Desktop.Views;
 
 public partial class LaunchToolsView : UserControl
 {
-    public LaunchToolsView() => InitializeComponent();
-
-    private async void SendImage(object? sender, RoutedEventArgs args) => await UseImageAsync(false);
-    private async void ReadText(object? sender, RoutedEventArgs args) => await UseImageAsync(true);
-
-    private async Task UseImageAsync(bool recognize)
+    public LaunchToolsView()
     {
-        if (DataContext is not LaunchToolsViewModel tools ||
-            TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        InitializeComponent();
+        Apps.AddHandler(KeyDownEvent, ConfirmApp, RoutingStrategies.Tunnel);
+    }
+
+    private void ResizeModes(object? sender, SizeChangedEventArgs args)
+    {
+        if (sender is UniformGrid modes)
         {
-            return;
+            modes.Columns = args.NewSize.Width >= 46 * FontSize ? 4 : 2;
         }
+    }
 
-        Recognized.IsVisible = false;
-        Recognized.Text = "";
-        await tools.UseImageAsync(recognize, async () =>
+    private void OpenPicker(object? sender, EventArgs args)
+    {
+        if (DataContext is LaunchToolsViewModel tools)
         {
-            using var image = await clipboard.TryGetBitmapAsync();
+            tools.Query = "";
 
-            if (image is null || (long) image.PixelSize.Width * image.PixelSize.Height > 16_000_000)
+            if (!tools.HasApps)
             {
-                return null;
+                tools.Load.Execute(null);
             }
 
-            using var stream = new MemoryStream();
-            image.Save(stream, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
-            return stream.ToArray();
-        }, result =>
+            AppSearch.Focus();
+        }
+    }
+
+    private void TapApp(object? sender, TappedEventArgs args)
+    {
+        if (args.Source is Control source && source.FindAncestorOfType<ListBoxItem>(true)?.DataContext is AppChoice app)
         {
-            Recognized.Text = result;
-            Recognized.IsVisible = true;
-        });
+            ChooseApp(app);
+        }
+    }
+
+    private void ConfirmApp(object? sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.Enter && sender is ListBox { SelectedItem: AppChoice app })
+        {
+            args.Handled = true;
+            ChooseApp(app);
+        }
+    }
+
+    private void ChooseApp(AppChoice app)
+    {
+        if (DataContext is LaunchToolsViewModel tools)
+        {
+            tools.Chosen = app;
+            AppPicker.Flyout?.Hide();
+        }
+    }
+
+    private void ChooseScreen(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is LaunchToolsViewModel tools)
+        {
+            tools.SelectScreen();
+            AppPicker.Flyout?.Hide();
+        }
     }
 }

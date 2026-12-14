@@ -106,6 +106,8 @@ public sealed class AppChoice(PhoneApp app, bool favorite) : IDisposable
 public sealed partial class DevicesViewModel
 {
     public bool HasLaunchTools => LaunchTools is not null;
+    public bool ShowLaunchTools => LaunchTools is { } tools && IsWirelessSetupClosed && !HasRunningMirror &&
+        (HasReadyDevice && SessionActions?.ShowLaunchControls == true || tools.HasSelection);
     public LaunchToolsViewModel? LaunchTools { get; private set; }
 
     internal void AttachTools(PhoneTools tools, PresentationText labels, string directory)
@@ -128,6 +130,12 @@ public sealed partial class DevicesViewModel
     }
 
     internal Task RunPhoneTool(Func<Task> work) => TrackAdbOperation(work);
+}
+
+public sealed class LaunchModeChoice(PresentationText labels, string name)
+    : LocalizedChoice(labels, $"launchUi.{name}")
+{
+    public LocalizedChoice Hint { get; } = new(labels, $"launchUi.{name}Hint");
 }
 
 public sealed class LaunchToolsViewModel : ObservableViewModel
@@ -154,6 +162,7 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
         this.phone = phone;
         this.text = text;
         text.Track(this);
+        Modes = [new(text, "default"), new(text, "games"), new(text, "presentation"), new(text, "quality")];
         favoritesPath = Path.Combine(directory, "favorite-apps.txt");
         try
         {
@@ -170,11 +179,8 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
         Load = new AsyncActionCommand(() => RunAsync(LoadAsync), () => CanLoad, _ => Notify("tools.failed"));
         Clear = new ActionCommand(() =>
         {
-            Chosen = null;
+            SelectScreen();
             Preset = 0;
-            Separate = false;
-            AppAudio = false;
-            Query = "";
         });
         Star = new ActionCommand(ToggleFavorite);
     }
@@ -183,17 +189,22 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
         owner.SelectedObservedDevice is { State: AdbDeviceState.Device, TransportId: > 0 };
     public bool HasSelection => Chosen is not null || Preset > 0 || AppAudio;
     internal LaunchChoice? Selection => HasSelection ? new(Chosen?.Package, Separate, Preset, AppAudio) : null;
-    public string Header => HasSelection
-        ? $"{text.Get("tools.title")} · {Chosen?.Name ?? Presets[Preset]}{(AppAudio ? " · " + AudioLabel : "")}"
-        : text.Get("tools.title");
-    public string Hint => text.Get("tools.hint");
+    public IReadOnlyList<LaunchModeChoice> Modes { get; }
+    public string ModeLabel => text.Get("launchUi.mode");
+    public string SessionHint => text.Get("launchUi.session");
+    public string SourceLabel => text.Get("launchUi.source");
+    public string ScreenLabel => text.Get("launchUi.screen");
+    public string TargetLabel => Chosen?.Name ?? ScreenLabel;
+    public string ChooseLabel => text.Get(HasApp ? "launchUi.change" : "launchUi.choose");
+    public string NoMatchesLabel => text.Get("launchUi.noMatches");
+    public string ClipboardLabel => text.Get("shortcuts.group.clipboard");
     public string LoadLabel => text.Get("tools.load");
-    public string SearchLabel => text.Get("settings.search");
+    public string SearchLabel => text.Get("launchUi.search");
     public string SeparateLabel => text.Get("tools.separate");
     public string AudioLabel => text.Get("tools.audioOnly");
     public string AudioHint => text.Get("tools.audioHint");
     public string FavoriteLabel => text.Get("tools.favorite");
-    public string ResetLabel => text.Get("tools.clear");
+    public string ResetLabel => text.Get("launchUi.reset");
     public string SendLabel => text.Get("tools.send");
     public string OcrLabel => text.Get("tools.ocr");
     public string Status => notice is null ? "" : text.Get(notice);
@@ -203,7 +214,14 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
     public AsyncActionCommand Load { get; }
     public ActionCommand Clear { get; }
     public ActionCommand Star { get; }
-    public IReadOnlyList<string> Presets => [text.Get("tools.normal"), text.Get("tools.games"), text.Get("tools.present"), text.Get("tools.quality")];
+
+    public void SelectScreen()
+    {
+        Chosen = null;
+        Separate = false;
+        AppAudio = false;
+        Query = "";
+    }
 
     public IReadOnlyList<AppChoice> Matches => apps.Where(app =>
         app.Name.Contains(Query, StringComparison.OrdinalIgnoreCase) || app.Package.Contains(Query, StringComparison.OrdinalIgnoreCase))
@@ -228,7 +246,11 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
         {
             if ((value is null || apps.Contains(value)) && SetProperty(ref chosen, value))
             {
-                Changed();
+                OnPropertyChanged(nameof(TargetLabel));
+                OnPropertyChanged(nameof(ChooseLabel));
+                OnPropertyChanged(nameof(HasApp));
+                OnPropertyChanged(nameof(IsFavorite));
+                OnPropertyChanged(nameof(HasSelection));
             }
         }
     }
@@ -240,7 +262,7 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
         {
             if (value is >= 0 and <= 3 && SetProperty(ref preset, value))
             {
-                Changed();
+                OnPropertyChanged(nameof(HasSelection));
             }
         }
     }
@@ -252,7 +274,7 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
         {
             if (SetProperty(ref appAudio, value))
             {
-                Changed();
+                OnPropertyChanged(nameof(HasSelection));
             }
         }
     }
@@ -263,12 +285,7 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
         set => SetProperty(ref separate, value);
     }
 
-    private void Changed()
-    {
-        OnPropertyChanged(nameof(Header));
-        OnPropertyChanged(nameof(HasSelection));
-        OnPropertyChanged(nameof(HasApp));
-    }
+    public bool IsFavorite => Chosen?.Favorite == true;
 
     internal void SelectionChanged()
     {
@@ -348,8 +365,7 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
             favorites.UnionWith(next);
             item.Favorite = next.Contains(item.Package);
             OnPropertyChanged(nameof(Matches));
-            Chosen = item;
-            OnPropertyChanged(nameof(Chosen));
+            OnPropertyChanged(nameof(IsFavorite));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -362,7 +378,6 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
         var results = await phone.ReadAppsAsync(selected, token);
         token.ThrowIfCancellationRequested();
         Chosen = null;
-        Query = "";
         Replace(results.Select(app => new AppChoice(app, favorites.Contains(app.Package))).ToArray());
         Notify(results.Count == 0 ? "tools.empty" : null);
     }

@@ -3,7 +3,19 @@
              xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
              x:Class="ScrcpySeamless.Desktop.Views.DeviceSessionView"
              x:DataType="vm:DeviceSessionViewModel">
-  <StackPanel Spacing="12">
+  <UserControl.Styles>
+    <Style Selector="Grid.hero StackPanel.launch">
+      <Setter Property="Grid.Row" Value="1" />
+    </Style>
+    <Style Selector="Grid.hero.wide.ready StackPanel.launch">
+      <Setter Property="Grid.Row" Value="0" />
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Margin" Value="18,0,0,0" />
+      <Setter Property="MinWidth" Value="246" />
+      <Setter Property="MaxWidth" Value="310" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Spacing="10">
     <StackPanel IsVisible="{Binding ShowLaunchControls}" Spacing="6">
       <TextBlock Classes="sectionTitle" Text="{Binding MirrorStepLabel}" IsVisible="{Binding !ShowPhoneSummary}" />
       <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ProfileChoices}" IsVisible="{Binding ShowProfilePicker}"
@@ -17,99 +29,115 @@
         </ComboBox.ItemTemplate>
       </ComboBox>
     </StackPanel>
-    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowPhoneSummary}" Margin="0,6"
-          AutomationProperties.AutomationId="devices.phoneSummary">
-      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
-        <Canvas Width="66" Height="110" VerticalAlignment="Center">
-          <Border Width="55" Height="108" Background="#263450" CornerRadius="10" Padding="3"
-                  BoxShadow="0 4 10 0 #28213255">
-            <Border CornerRadius="7" ClipToBounds="True">
-              <Border.Background>
-                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,90%">
-                  <GradientStop Color="#4ECCFF" Offset="0"/>
-                  <GradientStop Color="#888BFF" Offset="0.5"/>
-                  <GradientStop Color="#4A32BA" Offset="1"/>
-                </LinearGradientBrush>
-              </Border.Background>
-              <Canvas>
-                <Path Data="M0,37 C16,58 22,8 49,16 V103 H0 Z">
-                  <Path.Fill>
-                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="80%,100%">
-                      <GradientStop Color="#D6C2FF" Offset="0" />
-                      <GradientStop Color="#8760EF" Offset="0.5" />
-                      <GradientStop Color="#341E98" Offset="1" />
-                    </LinearGradientBrush>
-                  </Path.Fill>
-                </Path>
-                <Path Data="M0,57 C10,38 30,85 49,30 V103 H0 Z">
-                  <Path.Fill>
-                    <LinearGradientBrush StartPoint="0%,30%" EndPoint="0%,100%">
-                      <GradientStop Color="#44DFFF" Offset="0" />
-                      <GradientStop Color="#5064FC" Offset="1" />
-                    </LinearGradientBrush>
-                  </Path.Fill>
-                </Path>
-                <Path Data="M0,83 C12,91 33,33 49,58 V104 H0 Z">
-                  <Path.Fill>
-                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                      <GradientStop Color="#D9CFFF" Offset="0" />
-                      <GradientStop Color="#988AFF" Offset="0.45" />
-                      <GradientStop Color="#3725AC" Offset="1" />
-                    </LinearGradientBrush>
-                  </Path.Fill>
-                </Path>
-                <Ellipse Width="4" Height="4" Canvas.Top="2" Canvas.Left="22" Fill="#152235"/>
-                <Border Canvas.Top="98" Canvas.Left="15" Background="White" Width="19" Height="2" CornerRadius="1" />
-              </Canvas>
+    <Grid Classes="hero" Classes.ready="{Binding ShowPhoneSummary}" SizeChanged="ResizeHero"
+          ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+      <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowPhoneSummary}" Margin="0,6"
+            AutomationProperties.AutomationId="devices.phoneSummary">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+          <Canvas Width="66" Height="110" VerticalAlignment="Center">
+            <Border Width="55" Height="108" Background="#263450" CornerRadius="10" Padding="3"
+                    BoxShadow="0 4 10 0 #28213255">
+              <Border CornerRadius="7" ClipToBounds="True">
+                <Border.Background>
+                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,90%">
+                    <GradientStop Color="#4ECCFF" Offset="0"/>
+                    <GradientStop Color="#888BFF" Offset="0.5"/>
+                    <GradientStop Color="#4A32BA" Offset="1"/>
+                  </LinearGradientBrush>
+                </Border.Background>
+                <Canvas>
+                  <Path Data="M0,37 C16,58 22,8 49,16 V103 H0 Z">
+                    <Path.Fill>
+                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="80%,100%">
+                        <GradientStop Color="#D6C2FF" Offset="0" />
+                        <GradientStop Color="#8760EF" Offset="0.5" />
+                        <GradientStop Color="#341E98" Offset="1" />
+                      </LinearGradientBrush>
+                    </Path.Fill>
+                  </Path>
+                  <Path Data="M0,57 C10,38 30,85 49,30 V103 H0 Z">
+                    <Path.Fill>
+                      <LinearGradientBrush StartPoint="0%,30%" EndPoint="0%,100%">
+                        <GradientStop Color="#44DFFF" Offset="0" />
+                        <GradientStop Color="#5064FC" Offset="1" />
+                      </LinearGradientBrush>
+                    </Path.Fill>
+                  </Path>
+                  <Path Data="M0,83 C12,91 33,33 49,58 V104 H0 Z">
+                    <Path.Fill>
+                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Color="#D9CFFF" Offset="0" />
+                        <GradientStop Color="#988AFF" Offset="0.45" />
+                        <GradientStop Color="#3725AC" Offset="1" />
+                      </LinearGradientBrush>
+                    </Path.Fill>
+                  </Path>
+                  <Ellipse Width="4" Height="4" Canvas.Top="2" Canvas.Left="22" Fill="#152235"/>
+                  <Border Canvas.Top="98" Canvas.Left="15" Background="White" Width="19" Height="2" CornerRadius="1" />
+                </Canvas>
+              </Border>
             </Border>
-          </Border>
-          <Border Canvas.Left="34" Canvas.Top="74" Width="32" Height="32" CornerRadius="16"
-                  Background="{DynamicResource SurfaceBrush}" BoxShadow="0 2 6 0 #34233255"
-                  IsVisible="{Binding ShowWifiBadge}">
-            <PathIcon Width="19" Height="15" Foreground="{DynamicResource AccentBrush}"
-                      Data="M0,6 Q12,-4 24,6 L22,8 Q12,0 2,8 Z M4,10 Q12,3 20,10 L18,12 Q12,7 6,12 Z M8,14 Q12,10 16,14 L12,18 Z" />
-          </Border>
-          <Border Canvas.Left="34" Canvas.Top="74" Width="32" Height="32" CornerRadius="16"
-                  Background="{DynamicResource SurfaceBrush}" BoxShadow="0 2 6 0 #34233255"
-                  IsVisible="{Binding ShowUsbBadge}">
-            <PathIcon Width="14" Height="20" Foreground="{DynamicResource AccentBrush}"
-                      Data="M12,1 L8,6 H11 V14 L6,10 V9 A2,2 0 1 0 4,9 V11 L11,17 V18 A3,3 0 1 0 13,18 V15 L20,10 V8 H21 V4 H17 V8 H18 V9 L13,13 V6 H16 Z"/>
-          </Border>
-        </Canvas>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="7">
-          <TextBlock Text="{Binding PhoneTitle}" FontSize="{DynamicResource TitleFontSize}"
-                     FontWeight="SemiBold" TextWrapping="Wrap" />
-          <TextBlock Text="{Binding PhoneSubtitle}" Classes="muted"
-                     IsVisible="{Binding PhoneSubtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" IsVisible="{Binding !HasOwnedSession}">
-            <Border Width="15" Height="15" CornerRadius="8" Background="#2516B884" VerticalAlignment="Center">
-              <Ellipse Width="8" Height="8" Fill="#13B887" />
+            <Border Canvas.Left="34" Canvas.Top="74" Width="32" Height="32" CornerRadius="16"
+                    Background="{DynamicResource SurfaceBrush}" BoxShadow="0 2 6 0 #34233255"
+                    IsVisible="{Binding ShowWifiBadge}">
+              <PathIcon Width="19" Height="15" Foreground="{DynamicResource AccentBrush}"
+                        Data="M0,6 Q12,-4 24,6 L22,8 Q12,0 2,8 Z M4,10 Q12,3 20,10 L18,12 Q12,7 6,12 Z M8,14 Q12,10 16,14 L12,18 Z" />
             </Border>
-            <TextBlock Grid.Column="1" Text="{Binding ReadyLabel}" FontWeight="Medium" TextWrapping="Wrap"
-                       Foreground="{DynamicResource PhoneReadyBrush}"
-                       AutomationProperties.AutomationId="devices.readyToStart" />
-          </Grid>
-        </StackPanel>
+            <Border Canvas.Left="34" Canvas.Top="74" Width="32" Height="32" CornerRadius="16"
+                    Background="{DynamicResource SurfaceBrush}" BoxShadow="0 2 6 0 #34233255"
+                    IsVisible="{Binding ShowUsbBadge}">
+              <PathIcon Width="14" Height="20" Foreground="{DynamicResource AccentBrush}"
+                        Data="M12,1 L8,6 H11 V14 L6,10 V9 A2,2 0 1 0 4,9 V11 L11,17 V18 A3,3 0 1 0 13,18 V15 L20,10 V8 H21 V4 H17 V8 H18 V9 L13,13 V6 H16 Z"/>
+            </Border>
+          </Canvas>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="7">
+            <TextBlock Text="{Binding PhoneTitle}" FontSize="{DynamicResource TitleFontSize}"
+                       FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding PhoneSubtitle}" Classes="muted"
+                       IsVisible="{Binding PhoneSubtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" IsVisible="{Binding !HasOwnedSession}">
+              <Border Width="15" Height="15" CornerRadius="8" Background="#2516B884" VerticalAlignment="Center">
+                <Ellipse Width="8" Height="8" Fill="#13B887" />
+              </Border>
+              <TextBlock Grid.Column="1" Text="{Binding ReadyLabel}" FontWeight="Medium" TextWrapping="Wrap"
+                         Foreground="{DynamicResource PhoneReadyBrush}"
+                         AutomationProperties.AutomationId="devices.readyToStart" />
+            </Grid>
+          </StackPanel>
+        </Grid>
+        <ToggleButton Grid.Column="1" Name="ConnectionOptions" IsVisible="{Binding Connections.ShowBackupHint}"
+                      ToolTip.Tip="{Binding Connections.ConnectionDetailsLabel}" VerticalAlignment="Center"
+                      AutomationProperties.Name="{Binding Connections.ConnectionDetailsLabel}"
+                      AutomationProperties.AutomationId="devices.connectionDetails"
+                      Padding="7" Foreground="{DynamicResource TextMutedBrush}" Background="Transparent" BorderBrush="Transparent">
+          <PathIcon Width="18" Height="18" Data="M10,0 A10,10 0 1,0 10,20 A10,10 0 1,0 10,0 M10,2 A8,8 0 1,1 10,18 A8,8 0 1,1 10,2 M9,8 H11 V15 H9 Z M9,5 H11 V7 H9 Z"/>
+        </ToggleButton>
+        <ItemsControl Grid.Column="1" ItemsSource="{Binding KnownChannels}" MaxWidth="135"
+                      VerticalAlignment="Center" IsVisible="{Binding HasOwnedSession}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:StatusMetric">
+              <StackPanel Margin="10,4,0,4">
+                <TextBlock Text="{Binding Label}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Value}" Classes="muted" FontSize="{DynamicResource SmallFontSize}"
+                           AutomationProperties.AutomationId="{Binding AutomationId}" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
       </Grid>
-      <ToggleButton Grid.Column="1" Name="ConnectionOptions" IsVisible="{Binding Connections.ShowBackupHint}"
-                    ToolTip.Tip="{Binding Connections.ConnectionDetailsLabel}" VerticalAlignment="Center"
-                    AutomationProperties.Name="{Binding Connections.ConnectionDetailsLabel}"
-                    AutomationProperties.AutomationId="devices.connectionDetails"
-                    Padding="7" Foreground="{DynamicResource TextMutedBrush}" Background="Transparent" BorderBrush="Transparent">
-        <PathIcon Width="18" Height="18" Data="M10,0 A10,10 0 1,0 10,20 A10,10 0 1,0 10,0 M10,2 A8,8 0 1,1 10,18 A8,8 0 1,1 10,2 M9,8 H11 V15 H9 Z M9,5 H11 V7 H9 Z"/>
-      </ToggleButton>
-      <ItemsControl Grid.Column="1" ItemsSource="{Binding KnownChannels}" MaxWidth="135"
-                    VerticalAlignment="Center" IsVisible="{Binding HasOwnedSession}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:StatusMetric">
-            <StackPanel Margin="10,4,0,4">
-              <TextBlock Text="{Binding Label}" TextWrapping="Wrap" FontWeight="SemiBold" />
-              <TextBlock Text="{Binding Value}" Classes="muted" FontSize="{DynamicResource SmallFontSize}"
-                         AutomationProperties.AutomationId="{Binding AutomationId}" />
-            </StackPanel>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+      <StackPanel Classes="launch" VerticalAlignment="Center" IsVisible="{Binding ShowLaunchControls}" Spacing="10">
+        <TextBlock Text="{Binding MirrorAction.Hint}" IsVisible="{Binding MirrorAction.ShowHint}" Classes="muted" />
+        <Button Classes="primary" Command="{Binding MirrorCommand}" IsEnabled="{Binding MirrorAction.Enabled}"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                MinHeight="48" Padding="16,10" CornerRadius="12"
+                AutomationProperties.Name="{Binding StartLabel}" AutomationProperties.AutomationId="devices.mirror">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11" VerticalAlignment="Center">
+            <PathIcon Width="12" Height="14" VerticalAlignment="Center" Data="M0,0 L12,7 L0,14 Z" />
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="0,0,0,4" Text="{Binding StartLabel}" TextWrapping="Wrap" FontWeight="SemiBold"
+                       FontSize="{DynamicResource SectionFontSize}" />
+          </Grid>
+        </Button>
+      </StackPanel>
     </Grid>
     <StackPanel IsVisible="{Binding Connections.ShowBackupHint}">
       <StackPanel Spacing="6" IsVisible="{Binding #ConnectionOptions.IsChecked}">
@@ -120,19 +148,6 @@
         </CheckBox>
       </StackPanel>
     </StackPanel>
-    <StackPanel IsVisible="{Binding ShowLaunchControls}" Spacing="10">
-      <TextBlock Text="{Binding MirrorAction.Hint}" IsVisible="{Binding MirrorAction.ShowHint}" Classes="muted" />
-      <Button Classes="primary" Command="{Binding MirrorCommand}" IsEnabled="{Binding MirrorAction.Enabled}"
-              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-              MinHeight="48" Padding="16,10" CornerRadius="12"
-              AutomationProperties.Name="{Binding StartLabel}" AutomationProperties.AutomationId="devices.mirror">
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11" VerticalAlignment="Center">
-          <PathIcon Width="12" Height="14" VerticalAlignment="Center" Data="M0,0 L12,7 L0,14 Z" />
-          <TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="0,0,0,4" Text="{Binding StartLabel}" TextWrapping="Wrap" FontWeight="SemiBold"
-                     FontSize="{DynamicResource SectionFontSize}" />
-        </Grid>
-      </Button>
-    </StackPanel>
     <TextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" TextWrapping="Wrap" />
     <WrapPanel ItemSpacing="8" LineSpacing="8" IsVisible="{Binding HasOwnedSession}">
       <Button Content="{Binding FocusLabel}" Command="{Binding FocusCommand}" IsEnabled="{Binding CanFocus}"
@@ -142,15 +157,6 @@
     </WrapPanel>
     <TextBlock Text="{Binding FocusStatus}" Classes="muted"
                IsVisible="{Binding FocusStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-    <Expander Header="{Binding DetailsLabel}" HorizontalAlignment="Stretch" IsVisible="{Binding HasSessionDetails}"
-              AutomationProperties.AutomationId="devices.sessionDetails">
-      <StackPanel Spacing="8">
-        <TextBlock Text="{Binding HostModeStatus}" Classes="muted" />
-        <TextBlock IsVisible="{Binding ProcessId, Converter={x:Static ObjectConverters.IsNotNull}}" Text="{Binding ProcessId, StringFormat='Owned native PID: {0}'}" Classes="muted" />
-        <TextBlock Text="{Binding WindowHandle, StringFormat='Observed HWND: {0}'}"
-                   IsVisible="{Binding HasObservedWindowHandle}" Classes="muted" />
-      </StackPanel>
-    </Expander>
     <StackPanel Spacing="4" IsVisible="{Binding CanCopySessionEvidence}">
       <Button Content="{Binding EvidenceLabel}" Command="{Binding CopySessionEvidenceCommand}"
               AutomationProperties.AutomationId="devices.copySessionEvidence" />

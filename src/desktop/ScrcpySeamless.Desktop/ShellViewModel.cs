@@ -48,6 +48,17 @@ public sealed class ShellViewModel : ObservableViewModel
         ShowSessionsCommand = new ActionCommand(ShowSessions);
         ShowDiagnosticsCommand = new ActionCommand(ShowDiagnostics);
         ToggleSidebarCommand = new ActionCommand(ToggleSidebar);
+
+        if (settings.Preferences is { } preferences)
+        {
+            preferences.PropertyChanged += (_, change) =>
+            {
+                if (change.PropertyName == nameof(DesktopPreferencesViewModel.CanEdit))
+                {
+                    RefreshThemeEditState();
+                }
+            };
+        }
     }
 
     public DevicesViewModel Devices { get; }
@@ -67,6 +78,7 @@ public sealed class ShellViewModel : ObservableViewModel
     public string SettingsLabel => Text.Get("nav.settings");
     public string DiagnosticsLabel => Text.Get("nav.diagnostics");
     public string ThemeLabel => Text.Get("app.theme.label");
+    public LanguageSettingsViewModel? Languages => Settings.Preferences?.Languages;
     public bool IsSidebarCompact
     {
         get => isSidebarCompact;
@@ -104,13 +116,13 @@ public sealed class ShellViewModel : ObservableViewModel
     public string ToggleSidebarLabel => Text.Get(IsSidebarCompact ? "nav.expand" : "nav.collapse");
     public ICommand ToggleSidebarCommand { get; }
     public IReadOnlyList<ThemeChoice> Themes { get; }
-    public bool CanEditTheme => canEditTheme?.Invoke() ?? true;
+    public bool CanEditTheme => Settings.Preferences?.CanEdit != false && canEditTheme?.Invoke() != false;
     public ThemeChoice SelectedTheme
     {
         get => selectedTheme;
         set
         {
-            if (canEditTheme?.Invoke() == false)
+            if (!CanEditTheme)
             {
                 return;
             }

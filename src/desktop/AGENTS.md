@@ -40,6 +40,10 @@ through `PresentationText.CompleteGroup`. Reject partial groups. Run
 `LanguageSettingsTests` and `LanguagePackStoreTests`. Language selection acts
 immediately and must not reload drafts, commit unrelated settings or start a
 download on launch. Preview stays independent of network and saved language.
+Keep sidebar language selection on the same adapter as Appearance. The sun
+and moon toggle the appearance draft without committing other settings.
+Load phone apps only on explicit picker open or refresh. Keep list navigation
+separate from choosing an app and starting a mirror.
 
 Keep Connection Doctor read-only. Share CaptureLaunchTarget and PrepareLaunch
 with Mirror, which must also check the click-time selection after reading the

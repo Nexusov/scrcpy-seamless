@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:ScrcpySeamless.Desktop"
+        xmlns:views="using:ScrcpySeamless.Desktop.Views"
         xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="ScrcpySeamless.Desktop.MainWindow"
         x:DataType="local:ShellViewModel"
@@ -14,6 +15,18 @@
         FontFamily="{DynamicResource UiFontFamily}"
         Background="{DynamicResource CanvasBrush}">
   <Window.Styles>
+    <Style Selector="Grid.shortcuts:not(.compact) > Button#LanguageButton">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Grid.shortcuts > Button.theme">
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="MinWidth" Value="40" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.shortcuts.compact > Button.theme">
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.Row" Value="1" />
+    </Style>
     <Style Selector="Button.caption">
       <Setter Property="Width" Value="46" />
       <Setter Property="MinHeight" Value="36" />
@@ -118,18 +131,33 @@
               <TextBlock Grid.Column="1" Text="{Binding Settings.Releases.UpdateLabel}" TextWrapping="Wrap" IsVisible="{Binding IsSidebarExpanded}" />
             </Grid>
           </Button>
-          <StackPanel Spacing="4" Margin="7,0" IsVisible="{Binding IsSidebarExpanded}">
-            <TextBlock Text="{Binding ThemeLabel}" Classes="muted" />
-            <ComboBox Name="ThemePicker" ItemsSource="{Binding Themes}" IsEnabled="{Binding CanEditTheme}"
-                      SelectedItem="{Binding SelectedTheme, Mode=TwoWay}"
-                      AutomationProperties.AutomationId="theme.choice" AutomationProperties.Name="{Binding ThemeLabel}">
-              <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="local:ThemeChoice">
-                  <TextBlock Text="{Binding Label}" />
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-          </StackPanel>
+          <Grid Classes="shortcuts" Classes.compact="{Binding IsSidebarCompact}"
+                RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+            <Button Name="LanguageButton" Classes="nav" Click="OpenLanguages"
+                    IsVisible="{Binding Languages, Converter={x:Static ObjectConverters.IsNotNull}}"
+                    IsEnabled="{Binding !Languages.Confirming, FallbackValue=False}"
+                    AutomationProperties.AutomationId="nav.language"
+                    AutomationProperties.Name="{Binding Languages.Current}" ToolTip.Tip="{Binding Languages.Current}">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <PathIcon Width="18" Height="18" HorizontalAlignment="Center"
+                          Data="M12,1 A11,11 0 1 1 12,23 A11,11 0 1 1 12,1 Z M2.8,11.1 H7 C7,8 8,5 9.1,3.3 A9.2,9.2 0 0 0 2.8,11.1 Z M8.8,11.1 H15.2 C15,6 13,2.8 12,2.8 C11,2.8 9,6 8.8,11.1 Z M17,11.1 H21.2 A9.2,9.2 0 0 0 14.9,3.3 C16,5 17,8 17,11.1 Z M2.8,12.9 H7 C7,16 8,19 9.1,20.7 A9.2,9.2 0 0 1 2.8,12.9 Z M8.8,12.9 H15.2 C15,18 13,21.2 12,21.2 C11,21.2 9,18 8.8,12.9 Z M17,12.9 H21.2 A9.2,9.2 0 0 1 14.9,20.7 C16,19 17,16 17,12.9 Z" />
+                <TextBlock Grid.Column="1" Margin="8,0,4,0" Text="{Binding Languages.ActiveName}"
+                           TextTrimming="CharacterEllipsis" IsVisible="{Binding IsSidebarExpanded}" />
+                <PathIcon Grid.Column="2" Width="10" Height="6" IsVisible="{Binding IsSidebarExpanded}"
+                          Data="M0,1.3 L1.3,0 6,4.7 10.7,0 12,1.3 6,7.3 Z" />
+              </Grid>
+            </Button>
+            <Button Name="ToggleThemeButton" Classes="nav theme" Click="OnToggleTheme" IsEnabled="{Binding CanEditTheme}"
+                    AutomationProperties.AutomationId="theme.toggle">
+              <Grid>
+                <PathIcon Name="MoonGlyph" Width="18" Height="18"
+                          Data="M10,1 A11,11 0 1 0 23,14 A10,10 0 0 1 10,1 Z M7.5,4 A9,9 0 1 0 20,16.5 A12,12 0 0 1 7.5,4 Z" />
+                <PathIcon Name="SunGlyph" Width="20" Height="20"
+                          Data="M12,6 A6,6 0 1 1 12,18 A6,6 0 1 1 12,6 Z M12,8 A4,4 0 1 1 12,16 A4,4 0 1 1 12,8 Z M11,0 H13 V4 H11 Z M11,20 H13 V24 H11 Z M0,11 H4 V13 H0 Z M20,11 H24 V13 H20 Z M3,4.4 L4.4,3 7,5.6 5.6,7 Z M17,18.4 L18.4,17 21,19.6 19.6,21 Z M3,19.6 L5.6,17 7,18.4 4.4,21 Z M17,5.6 L19.6,3 21,4.4 18.4,7 Z" />
+              </Grid>
+            </Button>
+          </Grid>
+          <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="5,0" />
           <Button Name="ToggleSidebarButton" Classes="nav" Command="{Binding ToggleSidebarCommand}"
                   ToolTip.Tip="{Binding ToggleSidebarLabel}" AutomationProperties.Name="{Binding ToggleSidebarLabel}"
                   AutomationProperties.AutomationId="nav.toggle">

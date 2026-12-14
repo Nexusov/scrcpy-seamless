@@ -14,7 +14,8 @@ public sealed partial class DevicesViewModel
     public bool ShowSessionPanel => SessionActions is { } entry &&
         (entry.HasStatus || entry.HasOwnedSession || entry.CanCopySessionEvidence || HasReadyDevice && entry.ShowLaunchControls);
     public bool HasReadyDevice => SelectedObservedDevice?.State == AdbDeviceState.Device;
-    public bool ShowWifiInstructions => IsWirelessSetupOpen || ShowWifiIntroduction;
+    public bool ShowSetupAction => IsLiveEnabled && IsWirelessSetupClosed;
+    public bool ShowWifiInstructions => IsLiveEnabled && (IsWirelessSetupOpen || ShowWifiIntroduction);
     public bool ShowWifiIntroduction => IsWirelessSetupClosed && (!HasReadyDevice || IsPairing ||
         PairingMessage is not null || ShowConnectionStep);
 
@@ -110,11 +111,13 @@ public sealed partial class DevicesViewModel
         OnPropertyChanged(nameof(ShowNewSession));
         OnPropertyChanged(nameof(ShowProfileStep));
         OnPropertyChanged(nameof(ShowSessionPanel));
+        OnPropertyChanged(nameof(ShowLaunchTools));
         SessionActions?.RefreshMirrorAction();
         OnPropertyChanged(nameof(ConnectionHint));
         OnPropertyChanged(nameof(ShowAddressShortcut));
         OnPropertyChanged(nameof(ShowWifiIntroduction));
         OnPropertyChanged(nameof(ShowWifiInstructions));
+        OnPropertyChanged(nameof(ShowSetupAction));
         OnPropertyChanged(nameof(LiveDiscoveryTitle));
         OnPropertyChanged(nameof(OpenWirelessSetupLabel));
         RefreshSetup();

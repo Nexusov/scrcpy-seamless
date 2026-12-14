@@ -36,6 +36,7 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Resources/Options/VirtualDisplayName.json" />
     <EmbeddedResource Include="Resources/Options/LaunchTools.json" />
+    <EmbeddedResource Include="Resources/Options/LaunchUi.json" />
     <EmbeddedResource Include="Resources/Options/MirrorControls.json" />
     <EmbeddedResource Include="Resources/Options/TransportModes.json" />
     <EmbeddedResource Include="Resources/Options/PairingVisibility.json" />

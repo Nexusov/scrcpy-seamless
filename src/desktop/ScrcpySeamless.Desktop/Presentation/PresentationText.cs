@@ -102,6 +102,7 @@ public sealed class PresentationText
 
             // Older pinned packs lack complete groups. Never repair partial downloads.
             if (!CompleteGroup("tools.", "LaunchTools") || !CompleteGroup("panel.", "MirrorControls") ||
+                !CompleteGroup("launchUi.", "LaunchUi") ||
                 !CompleteGroup("devices.live.codeVisibility.", "PairingVisibility") ||
                 !CompleteGroup("devices.flow.", "WifiGuide") ||
                 !CompleteGroup("profiles.transport.manual", "TransportModes",

@@ -1,0 +1,67 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
+        x:Class="ScrcpySeamless.Desktop.Views.SidebarLanguagePicker"
+        x:DataType="vm:LanguageSettingsViewModel"
+        Title="{Binding ChooseLabel}" Width="660" Height="460"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False"
+        WindowDecorations="None" TransparencyLevelHint="Transparent" Background="Transparent"
+        FontFamily="{DynamicResource UiFontFamily}">
+  <Grid>
+    <Border Background="#4A0D1338" PointerPressed="OnBackdropPressed" />
+    <Border Width="440" MaxHeight="520" Margin="12,24" Background="{DynamicResource SurfaceBrush}" CornerRadius="18" Padding="20"
+            BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}">
+      <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBlock Classes="sectionTitle" Text="{Binding ChooseLabel}" VerticalAlignment="Center" TextWrapping="Wrap" />
+          <Button Grid.Column="1" Name="Dismiss" Classes="nav" Click="DismissPicker"
+                  Padding="8" HorizontalContentAlignment="Center" MinWidth="34" MinHeight="34"
+                  ToolTip.Tip="{Binding CloseLabel}" AutomationProperties.Name="{Binding CloseLabel}">
+            <PathIcon Width="14" Height="14" Data="M0,1.5 L1.5,0 7,5.5 12.5,0 14,1.5 8.5,7 14,12.5 12.5,14 7,8.5 1.5,14 0,12.5 5.5,7 Z" />
+          </Button>
+        </Grid>
+        <TextBox Grid.Row="1" Name="Search" PlaceholderText="{Binding SearchLabel}" TextChanged="OnFilter"
+                 MinHeight="40" CornerRadius="10" VerticalContentAlignment="Center"
+                 Background="{DynamicResource SurfaceSubtleBrush}" AutomationProperties.Name="{Binding SearchLabel}">
+          <TextBox.InnerLeftContent>
+            <PathIcon Width="17" Height="17" Margin="12,0,2,0" Foreground="{DynamicResource TextMutedBrush}"
+                      Data="M10,2 A8,8 0 1 0 10,18 A8,8 0 1 0 10,2 M10,4 A6,6 0 1 1 10,16 A6,6 0 1 1 10,4 M15,16 L16,15 L22,21 L21,22 Z" />
+          </TextBox.InnerLeftContent>
+        </TextBox>
+        <TextBlock Grid.Row="2" Name="Empty" IsVisible="False" Text="{Binding NoMatchesLabel}"
+                   Classes="muted" Margin="8" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <ScrollViewer Grid.Row="2" Name="Results" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl Name="Matches" IsEnabled="{Binding !Busy}" Margin="2,2,12,2">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:LanguageRow">
+                <Button Classes="nav" Classes.active="{Binding Active}" Click="OnChooseLanguage"
+                        AutomationProperties.Name="{Binding Pack.Name}" AutomationProperties.HelpText="{Binding State}"
+                        Padding="12,7" MinHeight="48" HorizontalContentAlignment="Stretch">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Spacing="1" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Pack.Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Pack.Locale}" FontSize="{DynamicResource SmallFontSize}" Classes="muted" />
+                    </StackPanel>
+                    <Grid Grid.Column="1" ColumnDefinitions="Auto,Auto" ColumnSpacing="7" VerticalAlignment="Center">
+                      <PathIcon IsVisible="{Binding Downloaded}" Width="14" Height="16"
+                                Foreground="{DynamicResource AccentBrush}" Data="{StaticResource DownloadedLanguageIcon}" />
+                      <TextBlock Grid.Column="1" Text="{Binding State}" Classes="muted" MaxWidth="164"
+                                 VerticalAlignment="Center" TextWrapping="Wrap" FontSize="{DynamicResource SmallFontSize}" />
+                    </Grid>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <StackPanel Grid.Row="3" Spacing="8" IsVisible="{Binding HasStatus}">
+          <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          <Grid IsVisible="{Binding Busy}" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <ProgressBar Value="{Binding Progress}" Maximum="100" AutomationProperties.Name="{Binding Status}" />
+            <Button Grid.Column="1" Command="{Binding CancelCommand}" Content="{Binding CancelLabel}" />
+          </Grid>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

@@ -1,7 +1,11 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ScrcpySeamless.Core;
 using ScrcpySeamless.Core.Adb;
@@ -134,6 +138,89 @@ public sealed partial class DeviceSessionViewModelTests
             Assert.True(Item("devices.observedSelection").IsEffectivelyVisible);
             Assert.Equal(2, Assert.Single(devices.PhoneCards).Connections.Count);
             Assert.Null(host.Request);
+        }
+        finally
+        {
+            window.Close();
+            devices.DisposeLive();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(980, true)]
+    [InlineData(420, false)]
+    public async Task ReadyPhoneOffersModesAndExplicitAppPicker(int width, bool wide)
+    {
+        using Fixture fixture = new();
+        var (composition, runner, host) = await CreatePhoneCardsAsync(fixture);
+        var devices = composition.Devices;
+        var catalog = new LaunchToolsTests.CaptureRunner();
+        devices.AttachTools(new PhoneTools(catalog, "server"), new PresentationText(), fixture.Directory);
+        runner.Rows = CardRunner.Usb;
+        devices.RefreshCommand.Execute(null);
+        var tools = devices.LaunchTools!;
+        Window window = new() { Width = width, Height = 720, Content = new Views.DevicesView { DataContext = devices } };
+        window.Show();
+        try
+        {
+            Control Item(string id) => Assert.Single(window.GetVisualDescendants().OfType<Control>(),
+                control => AutomationProperties.GetAutomationId(control) == id);
+
+            window.UpdateLayout();
+            var modes = Assert.IsType<ListBox>(Item("launch.modes"));
+            Assert.True(modes.IsEffectivelyVisible);
+            Assert.Equal(4, modes.ItemCount);
+            Assert.Equal(0, modes.SelectedIndex);
+            var cards = modes.GetVisualDescendants().OfType<ListBoxItem>().ToArray();
+            Assert.Equal(wide ? 1 : 2, cards.Select(card => card.Bounds.Y).Distinct().Count());
+            var mirror = Item("devices.mirror");
+            var summary = Item("devices.phoneSummary");
+            Assert.Equal(wide, mirror.TranslatePoint(default, window)!.Value.Y <
+                summary.TranslatePoint(new(0, summary.Bounds.Height), window)!.Value.Y);
+            modes.SelectedIndex = 1;
+            Assert.Equal(1, tools.Preset);
+            var picker = Assert.IsType<Button>(Item("launch.choose"));
+            Assert.True(picker.Focus(NavigationMethod.Tab));
+            Assert.Empty(catalog.Commands);
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Dispatcher.UIThread.RunJobs();
+            var flyout = Assert.IsType<Flyout>(picker.Flyout);
+            Assert.True(flyout.IsOpen);
+            Assert.Equal(3, catalog.Commands.Count);
+            var content = Assert.IsType<StackPanel>(flyout.Content);
+            var apps = Assert.Single(content.GetVisualDescendants().OfType<ListBox>());
+            Assert.Equal(1, apps.ItemCount);
+            apps.SelectedIndex = 0;
+            Assert.Null(tools.Chosen);
+            Assert.True(apps.ContainerFromIndex(0)!.Focus(NavigationMethod.Tab));
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(flyout.IsOpen);
+            Assert.True(Item("launch.audio").IsEffectivelyVisible);
+            Assert.True(picker.Focus(NavigationMethod.Tab));
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(flyout.IsOpen);
+            Assert.Equal(3, catalog.Commands.Count);
+            var search = Assert.Single(content.GetVisualDescendants().OfType<TextBox>());
+            search.Text = "missing";
+            Assert.Empty(tools.Matches);
+            Assert.Equal("Музыка", tools.Chosen?.Name);
+            search.Text = "com.sample";
+            Dispatcher.UIThread.RunJobs();
+            var row = Assert.IsType<ListBoxItem>(apps.ContainerFromIndex(0));
+            var popup = TopLevel.GetTopLevel(row)!;
+            var point = row.TranslatePoint(new(16, 16), popup)!.Value;
+            popup.MouseDown(point, MouseButton.Left);
+            popup.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(flyout.IsOpen);
+            Assert.Equal("Музыка", tools.TargetLabel);
+            tools.Clear.Execute(null);
+            Assert.Equal(0, modes.SelectedIndex);
+            Assert.False(Item("launch.audio").IsEffectivelyVisible);
+            Assert.False(composition.HasDirtyGroups);
+            Assert.Equal(0, host.Starts);
         }
         finally
         {

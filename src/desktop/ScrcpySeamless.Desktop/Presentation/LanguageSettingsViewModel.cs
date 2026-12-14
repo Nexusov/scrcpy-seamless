@@ -5,6 +5,22 @@ using ScrcpySeamless.Infrastructure.Localization;
 
 namespace ScrcpySeamless.Desktop.Presentation;
 
+public sealed class LanguageRow(LanguagePack pack) : ObservableViewModel
+{
+    public LanguagePack Pack => pack;
+    public bool Active { get; private set; }
+    public bool Downloaded { get; private set; }
+    public string State { get; private set; } = "";
+
+    internal void Update(bool active, bool downloaded, string state)
+    {
+        Active = active;
+        Downloaded = downloaded;
+        State = state;
+        OnPropertyChanged(string.Empty);
+    }
+}
+
 public sealed class LanguageSettingsViewModel : ObservableViewModel
 {
     private enum Installation { Missing, Installed, Damaged }
@@ -30,6 +46,7 @@ public sealed class LanguageSettingsViewModel : ObservableViewModel
         this.text = text;
         store = new(dataRoot, Catalog, (bytes, locale) => PresentationText.TryReadPack(bytes, locale, out _), client);
         Choices = [new(English, "English", 0, ""), .. Catalog];
+        Rows = Choices.Select(pack => new LanguageRow(pack)).ToArray();
         selected = Choices[0];
         UseCommand = new AsyncActionCommand(UseAsync, () => CanUse, ReportError);
         CancelCommand = new ActionCommand(() => operation?.Cancel());
@@ -60,6 +77,8 @@ public sealed class LanguageSettingsViewModel : ObservableViewModel
         {
             ReportError(error);
         }
+
+        UpdateRow(SelectedRow, installation);
     }
 
     private static IReadOnlyList<LanguagePack> LoadCatalog()
@@ -70,6 +89,51 @@ public sealed class LanguageSettingsViewModel : ObservableViewModel
     }
 
     public IReadOnlyList<LanguagePack> Choices { get; }
+    public IReadOnlyList<LanguageRow> Rows { get; }
+    public LanguageRow SelectedRow
+    {
+        get => Rows.Single(row => row.Pack == Selected);
+        set
+        {
+            if (value is not null)
+            {
+                Selected = value.Pack;
+            }
+        }
+    }
+
+    internal void RefreshRows()
+    {
+        foreach (var row in Rows)
+        {
+            Installation status;
+            try
+            {
+                status = InspectPack(row.Pack.Locale, out _);
+            }
+            catch (Exception error) when (IsFileError(error))
+            {
+                status = Installation.Damaged;
+            }
+
+            UpdateRow(row, status);
+        }
+    }
+
+    private void UpdateRow(LanguageRow row, Installation status)
+    {
+        string locale = row.Pack.Locale;
+        string key = status switch
+        {
+            Installation.Damaged => "language.repair",
+            Installation.Missing => "launchUi.download",
+            _ when locale == active => "language.current",
+            _ when locale == English => "language.builtIn",
+            _ => "language.installed",
+        };
+        row.Update(locale == active, locale != English && status == Installation.Installed, text.Get(key));
+    }
+
     public LanguagePack Selected
     {
         get => selected;
@@ -106,7 +170,12 @@ public sealed class LanguageSettingsViewModel : ObservableViewModel
     public string Hint => text.Get(selected.Locale != English && selected.Locale == active
         ? "language.chooseOther" : "language.hint");
     public bool ShowCurrent => selected.Locale != active;
-    public string Current => string.Format(text.Get("language.active"), Choices.Single(p => p.Locale == active).Name);
+    internal LanguagePack ActivePack => Choices.Single(pack => pack.Locale == active);
+    public string ActiveName => ActivePack.Name;
+    public string Current => string.Format(text.Get("language.active"), ActiveName);
+    public string SearchLabel => text.Get("launchUi.searchLanguage");
+    public string NoMatchesLabel => text.Get("launchUi.noLanguages");
+    public string CloseLabel => text.Get("window.close");
     public string ChooseLabel => text.Get("language.choose");
     public string UseLabel => text.Get(installation switch
     {
@@ -200,33 +269,29 @@ public sealed class LanguageSettingsViewModel : ObservableViewModel
         finally
         {
             operation = null;
+            RefreshRows();
             Update();
         }
     }
 
     private IReadOnlyDictionary<string, string>? InspectSelected()
     {
-        if (selected.Locale == English)
-        {
-            installation = Installation.Installed;
-            return null;
-        }
-
         installation = Installation.Missing;
+        installation = InspectPack(selected.Locale, out var bytes);
+        return bytes is not null && PresentationText.TryReadPack(bytes, selected.Locale, out var messages)
+            ? messages : null;
+    }
 
-        if (store.ReadInstalled(selected.Locale) is { } bytes &&
-            PresentationText.TryReadPack(bytes, selected.Locale, out var messages))
+    private Installation InspectPack(string locale, out byte[]? bytes)
+    {
+        bytes = store.ReadInstalled(locale);
+
+        if (locale == English || bytes is not null)
         {
-            installation = Installation.Installed;
-            return messages;
+            return Installation.Installed;
         }
 
-        if (store.Exists(selected.Locale))
-        {
-            installation = Installation.Damaged;
-        }
-
-        return null;
+        return store.Exists(locale) ? Installation.Damaged : Installation.Missing;
     }
 
     private void ConfirmRemoval(bool value)
@@ -248,6 +313,7 @@ public sealed class LanguageSettingsViewModel : ObservableViewModel
         {
             store.Remove(selected.Locale);
             installation = Installation.Missing;
+            UpdateRow(SelectedRow, installation);
             notice = "language.removed";
         }
         catch (Exception error) when (IsFileError(error) || error is InvalidOperationException)

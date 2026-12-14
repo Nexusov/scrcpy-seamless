@@ -242,7 +242,7 @@ public sealed class FoundationTests
             var scroll = settings.FindControl<ScrollViewer>("OptionScroll")!;
             var reset = settings.FindControl<Button>("ResetDraftButton")!;
             var picker = settings.FindControl<ComboBox>("CompactCategoryPicker")!;
-            var theme = window.FindControl<ComboBox>("ThemePicker")!;
+            var theme = Assert.IsType<Button>(window.FindControl<Button>("ToggleThemeButton"));
             var option = window.GetVisualDescendants().OfType<ScrcpySeamless.Desktop.Views.OptionRowView>().First();
             var editor = option.FindControl<StackPanel>("OptionControls")!;
             Assert.True(picker.IsVisible);
@@ -252,6 +252,7 @@ public sealed class FoundationTests
                 $"Window={window.Bounds} Settings={settings.Bounds} Scroll={scroll.Bounds} Viewport={scroll.Viewport} Reset={reset.Bounds}");
             Assert.True(scroll.Extent.Height > scroll.Viewport.Height);
             Assert.True(theme.Bounds.Height > 0);
+            Assert.True(theme.Focus(NavigationMethod.Tab));
             Assert.Contains(window.GetVisualDescendants().OfType<ScrollViewer>(),
                 viewer => viewer.Extent.Height > viewer.Viewport.Height);
 

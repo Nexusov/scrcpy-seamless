@@ -1,6 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:loc="using:ScrcpySeamless.Infrastructure.Localization"
              xmlns:vm="using:ScrcpySeamless.Desktop.Presentation"
              x:Class="ScrcpySeamless.Desktop.Views.DesktopPreferencesView"
              x:DataType="vm:DesktopPreferencesViewModel">
@@ -26,13 +25,19 @@
                   <TextBlock Classes="sectionTitle" Text="{Binding Title}" TextWrapping="Wrap" />
                   <TextBlock Text="{Binding Current}" IsVisible="{Binding ShowCurrent}" TextWrapping="Wrap" />
                   <WrapPanel ItemSpacing="10" LineSpacing="6" IsVisible="{Binding !Confirming}">
-                    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                    <ComboBox ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
+                              DropDownOpened="OnLanguageListOpened"
                               MinWidth="172" IsEnabled="{Binding !Busy}"
                               AutomationProperties.AutomationId="language.choice"
                               AutomationProperties.Name="{Binding ChooseLabel}">
                       <ComboBox.ItemTemplate>
-                        <DataTemplate DataType="{x:Type loc:LanguagePack}">
-                          <TextBlock Text="{Binding Name}" />
+                        <DataTemplate x:DataType="vm:LanguageRow">
+                          <StackPanel Orientation="Horizontal" Spacing="8" ToolTip.Tip="{Binding State}">
+                            <TextBlock Text="{Binding Pack.Name}" />
+                            <PathIcon IsVisible="{Binding Downloaded}" Width="14" Height="16"
+                                      AutomationProperties.Name="{Binding State}" Foreground="{DynamicResource AccentBrush}"
+                                      Data="{StaticResource DownloadedLanguageIcon}" />
+                          </StackPanel>
                         </DataTemplate>
                       </ComboBox.ItemTemplate>
                     </ComboBox>

@@ -5,10 +5,12 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Layout;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ScrcpySeamless.Core.Configuration;
 using ScrcpySeamless.Desktop.Presentation;
+using ScrcpySeamless.Desktop.Views;
 using ScrcpySeamless.Infrastructure.Runtime;
 
 namespace ScrcpySeamless.Desktop;
@@ -39,6 +41,8 @@ public partial class MainWindow : Window
         closeText = viewModel.Text;
         AddHandler(KeyDownEvent, OnCommandGesture, RoutingStrategies.Tunnel);
         UpdateCaption(viewModel);
+        UpdateThemeButton(viewModel);
+        ActualThemeVariantChanged += (_, _) => UpdateThemeButton(viewModel);
         Closing += OnClosing;
         PropertyChanged += (_, change) =>
         {
@@ -58,6 +62,11 @@ public partial class MainWindow : Window
             if (string.IsNullOrEmpty(change.PropertyName))
             {
                 UpdateCaption(viewModel);
+            }
+
+            if (string.IsNullOrEmpty(change.PropertyName) || change.PropertyName == nameof(ShellViewModel.SelectedTheme))
+            {
+                UpdateThemeButton(viewModel);
             }
 
             if (change.PropertyName == nameof(ShellViewModel.IsSidebarCompact))
@@ -80,6 +89,44 @@ public partial class MainWindow : Window
                 Command = new ActionCommand(FocusSettingsSearch),
             });
         }
+    }
+
+    private async void OpenLanguages(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not ShellViewModel { Languages: { } languages } || OwnedWindows.Count != 0)
+        {
+            return;
+        }
+
+        var picker = new SidebarLanguagePicker
+        {
+            DataContext = languages,
+            Width = ClientSize.Width,
+            Height = ClientSize.Height,
+            RequestedThemeVariant = ActualThemeVariant,
+        };
+        await picker.ShowDialog(this);
+        this.FindControl<Button>("LanguageButton")!.Focus();
+    }
+
+    private ThemeChoice OppositeTheme(ShellViewModel shell) =>
+        shell.Themes.Single(choice => choice.Theme == (ActualThemeVariant == ThemeVariant.Dark ? AppTheme.Light : AppTheme.Dark));
+
+    private void UpdateThemeButton(ShellViewModel shell)
+    {
+        var target = OppositeTheme(shell);
+        this.FindControl<PathIcon>("SunGlyph")!.IsVisible = target.Theme == AppTheme.Light;
+        this.FindControl<PathIcon>("MoonGlyph")!.IsVisible = target.Theme == AppTheme.Dark;
+        var button = this.FindControl<Button>("ToggleThemeButton")!;
+        string label = $"{shell.ThemeLabel} · {shell.SelectedTheme.Label} → {target.Label}";
+        AutomationProperties.SetName(button, label);
+        ToolTip.SetTip(button, label);
+    }
+
+    private void OnToggleTheme(object? sender, RoutedEventArgs args)
+    {
+        var shell = (ShellViewModel)DataContext!;
+        shell.SelectedTheme = OppositeTheme(shell);
     }
 
     private void UpdateCaption(ShellViewModel shell)
