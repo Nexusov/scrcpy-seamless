@@ -9,7 +9,7 @@ and [device acceptance](development/portable-rc-acceptance.md).
 
 - [Launcher architecture](ARCHITECTURE.md) and [Seamless 1.x baseline](architecture/SEAMLESS_1_BASELINE.md)
 - [Build](BUILD.md), [packaging and provenance](PACKAGING.md), and [native changes](CHANGES.md)
-- [Release notes](RELEASE_NOTES.md) and [third-party components](../THIRD_PARTY.md)
+- [Draft notes for the 2.0.0 release](RELEASE_NOTES.md), [published 1.0.0 notes](https://github.com/Nexusov/scrcpy-seamless/releases/tag/v1.0.0) and [third-party components](../THIRD_PARTY.md)
 
 ## Seamless 2.0 planning
 
