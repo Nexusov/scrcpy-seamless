@@ -1,0 +1,22 @@
+name: Accessibility report
+description: Report a barrier with keyboard controls, screen readers, colors or scaling.
+labels: ["accessibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. You don't need to share medical information,
+        personal data, screenshots or a recording.
+  - type: textarea
+    id: barrier
+    attributes:
+      label: Where did you get stuck?
+      description: Tell us the window or control, what you tried and what you expected.
+      placeholder: In Settings, I pressed Tab after editing the bit rate and couldn't tell which control had focus.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: App version and setup
+      description: Include any relevant details, such as a screen reader, keyboard layout, theme or display scale.
