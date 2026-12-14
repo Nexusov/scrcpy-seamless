@@ -14,8 +14,8 @@ public sealed class PhoneConnection(ObservedDeviceChoice choice, string label, s
     private bool selected;
     public ObservedDeviceChoice Choice => choice;
     public ICommand Select => select;
-    public string Label => Selected ? $"✓ {label}" : label;
-    public string Description => Selected ? $"{selectedLabel} · {description}" : description;
+    public string Label => Selected ? $"✓ {selectedLabel}" : label;
+    public string Description => $"{(Selected ? selectedLabel : label)} · {description}";
 
     public bool Selected
     {
@@ -143,10 +143,18 @@ public sealed partial class DevicesViewModel
             : card).ToArray();
         OnPropertyChanged(nameof(PhoneCards));
 
-        PhoneConnection Connection(ObservedDeviceChoice choice) =>
-            new(choice, $"{RouteLabel(choice.Device)} · {StateLabel(choice.Device)}",
-                DescribeObservedDevice(choice.Device), new ActionCommand(() => SelectConnection(choice)),
-                text.Get("devices.live.selected")) { Selected = choice == SelectedDeviceChoice };
+        PhoneConnection Connection(ObservedDeviceChoice choice)
+        {
+            var device = choice.Device;
+            string route = device.TransportKind == AdbTransportKind.Network
+                ? text.Get("devices.flow.wifi") : RouteLabel(device);
+            string state = StateLabel(device);
+            bool ready = device.State == AdbDeviceState.Device;
+            string label = ready ? string.Format(text.Get("devices.flow.choose"), route, state) : $"{route} · {state}";
+            string selected = ready ? string.Format(text.Get("devices.flow.selected"), route) : label;
+            return new(choice, label, DescribeObservedDevice(device), new ActionCommand(() => SelectConnection(choice)),
+                selected) { Selected = choice == SelectedDeviceChoice };
+        }
     }
 
     private void SelectConnection(ObservedDeviceChoice choice)
@@ -157,10 +165,11 @@ public sealed partial class DevicesViewModel
             return;
         }
 
+        automaticSelection = null;
         SelectedDeviceChoice = choice;
 
         if (SessionActions is { HasOwnedSession: false } entry &&
-            UniqueUsbProfile(choice.Device) is { } profile)
+            (UniqueUsbProfile(choice.Device) ?? UniqueWifiProfile(choice.Device)) is { } profile)
         {
             entry.SelectedLaunchProfile = profile;
         }
@@ -180,6 +189,7 @@ public sealed partial class DevicesViewModel
 
     public string? BackupHint => SessionActions?.MirrorAction is { Enabled: true } action ? action.Hint : null;
     public bool ShowBackupHint => BackupHint is not null;
+    public string ConnectionDetailsLabel => text.Get("devices.connectionDetails");
     public string ReviewProfileLabel => text.Get("devices.live.reviewProfile");
     private ICommand? reviewProfileCommand;
     public ICommand ReviewProfileCommand => reviewProfileCommand ??= new ActionCommand(() =>

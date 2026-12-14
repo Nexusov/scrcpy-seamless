@@ -55,7 +55,7 @@ public sealed class NativeShortcutReference : ObservableViewModel
         IEnumerable<NativeShortcutGroup> keyboard = GeneratedNativeShortcutCatalog.Actions.GroupBy(action => action.Group)
             .Select(group => new NativeShortcutGroup(text.Get($"shortcuts.group.{group.Key}"),
                 Array.AsReadOnly(group.Select(action => new NativeShortcutRow(text.Get($"shortcuts.action.{action.Id}"),
-                    action.Tap == 2 ? text.Get("shortcuts.editor.doubleTap") : string.Join(" · ", action.DefaultGestures),
+                    text.DefaultShortcut(action),
                     action.Condition.Length == 0 ? string.Empty : text.Get($"shortcuts.condition.{action.Condition}"))).ToArray())));
         return Array.AsReadOnly(keyboard.Concat(Source.Select(group =>
             new NativeShortcutGroup(text.Get($"shortcuts.group.{group.Title}"),

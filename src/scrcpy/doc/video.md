@@ -88,7 +88,7 @@ The actual capture frame rate may be printed to the console:
 scrcpy --print-fps
 ```
 
-It may also be enabled or disabled at anytime with <kbd>MOD</kbd>+<kbd>i</kbd>
+It may also be enabled or disabled at anytime with <kbd>ALT</kbd>+<kbd>i</kbd>
 (see [shortcuts](shortcuts.md)).
 
 The frame rate is intrinsically variable: a new frame is produced only when the
@@ -139,7 +139,7 @@ scrcpy --video-codec=h264 --video-encoder=OMX.qcom.video.encoder.avc
 ## Orientation
 
 The orientation may be applied at 3 different levels:
- - The [shortcut](shortcuts.md) <kbd>MOD</kbd>+<kbd>r</kbd> requests the
+ - The [shortcut](shortcuts.md) <kbd>ALT</kbd>+<kbd>r</kbd> requests the
    device to switch between portrait and landscape (the current running app may
    refuse, if it does not support the requested orientation).
  - `--capture-orientation` changes the mirroring orientation (the orientation

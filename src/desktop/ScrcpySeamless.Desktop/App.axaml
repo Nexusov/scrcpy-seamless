@@ -36,6 +36,7 @@
           <SolidColorBrush x:Key="FocusBrush" Color="#434DB4" />
           <SolidColorBrush x:Key="TextOnAccentBrush" Color="#FFFFFF" />
           <SolidColorBrush x:Key="InfoBrush" Color="#1459B5" />
+          <SolidColorBrush x:Key="PhoneReadyBrush" Color="#09775B" />
           <SolidColorBrush x:Key="ErrorBrush" Color="#A92525" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
@@ -53,6 +54,7 @@
           <SolidColorBrush x:Key="FocusBrush" Color="#C3C7FF" />
           <SolidColorBrush x:Key="TextOnAccentBrush" Color="#101923" />
           <SolidColorBrush x:Key="InfoBrush" Color="#A9C7FA" />
+          <SolidColorBrush x:Key="PhoneReadyBrush" Color="#61DBB7" />
           <SolidColorBrush x:Key="ErrorBrush" Color="#FFABA8" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>

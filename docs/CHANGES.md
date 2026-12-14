@@ -62,8 +62,9 @@ public release or a physical-device result.
 - Copy a picture, or select a region with Win+Shift+S, then request local
   Windows OCR or explicitly save the PNG in the phone's Downloads folder.
   OCR uses installed recognition languages. There is no background image sync.
-- The Windows mirror has a per-window tool strip. Use MOD+F8 to hide or
-  show it. It supports navigation, volume, screen power, a local freeze,
+- The Windows mirror has a per-window tool strip. Use the × in its header
+  to hide the tools while mirroring continues. ALT+F8 toggles the strip
+  with the default shortcuts. It supports navigation, volume, screen power, a local freeze,
   compact mode, pinning, FPS, PNG to Pictures, clipboard image copy and
   silent GIF clips to Videos (up to 15 seconds at 5 fps). Customize and
   Dock affect that window. The RC5 strip used English labels.

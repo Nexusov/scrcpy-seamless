@@ -1,6 +1,8 @@
 # Desktop scaffold agent guide
 
-Keep first-profile setup explicit. Reuse the selected-device association checks
+Keep first-profile setup explicit. The Devices shortcut may save only the
+first profile from a fresh selection with no other pending edits. It must
+never launch the mirror as a side effect. Reuse the selected-device association checks
 and never replace unstaged input. Profiles can stage edits separately or stage
 and save through the shared configuration owner. Keep the scope of each save
 and discard action visible. Preserve catalogue and CLI search when shortening
@@ -45,7 +47,14 @@ committed revision and reserve the profile at acquisition. Keep process exit,
 typed Stop faults and disposal separate through the Core native contracts.
 Use the embedded scripts/portable-runtime.json catalog for production import
 pins. Never load a replacement catalog from the installation directory.
-Refresh uses existing ADB discovery. For the Desktop clipboard default, keep
+Run one cancellable phone search after a validated primary opens. Only this
+search and the main Find devices action may reconnect an unambiguous saved
+route on an empty scan. Keep Doctor, wizard and USB-watch scans observational.
+Preserve explicit choices and require fresh ADB confirmation before offering
+Mirror. Never pair, save a profile or start mirroring as a search side effect.
+Keep the phone summary tied to the owned session while mirroring. Never
+project a later scan onto it or display unknown channels as measured.
+For the Desktop clipboard default, keep
 preflight and machine argument generation on EvaluateForDesktop. Preserve
 explicit false, the global autosync opt-out and the standalone CLI default.
 

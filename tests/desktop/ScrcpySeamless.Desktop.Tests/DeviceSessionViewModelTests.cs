@@ -20,6 +20,50 @@ namespace ScrcpySeamless.Desktop.Tests;
 public sealed partial class DeviceSessionViewModelTests
 {
     [AvaloniaFact]
+    public async Task FirstWifiRouteOffersAnExplicitActionInsteadOfOnlyReportingAvailability()
+    {
+        using Fixture fixture = new();
+        var composition = fixture.CreateComposition("absent-runtime");
+        await composition.InitializeAsync(TestContext.Current.CancellationToken);
+        var devices = composition.Devices;
+        fixture.Gateway.Transport = AdbTransportKind.Network;
+        fixture.Gateway.Selector = "192.0.2.15:37001";
+        devices.AttachLiveServices(new AdbDiscoveryService(fixture.Gateway),
+            new AdbPairingService(fixture.Gateway), action => action());
+        composition.Profiles.AttachObservedDevices(devices);
+        await devices.RefreshAsync(TestContext.Current.CancellationToken);
+        var route = Assert.Single(Assert.Single(devices.PhoneCards).Connections);
+        Assert.Null(devices.SelectedObservedDevice);
+        Assert.Contains("Select Wi-Fi", route.Label);
+        route.Select.Execute(null);
+        Assert.True(devices.ShowProfileStep);
+        Assert.False(File.Exists(composition.DataPaths.ConfigurationFile));
+        Assert.True(devices.CanSavePhone);
+        await devices.SavePhoneAsync();
+        Assert.Null(devices.SavePhoneError);
+        var saved = Assert.Single(composition.Configuration.Draft!.Profiles);
+        Assert.Equal("Synthetic phone", saved.Alias);
+        Assert.Equal(fixture.Gateway.Selector, saved.ConnectionEndpoint?.ToString());
+        Assert.Null(saved.UsbIdentity);
+        Assert.True(File.Exists(composition.DataPaths.ConfigurationFile));
+        Assert.False(composition.Configuration.IsDirty);
+        Assert.Equal(saved.Id, devices.SessionActions!.SelectedLaunchProfile?.Id);
+        Assert.False(devices.HasRunningMirror);
+        await devices.SavePhoneAsync();
+        Assert.Single(composition.Profiles.Profiles);
+        devices.SessionActions.SelectedLaunchProfile = null;
+        fixture.Gateway.Selector = "192.0.2.15:37002";
+        await devices.RefreshAsync(TestContext.Current.CancellationToken);
+        devices.PhoneCards.Single().Connections.Single().Select.Execute(null);
+        Assert.Null(devices.SessionActions.SelectedLaunchProfile);
+        fixture.Gateway.Selector = "192.0.2.15:37001";
+        await devices.RefreshAsync(TestContext.Current.CancellationToken);
+        devices.PhoneCards.Single().Connections.Single().Select.Execute(null);
+        Assert.Equal(saved.Id, devices.SessionActions.SelectedLaunchProfile?.Id);
+        Assert.True(await composition.ShutdownLiveAsync());
+    }
+
+    [AvaloniaFact]
     public async Task FirstProfileUsesOnlyAnExplicitSelectionAndKeepsUnsavedEdits()
     {
         using Fixture fixture = new();
@@ -32,7 +76,8 @@ public sealed partial class DeviceSessionViewModelTests
             new AdbPairingService(fixture.Gateway), action => action());
         profiles.AttachObservedDevices(devices);
 
-        Assert.Contains("USB debugging", devices.ConnectionHint);
+        Assert.Contains("Find a connected phone", devices.ConnectionHint);
+        Assert.Contains("Wi-Fi", devices.ConnectionHint);
         Assert.False(devices.ShowProfileStep);
         await devices.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.False(devices.ShowProfileStep);
@@ -44,6 +89,9 @@ public sealed partial class DeviceSessionViewModelTests
         Assert.Equal("synthetic-usb", profiles.UsbSerial);
         Assert.Empty(profiles.ConnectionEndpoint);
         profiles.Alias = "Demo phone";
+        Assert.False(devices.CanSavePhone);
+        await devices.SavePhoneAsync();
+        Assert.False(File.Exists(composition.DataPaths.ConfigurationFile));
         composition.Shell.ShowDevices();
         devices.SetupProfilesCommand.Execute(null);
         Assert.Equal("Demo phone", profiles.Alias);
@@ -1008,6 +1056,7 @@ public sealed partial class DeviceSessionViewModelTests
     /// <summary>Returns one eligible synthetic transport without running ADB.</summary>
     private sealed class FakeGateway : IAdbGateway
     {
+        public string Selector { get; set; } = "synthetic-usb";
         public AdbTransportKind Transport { get; set; } = AdbTransportKind.Unknown;
         public AdbMdnsService? Advertised { get; set; }
         public TaskCompletionSource? ServicesRelease { get; set; }
@@ -1015,7 +1064,7 @@ public sealed partial class DeviceSessionViewModelTests
 
         public Task<AdbResult<IReadOnlyList<AdbDevice>>> GetDevicesAsync(CancellationToken cancellationToken) =>
             Task.FromResult(AdbResult<IReadOnlyList<AdbDevice>>.Success(
-                [new AdbDevice("synthetic-usb", AdbDeviceState.Device, "Synthetic phone", Transport)]));
+                [new AdbDevice(Selector, AdbDeviceState.Device, "Synthetic phone", Transport)]));
         public async Task<AdbResult<IReadOnlyList<AdbMdnsService>>> GetServicesAsync(CancellationToken cancellationToken)
         {
             ServicesEntered?.TrySetResult();

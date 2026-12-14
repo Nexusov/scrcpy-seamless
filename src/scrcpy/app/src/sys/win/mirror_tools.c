@@ -72,7 +72,7 @@ static const struct {
     [MP4] = {L"SC_PANEL_mp4", L"Record MP4"},
     [DOCK] = {L"SC_PANEL_dock", L"Dock"},
     [EDIT] = {L"SC_PANEL_edit", L"Customize"},
-    [HIDE] = {L"SC_PANEL_hide", L"Hide · MOD+F8"},
+    [HIDE] = {L"SC_PANEL_hide", L"Hide · ALT+F8"},
     [MSG_TITLE] = {L"SC_PANEL_title", L"Mirror tools"},
     [MSG_MOVE] = {L"SC_PANEL_move", L"Drag header to move"},
     [MSG_START_FAILED] = {L"SC_PANEL_startFailed", L"Could not start saving"},
@@ -112,6 +112,7 @@ static const enum sc_shortcut_action remote[] = {
 
 enum {
     COL = 128, ROW = 34, GAP = 4, HEADER = 31, FOOTER = 30,
+    HEADER_HIDE_ID = BUTTON_COUNT + 1,
     STATS_MS = 1000, NOTICE_MS = 3500, LAYOUT_MS = 50, MINI_EDGE = 360,
 };
 
@@ -127,6 +128,7 @@ struct sc_mirror_tools {
     wchar_t labels[MESSAGE_COUNT][64];
     HWND owner;
     HWND panel;
+    HWND header_hide;
     HWND buttons[BUTTON_COUNT];
     HFONT font;
     int dpi;
@@ -381,6 +383,7 @@ paint(struct sc_mirror_tools *tools) {
     FillRect(dc, &client, GetStockObject(DC_BRUSH));
     RECT header = client;
     header.bottom = px(tools, HEADER);
+    header.right -= px(tools, HEADER);
     draw_label(tools, dc, header, tools->labels[MSG_TITLE], RGB(237, 241, 252), bg);
 
     client.top = client.bottom - px(tools, FOOTER);
@@ -430,9 +433,12 @@ panel_event(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_COMMAND: {
             unsigned index = LOWORD(wp) - 1;
             // Do not call into SDL or a controller from nested Win32 dispatch.
-            if (index < BUTTON_COUNT && tools->pending == BUTTON_COUNT
-                    && HIWORD(wp) == BN_CLICKED && lp
-                    && (HWND) lp == tools->buttons[index]) {
+            if (tools->pending != BUTTON_COUNT || HIWORD(wp) != BN_CLICKED || !lp) {
+                return 0;
+            }
+            if (LOWORD(wp) == HEADER_HIDE_ID && (HWND) lp == tools->header_hide) {
+                tools->pending = HIDE;
+            } else if (index < BUTTON_COUNT && (HWND) lp == tools->buttons[index]) {
                 tools->pending = (enum action) index;
             }
             return 0;
@@ -472,6 +478,14 @@ panel_event(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_DRAWITEM: {
             DRAWITEMSTRUCT *item = (DRAWITEMSTRUCT *) lp;
+            if (item->CtlID == HEADER_HIDE_ID) {
+                bool disabled = item->itemState & ODS_DISABLED;
+                bool pressed = item->itemState & ODS_SELECTED;
+                draw_label(tools, item->hDC, item->rcItem, L"\u2715",
+                           disabled ? RGB(119, 133, 149) : RGB(237, 241, 252),
+                           pressed ? RGB(167, 47, 67) : RGB(26, 34, 45));
+                return TRUE;
+            }
             unsigned index = item->CtlID - 1;
             if (index >= BUTTON_COUNT) {
                 break;
@@ -517,6 +531,17 @@ create_panel(struct sc_mirror_tools *tools, SDL_Window *window) {
         cls.lpszClassName, tools->labels[MSG_TITLE], WS_POPUP | WS_CLIPCHILDREN,
         0, 0, 1, 1, tools->owner, NULL, cls.hInstance, tools);
     if (!tools->panel) {
+        return false;
+    }
+
+    // Keep an accessible name on the owner-drawn cross. Its hit area is
+    // separate from the draggable part of the header.
+    tools->header_hide = CreateWindowExW(0, L"BUTTON", tools->labels[HIDE],
+        WS_CHILD | BS_OWNERDRAW, 0, 0, 1, 1, tools->panel,
+        (HMENU) (uintptr_t) HEADER_HIDE_ID, cls.hInstance, NULL);
+    if (!tools->header_hide) {
+        DestroyWindow(tools->panel);
+        tools->panel = NULL;
         return false;
     }
 
@@ -644,6 +669,9 @@ layout(struct sc_mirror_tools *tools, struct sc_screen *screen) {
             InvalidateRect(button, NULL, FALSE);
         }
         bool enabled = available(tools, screen, i);
+        if (i == HIDE && enabled != !!IsWindowEnabled(tools->header_hide)) {
+            EnableWindow(tools->header_hide, enabled);
+        }
         if (enabled != !!IsWindowEnabled(button)) {
             EnableWindow(button, enabled);
         }
@@ -658,6 +686,11 @@ layout(struct sc_mirror_tools *tools, struct sc_screen *screen) {
         ++visible;
     }
     int w = px(tools, COL * 2 + GAP);
+    if (tools->reflow) {
+        int side = px(tools, HEADER);
+        SetWindowPos(tools->header_hide, NULL, w - side, 0, side, side,
+                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
     int h = px(tools, HEADER + FOOTER + ROW * ((visible + 1) / 2));
     int gap = px(tools, GAP);
     int x = bounds.right + gap;

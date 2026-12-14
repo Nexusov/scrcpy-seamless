@@ -29,7 +29,25 @@ public sealed class NativeShortcutEditorTests
         Assert.Equal("{\"home\":\"\"}", draft.Values[NativeShortcutBindings.OptionId].GetString());
         home.Mode = home.Modes[0];
         Assert.False(draft.TryGet(NativeShortcutBindings.OptionId, out _));
-        Assert.Contains("MOD+Backspace", settings.ShortcutEditor.Rows.Single(row => row.Id == "back").DefaultGesture);
+        Assert.Contains("ALT+Backspace", settings.ShortcutEditor.Rows.Single(row => row.Id == "back").DefaultGesture);
+    }
+
+    [Fact]
+    public void AltLabelRoundTripsThroughExistingBindingsWithoutMigratingSavedValues()
+    {
+        InMemoryOptionDraft draft = new();
+        NativeShortcutEditor editor = new(draft, new PresentationText(), () => { });
+        var home = editor.Rows.Single(row => row.Id == "home");
+        home.Mode = home.Modes[1];
+        home.Gesture = "ALT+B";
+        Assert.True(editor.HasValidation);
+        home.Gesture = "ALT+Shift+F12";
+        Assert.False(editor.HasValidation);
+        using var stored = JsonDocument.Parse(draft.Values[NativeShortcutBindings.OptionId].GetString()!);
+        Assert.Equal("MOD+Shift+F12", stored.RootElement.GetProperty("home").GetString());
+        editor.Reload();
+        Assert.Equal("ALT+Shift+F12", home.Gesture);
+        Assert.True(draft.Validate().IsValid);
     }
 
     [Fact]

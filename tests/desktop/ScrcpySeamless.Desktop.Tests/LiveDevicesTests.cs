@@ -270,6 +270,52 @@ public sealed class LiveDevicesTests
         Assert.Contains("Save the endpoint", devices.ConnectionMessage);
         Assert.Contains("phone.local:38211", devices.ConnectedEndpointLabel);
         Assert.Empty(devices.ObservedDevices);
+        Assert.False(devices.ConnectionVerified);
+        Assert.True(devices.HasConnectionNotice);
+        Assert.DoesNotContain("Connected", devices.ConnectionFeedback);
+    }
+
+    [Fact]
+    public async Task StartingAnotherPhoneCannotReuseThePreviousConnection()
+    {
+        FakeGateway gateway = new();
+        DevicesViewModel devices = CreateDevices(gateway);
+        devices.OpenWirelessSetup();
+        devices.ShowManualConnection();
+        devices.ManualConnectionEndpoint = "phone.local:39001";
+        devices.PairingStepCommand.Execute(null);
+        devices.ShowManualPairing();
+        devices.ManualPairingEndpoint = "other.local:38002";
+        devices.PairingCode = "012345";
+        await devices.PairAsync(TestContext.Current.CancellationToken);
+        Assert.True(devices.ShowPairSuccess);
+        Assert.Empty(devices.ManualConnectionEndpoint);
+        Assert.Null(devices.SelectedConnectionEndpoint);
+        Assert.False(devices.CanConnect);
+        Assert.Null(gateway.ConnectedEndpoint);
+    }
+
+    [Fact]
+    public async Task VerifiedWifiFeedbackRequiresTheCurrentAddressAndLiveDevice()
+    {
+        FakeGateway gateway = new()
+        {
+            Devices = AdbResult<IReadOnlyList<AdbDevice>>.Success(
+                [new AdbDevice("192.0.2.7:39001", AdbDeviceState.Device, "Demo", AdbTransportKind.Network)]),
+        };
+        DevicesViewModel devices = CreateDevices(gateway);
+        devices.OpenWirelessSetup();
+        devices.ShowManualConnection();
+        devices.ManualConnectionEndpoint = "192.0.2.7:39001";
+        await devices.ConnectAsync(TestContext.Current.CancellationToken);
+        Assert.True(devices.ConnectionVerified);
+        Assert.Contains("Select the connection", devices.ConnectionFeedback);
+        gateway.Devices = AdbResult<IReadOnlyList<AdbDevice>>.Success([]);
+        await devices.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.False(devices.ConnectionVerified);
+        Assert.True(devices.HasConnectionNotice);
+        devices.ManualConnectionEndpoint = "192.0.2.7:39002";
+        Assert.Null(devices.ConnectionFeedback);
     }
 
     /// <summary>Close cancellation prevents a late connect result from updating the workspace.</summary>
@@ -885,12 +931,45 @@ public sealed class LiveDevicesTests
         Assert.Equal(string.Empty, devices.PairingCode);
         Assert.True(devices.PairingOutcome?.Paired);
         Assert.Null(devices.PairingOutcome?.ConnectedEndpoint);
+        Assert.True(devices.ShowConnectionStep);
+        Assert.True(devices.ShowPairSuccess);
+        Assert.Contains("Wireless debugging", devices.ConnectionAdvice);
         Assert.Contains("Phone paired", devices.PairingMessage, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(devices.ConnectLabel, devices.PairingMessage, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("No profile was saved", devices.PairingMessage, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("123456", devices.PairingMessage);
         Assert.Equal("phone.local:37123", gateway.PairedEndpoint?.ToString());
         Assert.Null(gateway.ConnectedEndpoint);
+    }
+
+    [Fact]
+    public void AlreadyPairedStepExplainsMissingAddressAndDoesNotUseHiddenInput()
+    {
+        var devices = CreateDevices(new FakeGateway());
+        devices.OpenWirelessSetup();
+        Assert.False(devices.ShowConnectionStep);
+        Assert.False(devices.ShowCodeEntry);
+        devices.ConnectionStepCommand.Execute(null);
+        Assert.True(devices.ShowConnectionStep);
+        Assert.False(devices.ShowPairSuccess);
+        Assert.True(devices.IsManualConnection);
+        devices.ManualConnectionEndpoint = "phone.local:wrong";
+        Assert.False(devices.CanConnect);
+        Assert.True(devices.HasConnectionNotice);
+        Assert.Contains("port", devices.ConnectionFeedback);
+        devices.ManualConnectionEndpoint = "phone.local:39123";
+        Assert.True(devices.CanConnect);
+        Assert.False(devices.HasConnectionNotice);
+        devices.CloseWirelessSetup();
+        devices.OpenWirelessSetup();
+        Assert.Equal("phone.local:39123", devices.SelectedConnectionEndpoint?.ToString());
+        devices.PairingStepCommand.Execute(null);
+        Assert.Null(devices.SelectedConnectionEndpoint);
+        Assert.False(devices.CanConnect);
+        Assert.False(devices.ShowConnectionStep);
+        devices.EnterCodeCommand.Execute(null);
+        Assert.True(devices.ShowCodeEntry);
+        devices.DisposeLive();
     }
 
     /// <summary>A successful connection shows its endpoint but never claims profile persistence.</summary>

@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using System.Text.Json;
+using ScrcpySeamless.Core.Options;
 
 namespace ScrcpySeamless.Desktop.Presentation;
 
@@ -34,6 +35,7 @@ public sealed class PresentationText
         Dictionary<string, string> resolved = new(StringComparer.Ordinal);
         LoadResource(UiResource, resolved);
         LoadResource(OptionResource, resolved);
+        UseShortcutLabels(resolved);
         return resolved;
     }
 
@@ -101,6 +103,7 @@ public sealed class PresentationText
             // Older pinned packs lack complete groups. Never repair partial downloads.
             if (!CompleteGroup("tools.", "LaunchTools") || !CompleteGroup("panel.", "MirrorControls") ||
                 !CompleteGroup("devices.live.codeVisibility.", "PairingVisibility") ||
+                !CompleteGroup("devices.flow.", "WifiGuide") ||
                 !CompleteGroup("profiles.transport.manual", "TransportModes",
                     ["profiles.transport", "profiles.transport.automatic", "profiles.transport.usb",
                      "profiles.transport.network", "doctor.single", "doctor.matched"]))
@@ -147,6 +150,7 @@ public sealed class PresentationText
                 return false;
             }
 
+            UseShortcutLabels(translated);
             messages = translated;
             return true;
         }
@@ -158,6 +162,24 @@ public sealed class PresentationText
         static IEnumerable<string> Fields(string value) =>
             Regex.Matches(value, @"\{[^{}]*\}|[{}]").Select(match => match.Value).Order(StringComparer.Ordinal);
     }
+
+    // Pinned packs and generated help still use the logical modifier token.
+    private static void UseShortcutLabels(Dictionary<string, string> messages)
+    {
+        foreach (string key in messages.Keys)
+        {
+            if (key.StartsWith("shortcuts.", StringComparison.Ordinal) ||
+                key is "panel.hide" or "settings.option.shortcut-mod.title" or "options.keyboard.description"
+                    or "options.legacy-paste.description" or "options.print-fps.description")
+            {
+                messages[key] = messages[key].Replace("MOD", "ALT", StringComparison.Ordinal);
+            }
+        }
+    }
+
+    internal string DefaultShortcut(NativeShortcutDefinition action) => action.Tap == 2
+        ? Get("shortcuts.editor.doubleTap")
+        : string.Join(" · ", action.DefaultGestures).Replace("MOD+", "ALT+", StringComparison.Ordinal);
 
     /// <summary>Returns the requested presentation string or fails for a missing key.</summary>
     public string Get(string key)

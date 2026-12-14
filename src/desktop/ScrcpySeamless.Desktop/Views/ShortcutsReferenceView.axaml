@@ -52,7 +52,7 @@
                               AutomationProperties.AutomationId="{Binding ModeAutomationId}"
                               AutomationProperties.Name="{Binding ModeAccessibleName}" />
                     <TextBox Text="{Binding Gesture, Mode=TwoWay}" IsVisible="{Binding IsCustom}" MaxLength="32"
-                             PlaceholderText="MOD+H / F12"
+                             PlaceholderText="ALT+H / F12"
                              AutomationProperties.AutomationId="{Binding GestureAutomationId}"
                              AutomationProperties.Name="{Binding GestureAccessibleName}" />
                   </StackPanel>

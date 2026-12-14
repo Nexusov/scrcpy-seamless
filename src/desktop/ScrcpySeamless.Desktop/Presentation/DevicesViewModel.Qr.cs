@@ -11,7 +11,7 @@ public sealed partial class DevicesViewModel
     private bool isQrPairing;
     private Bitmap? pairingQrImage;
 
-    public string PairQrLabel => text.Get("devices.live.scanQr");
+    public string PairQrLabel => text.Get("devices.flow.viaQr");
     public string QrInstructions => text.Get("devices.live.qrInstructions");
     public ICommand PairQrCommand => pairQrCommand ??= new ActionCommand(() => _ = PairQrAsync());
     public bool IsQrPairing { get => isQrPairing; private set => SetProperty(ref isQrPairing, value); }

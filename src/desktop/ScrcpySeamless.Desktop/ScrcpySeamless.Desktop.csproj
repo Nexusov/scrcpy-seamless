@@ -4,7 +4,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <OutputType>WinExe</OutputType>
     <ApplicationIcon>../../scrcpy/app/data/icon.ico</ApplicationIcon>
-    <Version>2.0.0-rc.2</Version>
+    <Version>2.0.0-rc.3</Version>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
@@ -39,6 +39,7 @@
     <EmbeddedResource Include="Resources/Options/MirrorControls.json" />
     <EmbeddedResource Include="Resources/Options/TransportModes.json" />
     <EmbeddedResource Include="Resources/Options/PairingVisibility.json" />
+    <EmbeddedResource Include="Resources/Options/WifiGuide.json" />
     <EmbeddedResource Include="../../../lang/catalog.json">
       <WithCulture>false</WithCulture>
       <LogicalName>ScrcpySeamless.Desktop.Resources.LanguageCatalog.json</LogicalName>

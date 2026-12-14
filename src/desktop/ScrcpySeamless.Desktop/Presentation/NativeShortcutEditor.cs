@@ -78,7 +78,7 @@ public sealed class NativeShortcutEditor : ObservableViewModel
         {
             if (row.IsCustom || row.IsDisabled)
             {
-                overrides.Add(row.Id, row.IsDisabled ? string.Empty : row.Gesture.Length == 0 ? null : row.Gesture);
+                overrides.Add(row.Id, row.IsDisabled ? string.Empty : row.StoredGesture);
             }
         }
 
@@ -153,8 +153,7 @@ public sealed class NativeShortcutEditorRow : ObservableViewModel
     public string Id => action.Id;
     public string Action => text.Get($"shortcuts.action.{Id}");
     public string Condition => action.Condition.Length == 0 ? string.Empty : text.Get($"shortcuts.condition.{action.Condition}");
-    public string DefaultGesture => action.Tap == 2 ? text.Get("shortcuts.editor.doubleTap")
-        : string.Join(" · ", action.DefaultGestures);
+    public string DefaultGesture => text.DefaultShortcut(action);
     public IReadOnlyList<string> Modes => modes;
     public string ModeLabel => text.Get("shortcuts.editor.mode");
     public string GestureLabel => text.Get("shortcuts.editor.gesture");
@@ -187,12 +186,19 @@ public sealed class NativeShortcutEditorRow : ObservableViewModel
             changed();
         }
     }
+    // The configuration and native parser use MOD even when the editor displays ALT.
+    internal string? StoredGesture => gesture.Length == 0 ? null :
+        gesture.StartsWith("ALT+", StringComparison.OrdinalIgnoreCase) ? "MOD+" + gesture[4..] : gesture;
+
     public string Gesture
     {
         get => gesture;
         set
         {
-            if (SetProperty(ref gesture, value ?? string.Empty))
+            string label = value?.StartsWith("MOD+", StringComparison.Ordinal) == true
+                ? "ALT+" + value[4..] : value ?? string.Empty;
+
+            if (SetProperty(ref gesture, label))
             {
                 changed();
             }

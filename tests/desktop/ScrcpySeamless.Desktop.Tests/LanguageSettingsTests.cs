@@ -35,7 +35,14 @@ public sealed class LanguageSettingsTests
             Assert.Equal(pack.Sha256, Convert.ToHexStringLower(SHA256.HashData(bytes)));
             Assert.True(PresentationText.TryReadPack(bytes, pack.Locale, out var messages), pack.Locale);
             Assert.NotNull(messages);
+            var localized = new PresentationText(messages);
+            Assert.EndsWith("ALT+F8", localized.PanelLabels()["hide"]);
+            Assert.DoesNotContain("MOD", localized.Get("shortcuts.editor.help"));
+            Assert.Contains("ALT", localized.Get("shortcuts.modifier.legend"));
+            Assert.DoesNotContain("MOD", localized.Get("options.keyboard.description"));
             Assert.NotEqual("Hide pairing code", messages["devices.live.codeVisibility.hide"]);
+            Assert.NotEqual("Already paired? Connect instead", messages["devices.flow.skip"]);
+            Assert.NotEqual("Save this phone", messages["devices.flow.save"]);
             Assert.NotEqual("Show pairing code", messages["devices.live.codeVisibility.show"]);
             Assert.NotEqual(messages["devices.live.codeVisibility.hide"], messages["devices.live.codeVisibility.show"]);
             Assert.NotEqual("Virtual display name", messages["options.vd-name.label"]);

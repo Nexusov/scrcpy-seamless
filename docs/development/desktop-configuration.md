@@ -87,8 +87,8 @@ when a real configuration exists nearby.
 
 **Devices → Troubleshoot connection** opens Connection Doctor. It reads the current runtime result, latest device
 and wireless discovery snapshots, last pairing and connection actions, and
-the selected session entry. Opening it does no I/O. **Find devices** runs the existing
-explicit discovery operation. An unavailable mDNS service is distinct from
+the selected session entry. Opening it does no I/O. **Find devices** inside
+Doctor only refreshes observations. An unavailable mDNS service is distinct from
 an empty list. A nearby Wi-Fi service is never an implicit launch override.
 A selection in open wireless setup must agree with the effective route.
 An explicit manual address must also agree with the saved address. A port
@@ -136,9 +136,29 @@ clipboard changes or the input binding is replaced.
 An explicit device runtime is validated against its separate DEV hash manifest
 before ADB services or a native host are attached. An absent or invalid runtime,
 including malformed or missing manifest fields, leaves normal settings editable
-and blocks Mirror without rewriting the input files. Startup does not probe ADB:
-**Find devices**, **Pair phone**, **Connect over Wi-Fi** and **Start mirroring**
-each require a user action. **Set up Wi-Fi** takes one wireless discovery
+and blocks Mirror without rewriting the input files. After the primary window
+opens with a validated runtime, Devices starts one cancellable search. The
+main **Find devices** button repeats that search on demand. Preview, secondary
+activation, configuration loading and navigation do not start a search.
+
+For a single ready route, the phone summary replaces the redundant selector.
+Use the refresh icon to repeat **Find devices**. The information button beside
+the profile shows fallback guidance and the optional USB launch checkbox.
+Multiple phones or routes retain explicit selection. During mirroring the
+summary uses the acquired profile and model. It omits unverified channels and
+does not present a discovery result as the live transport after a handover.
+
+An authoritative empty device list permits at most one connection attempt.
+A saved service needs one unambiguous current connection advertisement.
+Without a saved service, only a sole profile's exact connection address can
+be tried. USB-only profiles, pairing ports, competing matches, pending edits
+and an active setup flow exclude automatic connection. After a successful
+command, a fresh device list must confirm the route. An unavailable phone
+can be searched for again or reached through **Enter Wi-Fi address**.
+There is no background pairing, recurring reconnect loop or automatic
+mirror launch from this search.
+
+**Set up Wi-Fi** takes one wireless discovery
 snapshot. Choose **Search again** after
 opening the phone's pairing-code dialog if that first snapshot was too early.
 The interface distinguishes not searched, searching, empty, failed and cancelled
@@ -163,10 +183,27 @@ different purposes. An already paired endpoint can be connected manually when
 mDNS discovery is unavailable. Pairing and connecting leave profiles unchanged.
 Starting a mirror remains a separate action.
 
-Phase 5D labels a discovered row with its model, route and actual ADB selector
-as separate concepts. With no saved profile, **Set up profile** opens a new
+Use either QR or a six-digit code. Pairing advances to the connection step.
+Already paired phones can skip the first step. **Pair a different phone**
+clears the previous target. A successful connect command needs a fresh
+matching, available network observation before the UI reports readiness.
+
+The main search can select one available phone and a uniquely matching
+saved profile. Verified dual routes prefer USB in Automatic mode. Several
+phones require a card selection. Ambiguous profiles require a manual choice.
+A subsequent search can recompute its own selection but respects a manual
+choice. For the first profile **Save this phone**
+uses the existing association and revision-checked save on Devices when no
+other draft is pending. The device model is optional display text only.
+The profile is selected for a separate **Start mirroring** action. If ADB
+lists a chosen service as a direct endpoint, first save can retain its
+unique verified service name too. Discovery never rewrites an existing
+profile. A current service selector mapping uniquely to a saved direct
+address is valid for this launch only. Normal launch checks still apply.
+
+**Enter details manually** opens a new
 editor for the selected available device. It uses the same checks as
-**Use selected device** in Profiles. The action copies a fresh, explicitly selected USB
+**Use selected device** in Profiles. The action copies a fresh, selected USB
 serial into only the USB field, or a concrete network endpoint into only the
 connection field. An opaque or unknown route remains manual; its display name
 is never treated as identity. The action refuses to replace an unstaged editor
@@ -195,7 +232,7 @@ No legacy child is launched as an automatic fallback. An explicit Mirror
 still negotiates the actual child; preflight metadata alone is not proof of
 runtime capability. Preview never constructs this validation path.
 
-Mirror requires a selected saved profile, a fresh explicitly selected eligible
+Mirror requires a selected saved profile, a fresh selected eligible
 ADB transport and no pending profile/mirroring edits. It rereads the committed
 v2 document and checks its byte revision against the loaded editor before
 building an immutable native request. A fresh, uniquely associated connection

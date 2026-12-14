@@ -64,27 +64,27 @@ _Termux_ sends SIGINT on <kbd>Ctrl</kbd>+<kbd>c</kbd> instead, and _K-9 Mail_
 composes a new message.
 
 To copy, cut and paste in such cases (but only supported on Android >= 7):
- - <kbd>MOD</kbd>+<kbd>c</kbd> injects `COPY`
- - <kbd>MOD</kbd>+<kbd>x</kbd> injects `CUT`
- - <kbd>MOD</kbd>+<kbd>v</kbd> injects `PASTE` (after computer-to-device
+ - <kbd>ALT</kbd>+<kbd>c</kbd> injects `COPY`
+ - <kbd>ALT</kbd>+<kbd>x</kbd> injects `CUT`
+ - <kbd>ALT</kbd>+<kbd>v</kbd> injects `PASTE` (after computer-to-device
    clipboard synchronization)
 
-In addition, <kbd>MOD</kbd>+<kbd>Shift</kbd>+<kbd>v</kbd> injects the computer
+In addition, <kbd>ALT</kbd>+<kbd>Shift</kbd>+<kbd>v</kbd> injects the computer
 clipboard text as a sequence of key events. This is useful when the component
 does not accept text pasting (for example in _Termux_), but it can break
 non-ASCII content.
 
 **WARNING:** Pasting the computer clipboard to the device (either via
-<kbd>Ctrl</kbd>+<kbd>v</kbd> or <kbd>MOD</kbd>+<kbd>v</kbd>) copies the content
+<kbd>Ctrl</kbd>+<kbd>v</kbd> or <kbd>ALT</kbd>+<kbd>v</kbd>) copies the content
 into the Android clipboard. As a consequence, any Android application could read
 its content. You should avoid pasting sensitive content (like passwords) that
 way.
 
 Some Android devices do not behave as expected when setting the device clipboard
 programmatically. An option `--legacy-paste` is provided to change the behavior
-of <kbd>Ctrl</kbd>+<kbd>v</kbd> and <kbd>MOD</kbd>+<kbd>v</kbd> so that they
+of <kbd>Ctrl</kbd>+<kbd>v</kbd> and <kbd>ALT</kbd>+<kbd>v</kbd> so that they
 also inject the computer clipboard text as a sequence of key events (the same
-way as <kbd>MOD</kbd>+<kbd>Shift</kbd>+<kbd>v</kbd>).
+way as <kbd>ALT</kbd>+<kbd>Shift</kbd>+<kbd>v</kbd>).
 
 To disable automatic clipboard synchronization, use
 `--no-clipboard-autosync`.

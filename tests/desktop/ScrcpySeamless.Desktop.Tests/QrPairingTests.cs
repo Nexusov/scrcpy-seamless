@@ -115,6 +115,8 @@ public sealed class QrPairingTests
                 cancel.Command!.Execute(null);
                 Assert.Null(devices.PairingQrImage);
                 Assert.False(devices.IsQrPairing);
+                Assert.True(devices.HasPairNotice);
+                Assert.Equal(devices.PairingMessage, devices.CollapsedWifiHint);
             }
         }
         finally

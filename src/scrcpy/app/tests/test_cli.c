@@ -242,6 +242,15 @@ static void test_generated_option_help(void) {
     memmove(codec_help + sizeof(old_codec_help) - 1, after_codecs, strlen(after_codecs) + 1);
     memcpy(codec_help, old_codec_help, sizeof(old_codec_help) - 1);
 
+    // Verify the visible modifier before comparing with the original help.
+    assert(!strstr(help, "MOD+"));
+    char *legend = strstr(help, "ALT is the shortcut modifier");
+    assert(legend);
+    memcpy(legend, "MOD", 3);
+    for (char *key = strstr(help, "ALT+"); key; key = strstr(key + 4, "ALT+")) {
+        memcpy(key, "MOD", 3);
+    }
+
     // Frozen rendered --help fingerprint from the unchanged Phase 3 CLI.
     const uint64_t phase3_help_fnv1a64 = UINT64_C(0x8da481d232d1d42d);
     const uint64_t fnv_offset_basis = UINT64_C(0xcbf29ce484222325);

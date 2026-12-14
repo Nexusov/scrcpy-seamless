@@ -145,13 +145,18 @@ public partial class MainWindow : Window
     {
         normalComposition = composition;
         this.settleApplication = settleApplication;
-        Opened += CheckForUpdatesOnOpened;
+        Opened += OnPrimaryOpened;
     }
 
-    private void CheckForUpdatesOnOpened(object? sender, EventArgs eventArgs)
+    private void OnPrimaryOpened(object? sender, EventArgs eventArgs)
     {
-        Opened -= CheckForUpdatesOnOpened;
+        Opened -= OnPrimaryOpened;
         normalComposition?.Releases?.CheckCommand.Execute(null);
+
+        if (normalComposition?.Devices is { IsLiveEnabled: true, DiscoveryState: LiveDiscoveryState.Initial } devices)
+        {
+            _ = devices.FindDevicesAsync();
+        }
     }
 
     /// <summary>Activates only committed Desktop command bindings in the local window.</summary>

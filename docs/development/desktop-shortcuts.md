@@ -9,6 +9,17 @@ keyboard edits, **Save changes** commits the draft for the next launch.
 Opening the page creates no process, queries no ADB and sends no input. Mouse,
 gesture and file-drop reference rows remain read-only. Preview keeps edits in memory.
 
+The editor and help show `ALT` for the default shortcut modifier. Left Alt
+and Left Windows both work with the default configuration. A custom
+`shortcut-mod` replaces these keys. Desktop translates the displayed
+`ALT+` prefix to the existing `MOD+` token when saving overrides. Previously
+saved shortcuts and installed language packs require no migration.
+
+On Windows, the × button in the Mirror tools header hides that panel only.
+With the mirror focused, ALT+F8 brings it back. The header button follows
+the same availability rules as Hide, including the MP4 recording guard and
+the requirement that the toggle shortcut remain available.
+
 ## Historical reference baseline
 
 The original read-only reference was checked at source revision

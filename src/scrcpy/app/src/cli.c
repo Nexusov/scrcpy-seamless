@@ -81,79 +81,79 @@ sc_cli_option_get_test_info(size_t index, struct sc_cli_option_test_info *info) 
 
 static const struct sc_shortcut shortcuts[] = {
     {
-        .shortcuts = { "MOD+q" },
+        .shortcuts = { "ALT+q" },
         .text = "Quit",
     },
     {
-        .shortcuts = { "MOD+f", "F11" },
+        .shortcuts = { "ALT+f", "F11" },
         .text = "Switch fullscreen mode",
     },
     {
-        .shortcuts = { "MOD+Left" },
+        .shortcuts = { "ALT+Left" },
         .text = "Rotate display left",
     },
     {
-        .shortcuts = { "MOD+Right" },
+        .shortcuts = { "ALT+Right" },
         .text = "Rotate display right",
     },
     {
-        .shortcuts = { "MOD+Shift+Left", "MOD+Shift+Right" },
+        .shortcuts = { "ALT+Shift+Left", "ALT+Shift+Right" },
         .text = "Flip display horizontally",
     },
     {
-        .shortcuts = { "MOD+Shift+Up", "MOD+Shift+Down" },
+        .shortcuts = { "ALT+Shift+Up", "ALT+Shift+Down" },
         .text = "Flip display vertically",
     },
     {
-        .shortcuts = { "MOD+z" },
+        .shortcuts = { "ALT+z" },
         .text = "Pause or re-pause display",
     },
     {
-        .shortcuts = { "MOD+Shift+z" },
+        .shortcuts = { "ALT+Shift+z" },
         .text = "Unpause display",
     },
     {
-        .shortcuts = { "MOD+Shift+r" },
+        .shortcuts = { "ALT+Shift+r" },
         .text = "Reset video capture/encoding",
     },
     {
-        .shortcuts = { "MOD+g" },
+        .shortcuts = { "ALT+g" },
         .text = "Resize window to 1:1 (pixel-perfect)",
     },
     {
-        .shortcuts = { "MOD+w", "Double-click on black borders" },
+        .shortcuts = { "ALT+w", "Double-click on black borders" },
         .text = "Resize window to remove black borders",
     },
     {
-        .shortcuts = { "MOD+h", "Middle-click" },
+        .shortcuts = { "ALT+h", "Middle-click" },
         .text = "Click on HOME",
     },
     {
         .shortcuts = {
-            "MOD+b",
-            "MOD+Backspace",
+            "ALT+b",
+            "ALT+Backspace",
             "Right-click (when screen is on)",
         },
         .text = "Click on BACK",
     },
     {
-        .shortcuts = { "MOD+s", "4th-click" },
+        .shortcuts = { "ALT+s", "4th-click" },
         .text = "Click on APP_SWITCH",
     },
     {
-        .shortcuts = { "MOD+m" },
+        .shortcuts = { "ALT+m" },
         .text = "Click on MENU",
     },
     {
-        .shortcuts = { "MOD+Up" },
+        .shortcuts = { "ALT+Up" },
         .text = "Click on VOLUME_UP",
     },
     {
-        .shortcuts = { "MOD+Down" },
+        .shortcuts = { "ALT+Down" },
         .text = "Click on VOLUME_DOWN",
     },
     {
-        .shortcuts = { "MOD+p" },
+        .shortcuts = { "ALT+p" },
         .text = "Click on POWER (turn screen on/off)",
     },
     {
@@ -161,48 +161,48 @@ static const struct sc_shortcut shortcuts[] = {
         .text = "Power on",
     },
     {
-        .shortcuts = { "MOD+o" },
+        .shortcuts = { "ALT+o" },
         .text = "Turn device screen off (keep mirroring)",
     },
     {
-        .shortcuts = { "MOD+Shift+o" },
+        .shortcuts = { "ALT+Shift+o" },
         .text = "Turn device screen on",
     },
     {
-        .shortcuts = { "MOD+r" },
+        .shortcuts = { "ALT+r" },
         .text = "Rotate device screen",
     },
     {
-        .shortcuts = { "MOD+n", "5th-click" },
+        .shortcuts = { "ALT+n", "5th-click" },
         .text = "Expand notification panel",
     },
     {
-        .shortcuts = { "MOD+Shift+n" },
+        .shortcuts = { "ALT+Shift+n" },
         .text = "Collapse notification panel",
     },
     {
-        .shortcuts = { "MOD+c" },
+        .shortcuts = { "ALT+c" },
         .text = "Copy to clipboard (inject COPY keycode, Android >= 7 only)",
     },
     {
-        .shortcuts = { "MOD+x" },
+        .shortcuts = { "ALT+x" },
         .text = "Cut to clipboard (inject CUT keycode, Android >= 7 only)",
     },
     {
-        .shortcuts = { "MOD+v" },
+        .shortcuts = { "ALT+v" },
         .text = "Copy computer clipboard to device, then paste (inject PASTE "
                 "keycode, Android >= 7 only)",
     },
     {
-        .shortcuts = { "MOD+Shift+v" },
+        .shortcuts = { "ALT+Shift+v" },
         .text = "Inject computer clipboard text as a sequence of key events",
     },
     {
-        .shortcuts = { "MOD+k" },
+        .shortcuts = { "ALT+k" },
         .text = "Open keyboard settings on the device (for HID keyboard only)",
     },
     {
-        .shortcuts = { "MOD+i" },
+        .shortcuts = { "ALT+i" },
         .text = "Enable/disable FPS counter (print frames/second in logs)",
     },
     {
@@ -226,19 +226,19 @@ static const struct sc_shortcut shortcuts[] = {
         .text = "Push file to device (see --push-target)",
     },
     {
-        .shortcuts = { "MOD+t" },
+        .shortcuts = { "ALT+t" },
         .text = "Turn on the camera torch (camera mode only)",
     },
     {
-        .shortcuts = { "MOD+Shift+t" },
+        .shortcuts = { "ALT+Shift+t" },
         .text = "Turn off the camera torch (camera mode only)",
     },
     {
-        .shortcuts = { "MOD+Up" },
+        .shortcuts = { "ALT+Up" },
         .text = "Zoom camera in (camera mode only)",
     },
     {
-        .shortcuts = { "MOD+Down" },
+        .shortcuts = { "ALT+Down" },
         .text = "Zoom camera out (camera mode only)",
     },
 };
@@ -454,6 +454,10 @@ print_option_usage(const struct sc_option *opt, unsigned cols) {
         return;
     }
 
+    // Keep generated option metadata compatible with the legacy launcher.
+    for (char *key = strstr(text, "MOD+"); key; key = strstr(key + 4, "MOD+")) {
+        memcpy(key, "ALT", 3);
+    }
     printf("%s\n", text);
     free(text);
 }
@@ -461,7 +465,7 @@ print_option_usage(const struct sc_option *opt, unsigned cols) {
 static void
 print_shortcuts_intro(unsigned cols) {
     char *intro = sc_str_wrap_lines(
-        "In the following list, MOD is the shortcut modifier. By default, it's "
+        "In the following list, ALT is the shortcut modifier. By default, it's "
         "(left) Alt or (left) Super, but it can be configured by "
         "--shortcut-mod (see above).", cols, 4);
     if (!intro) {

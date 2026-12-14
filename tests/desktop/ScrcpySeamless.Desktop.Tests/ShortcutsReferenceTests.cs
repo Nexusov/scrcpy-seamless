@@ -51,11 +51,12 @@ public sealed class ShortcutsReferenceTests
         NativeShortcutReference reference = new(new PresentationText());
         NativeShortcutRow[] rows = reference.Groups.SelectMany(group => group.Rows).ToArray();
 
-        Assert.Equal("MOD+H", Assert.Single(rows, row => row.Action == "Home").Gesture);
-        Assert.Equal("MOD+B · MOD+Backspace", Assert.Single(rows, row => row.Action == "Back").Gesture);
-        Assert.Equal("MOD+F · F11", Assert.Single(rows, row => row.Action == "Toggle fullscreen").Gesture);
-        Assert.Equal("MOD+Left", Assert.Single(rows, row => row.Action == "Rotate displayed image left on PC").Gesture);
-        Assert.Equal("MOD+R", Assert.Single(rows, row => row.Action == "Request Android device display rotation").Gesture);
+        Assert.Equal("ALT+H", Assert.Single(rows, row => row.Action == "Home").Gesture);
+        Assert.Equal("ALT+B · ALT+Backspace", Assert.Single(rows, row => row.Action == "Back").Gesture);
+        Assert.Equal("ALT+F · F11", Assert.Single(rows, row => row.Action == "Toggle fullscreen").Gesture);
+        Assert.Equal("ALT+Left", Assert.Single(rows, row => row.Action == "Rotate displayed image left on PC").Gesture);
+        Assert.Equal("ALT+R", Assert.Single(rows, row => row.Action == "Request Android device display rotation").Gesture);
+        Assert.DoesNotContain(rows, row => row.Gesture.Contains("MOD") || row.Condition.Contains("MOD"));
         Assert.Contains("Left Alt or Left Windows", reference.ModifierLegend);
         Assert.Contains("next mirror launch", reference.ModifierLegend);
         Assert.Contains("press and release N twice", Assert.Single(rows,

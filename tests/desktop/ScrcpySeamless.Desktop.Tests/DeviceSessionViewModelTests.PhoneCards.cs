@@ -1,8 +1,11 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using ScrcpySeamless.Core;
 using ScrcpySeamless.Core.Adb;
+using ScrcpySeamless.Core.Application.NativeHost;
 using ScrcpySeamless.Core.Configuration;
 using ScrcpySeamless.Desktop.Presentation;
 using ScrcpySeamless.Infrastructure.Adb;
@@ -20,6 +23,8 @@ public sealed partial class DeviceSessionViewModelTests
         public const string Wireless = "phone.local:45322 device model:Test transport_id:12\n";
         public string Rows { get; set; } = Usb + Wireless;
         public string Services { get; set; } = "";
+        public List<string> Connections { get; } = [];
+        public string? ConnectedRows { get; set; }
         public string UsbProperty { get; set; } = "demo-one\n";
         public string SerialReply { get; set; } = "demo-one\n";
         public int IdentityReads { get; private set; }
@@ -32,6 +37,7 @@ public sealed partial class DeviceSessionViewModelTests
                 ["mdns", "services"] => "List of discovered mdns services\n" + Services,
                 ["mdns", "check"] => "ERROR: mdns daemon unavailable\n",
                 ["devices", "-l"] => "List of devices attached\n" + Rows,
+                ["connect", var endpoint] => Connect(endpoint),
                 ["-t", "6", "shell", "getprop", "ro.serialno"] => "second-device",
                 ["-t", "5", "shell", "getprop", "ro.serialno"] => UsbProperty,
                 ["-t", "13", "shell", "getprop", "ro.serialno"] => SerialReply,
@@ -39,6 +45,19 @@ public sealed partial class DeviceSessionViewModelTests
                 _ => throw new InvalidOperationException("Unexpected operation in phone card test."),
             };
             return Task.FromResult(new AdbProcessResult(0, output, string.Empty, false));
+        }
+
+        private string Connect(string endpoint)
+        {
+            Connections.Add(endpoint);
+
+            if (ConnectedRows is null)
+            {
+                return "failed to connect\n";
+            }
+
+            Rows = ConnectedRows;
+            return $"connected to {endpoint}\n";
         }
 
         private string ReadIdentity()
@@ -49,7 +68,8 @@ public sealed partial class DeviceSessionViewModelTests
     }
 
     private static async Task<(NormalDesktopComposition Composition, CardRunner Runner, FakeHost Host)>
-        CreatePhoneCardsAsync(Fixture fixture, string? service = null)
+        CreatePhoneCardsAsync(Fixture fixture, string? service = null, bool initialScan = true,
+            DeviceProfile? second = null)
     {
         var composition = fixture.CreateComposition();
         VersionedConfigurationStore store = new(composition.DataPaths.ConfigurationFile);
@@ -59,6 +79,11 @@ public sealed partial class DeviceSessionViewModelTests
                 MdnsIdentity = service is null ? null : new MdnsServiceName(service),
                 ConnectionEndpoint = NetworkEndpoint.Parse("phone.local:40001"), Alias = "Test phone" }],
         };
+        if (second is not null)
+        {
+            saved.Profiles.Add(second);
+        }
+
         Assert.Equal(ConfigurationCommitStatus.Committed, store.Commit(null, saved, CancellationToken.None).Status);
         await composition.InitializeAsync(CancellationToken.None);
         CardRunner runner = new();
@@ -68,8 +93,97 @@ public sealed partial class DeviceSessionViewModelTests
         devices.AttachLiveServices(new AdbDiscoveryService(gateway), new AdbPairingService(gateway), action => action(), gateway);
         devices.AttachSessionActions(new DeviceSessionViewModel(devices, composition.Profiles, composition.Configuration,
             store, new RuntimeBundleResult(null, RuntimeBundleStatus.Ready, null), host, action => action()));
-        await devices.RefreshAsync();
+        if (initialScan)
+        {
+            await devices.RefreshAsync();
+        }
+
         return (composition, runner, host);
+    }
+
+    [AvaloniaFact]
+    public async Task SingleReadyPhoneKeepsRefreshAndUsbOptionsAccessibleWithoutDuplicatingDiscovery()
+    {
+        using Fixture fixture = new();
+        var (composition, runner, host) = await CreatePhoneCardsAsync(fixture);
+        var devices = composition.Devices;
+        runner.Rows = CardRunner.Usb;
+        devices.RefreshCommand.Execute(null);
+        Window window = new() { Width = 420, Height = 670, Content = new Views.DevicesView { DataContext = devices } };
+        window.Show();
+        try
+        {
+            Control Item(string id) => Assert.Single(window.GetVisualDescendants().OfType<Control>(),
+                control => AutomationProperties.GetAutomationId(control) == id);
+
+            window.UpdateLayout();
+            Assert.True(Item("devices.readyToStart").IsEffectivelyVisible);
+            Assert.False(Item("devices.observedSelection").IsEffectivelyVisible);
+            Assert.True(Item("devices.refreshHeader").Focus(Avalonia.Input.NavigationMethod.Tab));
+            var details = Assert.IsType<ToggleButton>(Item("devices.connectionDetails"));
+            Assert.True(details.Focus(Avalonia.Input.NavigationMethod.Tab));
+            Assert.False(Item("devices.watchUsb").IsEffectivelyVisible);
+            details.IsChecked = true;
+            window.UpdateLayout();
+            Assert.True(Item("devices.watchUsb").IsEffectivelyVisible);
+            Assert.True(Item("devices.mirror").Focus(Avalonia.Input.NavigationMethod.Tab));
+
+            runner.Rows += CardRunner.Wireless;
+            devices.RefreshCommand.Execute(null);
+            window.UpdateLayout();
+            Assert.True(Item("devices.observedSelection").IsEffectivelyVisible);
+            Assert.Equal(2, Assert.Single(devices.PhoneCards).Connections.Count);
+            Assert.Null(host.Request);
+        }
+        finally
+        {
+            window.Close();
+            devices.DisposeLive();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task PhoneSummaryShowsOnlyKnownChannelsOfTheOwnedMirror()
+    {
+        using Fixture fixture = new();
+        var (composition, runner, host) = await CreatePhoneCardsAsync(fixture);
+        var devices = composition.Devices;
+        runner.Rows = "phone.local:40001 device model:Pixel transport_id:12\n";
+        devices.RefreshCommand.Execute(null);
+        var entry = devices.SessionActions!;
+        Assert.Equal("Pixel · Wi-Fi", entry.PhoneSubtitle);
+        Assert.Empty(entry.KnownChannels);
+        InteractiveSession native = new();
+        host.OnStart = (request, _) =>
+        {
+            native.SessionId = request.SessionId;
+            return Task.FromResult<INativeSession>(native);
+        };
+
+        await entry.MirrorAsync();
+        Assert.Empty(entry.KnownChannels);
+        var attempt = ConnectionAttemptId.New();
+        await native.EmitAsync(1, NativeLifecycleEventType.NativeReady);
+        await native.EmitAsync(2, NativeLifecycleEventType.Connecting, attempt);
+        await native.EmitAsync(3, NativeLifecycleEventType.StreamStarted, attempt);
+        await AwaitSequenceAsync(entry, 3);
+        Assert.Equal("session.video", Assert.Single(entry.KnownChannels).AutomationId);
+
+        runner.Rows = CardRunner.Usb;
+        devices.RefreshCommand.Execute(null);
+        Assert.Null(devices.SelectedDeviceChoice);
+        Assert.Single(Assert.Single(devices.PhoneCards).Connections).Select.Execute(null);
+        Assert.Equal(AdbTransportKind.Usb, devices.SelectedObservedDevice?.TransportKind);
+        Assert.Equal("Pixel", entry.PhoneSubtitle);
+        Assert.False(entry.ShowUsbBadge);
+        Assert.False(entry.ShowWifiBadge);
+        await native.EmitAsync(4, NativeLifecycleEventType.TransportLost, attempt);
+        await AwaitSequenceAsync(entry, 4);
+        Assert.Equal(["session.video", "session.audio", "session.control"],
+            entry.KnownChannels.Select(channel => channel.AutomationId));
+        Assert.True(await entry.StopAsync());
+        Assert.Empty(entry.KnownChannels);
+        Assert.True(entry.ShowUsbBadge);
     }
 
     [AvaloniaTheory]

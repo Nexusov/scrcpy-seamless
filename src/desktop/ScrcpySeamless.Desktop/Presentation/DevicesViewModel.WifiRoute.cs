@@ -84,6 +84,15 @@ public sealed partial class DevicesViewModel
             route = ObservedRoute(linked);
         }
 
+        // A service selector can also name an already saved direct endpoint.
+        // Only the exact address from a unique current advertisement qualifies.
+        if (!usb && profile.MdnsIdentity is null && route is null &&
+            ObservedRoute(selected) is { Service: not null } advertised &&
+            advertised.Endpoint == profile.ConnectionEndpoint)
+        {
+            route = advertised;
+        }
+
         // Even when this phone has no fresh Wi-Fi link, its saved address may
         // now be in use by a different phone in the same scan.
         if (profile.UsbIdentity is { } owner && HasDifferentUsbOwner(owner,
@@ -134,24 +143,37 @@ public sealed partial class DevicesViewModel
         return false;
     }
 
-    private CurrentWifiRoute? ServiceRoute(MdnsServiceName name)
-    {
-        if (!connectionServicesFresh)
-        {
-            return null;
-        }
+    private CurrentWifiRoute? ServiceRoute(MdnsServiceName name) =>
+        connectionServicesFresh ? ServiceRoute(name, ConnectionServices.Select(choice => choice.Service)) : null;
 
-        var matches = ConnectionServices.Select(choice => choice.Service)
+    private static CurrentWifiRoute? ServiceRoute(MdnsServiceName name, IEnumerable<AdbMdnsService> services)
+    {
+        var matches = services
             .Where(item => item.Kind == AdbServiceKind.Connection && name.MatchesConnectionInstance(item.InstanceName))
             .Take(2).ToArray();
 
         if (matches.Length != 1 ||
-            ConnectionServices.Count(choice => choice.Service.Endpoint == matches[0].Endpoint) != 1)
+            services.Count(item => item.Kind == AdbServiceKind.Connection && item.Endpoint == matches[0].Endpoint) != 1)
         {
             return null;
         }
 
         return new CurrentWifiRoute(matches[0].Endpoint, name);
+    }
+
+    // ADB may represent a connection made through the chosen service as a direct address.
+    internal MdnsServiceName? SelectedServiceForSave()
+    {
+        if (!ConnectionVerified || IsManualConnection || SelectedConnectionService is not { } choice ||
+            SelectedObservedDevice is not { } device || !NetworkEndpoint.TryParse(device.Serial, out var address) ||
+            address != choice.Service.Endpoint || string.IsNullOrWhiteSpace(choice.Service.InstanceName) ||
+            choice.Service.InstanceName.Any(char.IsControl))
+        {
+            return null;
+        }
+
+        var name = new MdnsServiceName(choice.Service.InstanceName);
+        return ServiceRoute(name)?.Endpoint == address ? name : null;
     }
 
     internal CurrentWifiRoute? ObservedRoute(AdbDevice device)

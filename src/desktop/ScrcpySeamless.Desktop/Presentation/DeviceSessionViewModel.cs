@@ -42,9 +42,9 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
     private string channelEvidence;
     private string focusStatus;
     private ulong? lastLifecycleSequence;
-    private string videoEvidence = string.Empty;
-    private string audioEvidence = string.Empty;
-    private string controlEvidence = string.Empty;
+    private NativeVideoEvidence video;
+    private NativeChannelEvidence audio;
+    private NativeChannelEvidence control;
 
     /// <summary>Attaches existing boundaries without contacting a device.</summary>
     public DeviceSessionViewModel(DevicesViewModel devices, ProfilesViewModel profiles,
@@ -67,7 +67,6 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
             ? text.Get("sessions.status.idle")
             : DescribeUnavailableRuntime();
         channelEvidence = text.Get("devices.machine.channelsUnknown");
-        videoEvidence = audioEvidence = controlEvidence = text.Get("channels.unknown");
         focusStatus = string.Empty;
         MirrorCommand = new ActionCommand(() => _ = MirrorAsync());
         StopCommand = new ActionCommand(() => _ = StopAsync());
@@ -78,6 +77,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
     }
 
     public ICommand MirrorCommand { get; }
+    public DevicesViewModel Connections => devices;
     public ICommand StopCommand { get; }
     public ICommand FocusCommand { get; }
     public string StartLabel => text.Get("sessions.mirror");
@@ -135,6 +135,8 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
         get { lock (gate) { return lifecycleProjection?.RecentObservations ?? completedLifecycleEvents; } }
     }
     public ObservableCollection<SavedProfileChoice> ProfileChoices => profiles.Profiles;
+    public string MirrorStepLabel => !ShowProfilePicker && SelectedLaunchProfile is { } profile
+        ? profile.Label : devices.IsWirelessSetupOpen ? text.Get("devices.flow.next") : ProfileLabel;
     public SavedProfileChoice? SelectedLaunchProfile
     {
         get => selectedLaunchProfile;
@@ -170,9 +172,54 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
     }
     public bool HasObservedWindowHandle => windowHandle != nint.Zero;
     public string ChannelEvidence { get => channelEvidence; private set => SetProperty(ref channelEvidence, value); }
-    public string VideoEvidence { get => videoEvidence; private set => SetProperty(ref videoEvidence, value); }
-    public string AudioEvidence { get => audioEvidence; private set => SetProperty(ref audioEvidence, value); }
-    public string ControlEvidence { get => controlEvidence; private set => SetProperty(ref controlEvidence, value); }
+    public string VideoEvidence => text.Get(video switch
+    {
+        NativeVideoEvidence.ObservedFrame => "channels.videoObserved",
+        NativeVideoEvidence.NotReady => "channels.unavailable",
+        _ => "channels.unknown",
+    });
+    public string AudioEvidence => text.Get(audio == NativeChannelEvidence.NotReady ? "channels.unavailable" : "channels.unknown");
+    public string ControlEvidence => text.Get(control == NativeChannelEvidence.NotReady ? "channels.unavailable" : "channels.unknown");
+
+    public IReadOnlyList<StatusMetric> KnownChannels
+    {
+        get
+        {
+            if (CurrentSessionId is null)
+            {
+                return [];
+            }
+
+            List<StatusMetric> rows = [];
+            if (video != NativeVideoEvidence.Unknown)
+            {
+                rows.Add(new("session.video", VideoLabel, VideoEvidence));
+            }
+
+            if (audio != NativeChannelEvidence.Unknown)
+            {
+                rows.Add(new("session.audio", AudioLabel, AudioEvidence));
+            }
+
+            if (control != NativeChannelEvidence.Unknown)
+            {
+                rows.Add(new("session.control", ControlLabel, ControlEvidence));
+            }
+
+            return rows;
+        }
+    }
+
+    private void SetChannels(NativeVideoEvidence videoState, NativeChannelEvidence audioState,
+        NativeChannelEvidence controlState)
+    {
+        (video, audio, control) = (videoState, audioState, controlState);
+        OnPropertyChanged(nameof(VideoEvidence));
+        OnPropertyChanged(nameof(AudioEvidence));
+        OnPropertyChanged(nameof(ControlEvidence));
+        OnPropertyChanged(nameof(KnownChannels));
+    }
+
     public string FocusStatus { get => focusStatus; private set => SetProperty(ref focusStatus, value); }
     public ulong? LastLifecycleSequence
     {
@@ -263,7 +310,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (!ReserveLaunch(request, target.Profile.Label))
+            if (!ReserveLaunch(request, target.Profile.Label, target.Device.Model))
             {
                 Status = text.Get("sessions.profileOwned");
                 return;
@@ -297,7 +344,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
             ProcessId = (started as INativeHandshakeEvidence)?.ProcessId;
             WindowHandle = nint.Zero;
             ChannelEvidence = text.Get("devices.machine.channelsUnknown");
-            VideoEvidence = AudioEvidence = ControlEvidence = text.Get("channels.unknown");
+            SetChannels(NativeVideoEvidence.Unknown, NativeChannelEvidence.Unknown, NativeChannelEvidence.Unknown);
             FocusStatus = string.Empty;
             LastLifecycleSequence = null;
 
@@ -507,16 +554,7 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
                 NativeVideoEvidence.NotReady => "devices.machine.channelsVideoUnavailable",
                 _ => "devices.machine.channelsVideoUnknown",
             });
-            VideoEvidence = text.Get(lifecycleProjection.Video switch
-            {
-                NativeVideoEvidence.ObservedFrame => "channels.videoObserved",
-                NativeVideoEvidence.NotReady => "channels.unavailable",
-                _ => "channels.unknown",
-            });
-            AudioEvidence = text.Get(lifecycleProjection.Audio == NativeChannelEvidence.NotReady
-                ? "channels.unavailable" : "channels.unknown");
-            ControlEvidence = text.Get(lifecycleProjection.Control == NativeChannelEvidence.NotReady
-                ? "channels.unavailable" : "channels.unknown");
+            SetChannels(lifecycleProjection.Video, lifecycleProjection.Audio, lifecycleProjection.Control);
         }
     }
 
@@ -684,8 +722,8 @@ public sealed partial class DeviceSessionViewModel : ObservableViewModel
 
             // Evidence records settlement before the exact owner and projection are released.
             RetainSuccessfulCleanup(owned);
-            VideoEvidence = AudioEvidence = ControlEvidence = text.Get("channels.unavailable");
             session = null;
+            SetChannels(NativeVideoEvidence.NotReady, NativeChannelEvidence.NotReady, NativeChannelEvidence.NotReady);
             sessionCleanupTask = null;
             completedLifecycleEvents = lifecycleProjection?.RecentObservations ?? completedLifecycleEvents;
             lifecycleTask = null;

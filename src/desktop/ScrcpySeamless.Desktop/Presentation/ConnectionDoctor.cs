@@ -14,12 +14,22 @@ public sealed partial class DevicesViewModel
     public bool ShowSessionPanel => SessionActions is { } entry &&
         (entry.HasStatus || entry.HasOwnedSession || entry.CanCopySessionEvidence || HasReadyDevice && entry.ShowLaunchControls);
     public bool HasReadyDevice => SelectedObservedDevice?.State == AdbDeviceState.Device;
+    public bool ShowWifiInstructions => IsWirelessSetupOpen || ShowWifiIntroduction;
+    public bool ShowWifiIntroduction => IsWirelessSetupClosed && (!HasReadyDevice || IsPairing ||
+        PairingMessage is not null || ShowConnectionStep);
 
     public string ConnectionHint => text.Get(DiscoveryState switch
     {
-        LiveDiscoveryState.Initial => "devices.live.initial",
+        LiveDiscoveryState.Initial => "devices.flow.first",
+        LiveDiscoveryState.Loading when reconnecting => "devices.flow.reconnecting",
+        LiveDiscoveryState.Empty when SessionActions?.Configuration.Draft?.Profiles.Any(HasWifiRoute) == true
+            => "devices.flow.missing",
         LiveDiscoveryState.Ready when SelectedObservedDevice is null && ObservedDevices.Count > 1
             => "devices.live.multiple",
+        LiveDiscoveryState.Ready when HasReadyDevice && SessionActions?.MirrorAction.Enabled == true
+            => "devices.flow.start",
+        LiveDiscoveryState.Ready when HasReadyDevice && SessionActions is { ProfileChoices.Count: > 0, SelectedLaunchProfile: null }
+            => "devices.flow.chooseProfile",
         LiveDiscoveryState.Ready when HasReadyDevice => "devices.live.ready",
         _ => DeviceGuidanceKey(),
     });
@@ -74,7 +84,7 @@ public sealed partial class DevicesViewModel
         if (change.PropertyName is nameof(SelectedObservedDevice) or nameof(DiscoveryState))
         {
             OnPropertyChanged(nameof(HasReadyDevice));
-            OnPropertyChanged(nameof(ConnectionHint));
+            SavePhoneError = null;
         }
 
         if (change.PropertyName == nameof(IsLiveEnabled))
@@ -83,6 +93,8 @@ public sealed partial class DevicesViewModel
         }
 
         if (change.PropertyName is nameof(SelectedObservedDevice) or nameof(SelectedConnectionEndpoint)
+            or nameof(DiscoveryState) or nameof(IsQrPairing) or nameof(CanRefresh)
+            or nameof(ConfigurationWorkspaceViewModel.IsDirty) or nameof(ConfigurationWorkspaceViewModel.CanEdit)
             or nameof(PairingDiscoveryStatusLabel) or nameof(PairingMessage) or nameof(ConnectionMessage)
             or nameof(IsWirelessSetupOpen) or nameof(IsLiveEnabled) or nameof(SessionActions) or nameof(DeviceSessionViewModel.SelectedLaunchProfile)
             or nameof(DeviceSessionViewModel.HasOwnedSession) or nameof(DeviceSessionViewModel.HasStatus)
@@ -99,6 +111,13 @@ public sealed partial class DevicesViewModel
         OnPropertyChanged(nameof(ShowProfileStep));
         OnPropertyChanged(nameof(ShowSessionPanel));
         SessionActions?.RefreshMirrorAction();
+        OnPropertyChanged(nameof(ConnectionHint));
+        OnPropertyChanged(nameof(ShowAddressShortcut));
+        OnPropertyChanged(nameof(ShowWifiIntroduction));
+        OnPropertyChanged(nameof(ShowWifiInstructions));
+        OnPropertyChanged(nameof(LiveDiscoveryTitle));
+        OnPropertyChanged(nameof(OpenWirelessSetupLabel));
+        RefreshSetup();
         RefreshPhoneActions();
 
         if (doctorOpen)
@@ -202,10 +221,15 @@ public sealed partial class DeviceSessionViewModel
     }
 
     public bool ShowLaunchControls => !HasOwnedSession && host is not null && ProfileChoices.Count > 0;
+    public bool ShowProfilePicker => ProfileChoices.Count != 1 || SelectedLaunchProfile is null ||
+        !ProfileChoices.Contains(SelectedLaunchProfile);
 
     internal void RefreshMirrorAction()
     {
         OnPropertyChanged(nameof(MirrorAction));
         OnPropertyChanged(nameof(ShowLaunchControls));
+        OnPropertyChanged(nameof(ShowProfilePicker));
+        OnPropertyChanged(nameof(MirrorStepLabel));
+        RefreshPhoneSummary();
     }
 }

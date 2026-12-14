@@ -14,7 +14,7 @@ internal sealed class DesktopPalette(ResourceDictionary resources, bool isDark)
     [
         "CanvasBrush", "SurfaceBrush", "SidebarBrush", "SurfaceSubtleBrush", "BorderBrush",
         "TextPrimaryBrush", "TextMutedBrush", "AccentBrush", "AccentSoftBrush",
-        "FocusBrush", "WarningBrush", "ErrorBrush", "TextOnAccentBrush",
+        "FocusBrush", "PhoneReadyBrush", "WarningBrush", "ErrorBrush", "TextOnAccentBrush",
     ];
 
     private readonly Dictionary<string, Color> defaults = ManagedBrushes
@@ -59,6 +59,7 @@ internal sealed class DesktopPalette(ResourceDictionary resources, bool isDark)
         SetBrush("TextOnAccentBrush", paper);
         SetBrush("AccentSoftBrush", accentSoft);
         SetBrush("FocusBrush", Fit(Pick(appearance.AccentColor, "FocusBrush"), surfaces, ink, FocusContrast));
+        SetBrush("PhoneReadyBrush", Fit(defaults["PhoneReadyBrush"], surfaces, ink, TextContrast));
         SetBrush("WarningBrush", Fit(defaults["WarningBrush"], surfaces, ink, TextContrast));
         SetBrush("ErrorBrush", Fit(defaults["ErrorBrush"], surfaces, ink, TextContrast));
     }

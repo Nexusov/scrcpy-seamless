@@ -26,7 +26,7 @@ public enum LiveDiscoveryState
     Unavailable,
 }
 
-/// <summary>Explicit ADB discovery and guided pairing, attached only in device-enabled composition.</summary>
+/// <summary>ADB discovery and guided pairing, attached only in device-enabled composition.</summary>
 public sealed partial class DevicesViewModel
 {
     private AdbDiscoveryService? discovery;
@@ -74,7 +74,8 @@ public sealed partial class DevicesViewModel
     public ObservableCollection<ObservedDeviceChoice> ObservedDevices { get; } = [];
     public ObservableCollection<ObservedServiceChoice> PairingServices { get; } = [];
     public ObservableCollection<ObservedServiceChoice> ConnectionServices { get; } = [];
-    public ICommand RefreshCommand => refreshCommand ??= new ActionCommand(() => _ = RefreshAsync());
+    public ICommand RefreshCommand => refreshCommand ??= new ActionCommand(() => _ = FindDevicesAsync());
+    public ICommand ScanOnlyCommand => scanOnlyCommand ??= new ActionCommand(() => _ = RefreshAsync());
     public ICommand CancelRefreshCommand => cancelRefreshCommand ??= new ActionCommand(CancelRefresh);
     public ICommand PairCommand => pairCommand ??= new ActionCommand(() => _ = PairAsync());
     public ICommand CancelPairCommand => cancelPairCommand ??= new ActionCommand(CancelPair);
@@ -87,6 +88,7 @@ public sealed partial class DevicesViewModel
     public ICommand ShowManualConnectionCommand => showManualConnectionCommand ??= new ActionCommand(ShowManualConnection);
     public ICommand UseDiscoveredConnectionCommand => useDiscoveredConnectionCommand ??= new ActionCommand(UseDiscoveredConnection);
     private ICommand? refreshCommand;
+    private ICommand? scanOnlyCommand;
     private ICommand? cancelRefreshCommand;
     private ICommand? pairCommand;
     private ICommand? cancelPairCommand;
@@ -117,7 +119,8 @@ public sealed partial class DevicesViewModel
     public bool IsDiscoveredPairing => !isManualPairing;
     public bool IsManualConnection => isManualConnection;
     public bool IsDiscoveredConnection => !isManualConnection;
-    public string LiveDiscoveryTitle => text.Get(HasObservedDevices ? "devices.live.availablePhones" : "devices.live.discoveryTitle");
+    public string LiveDiscoveryTitle => text.Get(HasObservedDevices && !HasReadyDevice
+        ? "devices.flow.devices" : "devices.live.availablePhones");
     public bool ShowPairCode => IsManualPairing || PairingServices.Count > 0;
     public bool ShowConnectionAction => IsManualConnection || ConnectionServices.Count > 0;
     public string RefreshLabel => text.Get("devices.live.refresh");
@@ -125,12 +128,12 @@ public sealed partial class DevicesViewModel
     public string StaleMessage => text.Get("devices.live.stale");
     public string FindWirelessLabel => text.Get("devices.live.findWireless");
     public string WifiHint => text.Get("devices.live.wifiHint");
-    public string PairHeading => text.Get("devices.live.pairHeading");
-    public string ConnectHeading => text.Get("devices.live.connectHeading");
+    public string PairHeading => text.Get("devices.flow.method");
+    public string ConnectHeading => text.Get("devices.flow.connect");
     public string ConnectionHelp => text.Get("devices.live.connectionHelp");
     public string LivePairingTitle => text.Get("devices.live.pairingTitle");
     public string PairingDescription => text.Get("devices.live.pairingDescription");
-    public string OpenWirelessSetupLabel => text.Get("devices.live.openWirelessSetup");
+    public string OpenWirelessSetupLabel => text.Get(ShowWifiIntroduction ? "devices.live.openWirelessSetup" : "devices.flow.add");
     public string CloseWirelessSetupLabel => text.Get("devices.live.closeWirelessSetup");
     public string ShowManualPairingLabel => text.Get("devices.live.showManualPairing");
     public string UseDiscoveredPairingLabel => text.Get("devices.live.useDiscoveredPairing");
@@ -208,7 +211,7 @@ public sealed partial class DevicesViewModel
     public bool CanRefresh => IsLiveEnabled && !IsDiscovering && !IsPairing && !IsConnecting;
     public bool CanCancelRefresh => IsLiveEnabled && IsDiscovering;
     public bool CanCancelPair => IsLiveEnabled && IsPairing;
-    public bool CanConnect => IsLiveEnabled && isWirelessSetupOpen && connectionGateway is not null
+    public bool CanConnect => IsLiveEnabled && isWirelessSetupOpen && ShowConnectionStep && connectionGateway is not null
         && !IsConnecting && !IsPairing && !IsDiscovering && ResolveConnectionEndpoint() is not null;
     public bool CanCancelConnect => IsLiveEnabled && IsConnecting;
     public bool CanCloseWirelessSetup
@@ -273,7 +276,8 @@ public sealed partial class DevicesViewModel
             ? selectedObservedDevice.Device : null;
 
     /// <summary>Exposes only an explicitly selected or manually entered connection endpoint.</summary>
-    public NetworkEndpoint? SelectedConnectionEndpoint => isWirelessSetupOpen ? ResolveConnectionEndpoint() : null;
+    public NetworkEndpoint? SelectedConnectionEndpoint =>
+        isWirelessSetupOpen && ShowConnectionStep ? ResolveConnectionEndpoint() : null;
 
     public ObservedDeviceChoice? SelectedDeviceChoice
     {
@@ -328,6 +332,7 @@ public sealed partial class DevicesViewModel
 
             if (SetProperty(ref selectedConnectionService, value))
             {
+                ClearConnectionFeedback();
                 OnPropertyChanged(nameof(SelectedConnectionEndpoint));
                 OnPropertyChanged(nameof(CanConnect));
             }
@@ -358,6 +363,7 @@ public sealed partial class DevicesViewModel
         {
             if (SetProperty(ref manualConnectionEndpoint, value ?? string.Empty))
             {
+                ClearConnectionFeedback();
                 OnPropertyChanged(nameof(SelectedConnectionEndpoint));
                 OnPropertyChanged(nameof(CanConnect));
             }
@@ -425,6 +431,7 @@ public sealed partial class DevicesViewModel
     /// <summary>Selects an explicit manual pairing target without a hidden service override.</summary>
     public void ShowManualPairing()
     {
+        EnterCodeCommand.Execute(null);
         SetManualPairingMode(true);
     }
 
@@ -443,6 +450,7 @@ public sealed partial class DevicesViewModel
     /// <summary>Uses a separately entered connection address only by explicit choice.</summary>
     public void ShowManualConnection()
     {
+        SetConnectionStep(true);
         SetManualConnectionMode(true);
     }
 
@@ -461,6 +469,7 @@ public sealed partial class DevicesViewModel
         }
 
         isManualConnection = manual;
+        ClearConnectionFeedback();
         OnPropertyChanged(nameof(IsManualConnection));
         OnPropertyChanged(nameof(ShowConnectionAction));
         OnPropertyChanged(nameof(IsDiscoveredConnection));
@@ -507,7 +516,7 @@ public sealed partial class DevicesViewModel
         OnPropertyChanged(nameof(CanConnect));
     }
 
-    /// <summary>Refreshes only when explicitly requested, retaining failed observations as stale.</summary>
+    /// <summary>Observation only. Setup and the USB watcher must not initiate saved Wi-Fi connections.</summary>
     public Task RefreshAsync(CancellationToken cancellationToken = default)
     {
         return TrackAdbOperation(() => RefreshCoreAsync(cancellationToken));
@@ -574,7 +583,7 @@ public sealed partial class DevicesViewModel
     }
 
     /// <summary>Runs one owned discovery attempt and ignores superseded completions.</summary>
-    private async Task RefreshCoreAsync(CancellationToken cancellationToken)
+    private async Task RefreshCoreAsync(CancellationToken cancellationToken, PhoneSearch? search = null)
     {
         if (!IsLiveEnabled || isPairing || isConnecting)
         {
@@ -603,10 +612,29 @@ public sealed partial class DevicesViewModel
             enteredDiscoveryGate = true;
             AdbResult<IReadOnlyList<AdbMdnsService>> services = await discovery!.GetServicesAsync(
                 ownedCancellation.Token);
+            ownedCancellation.Token.ThrowIfCancellationRequested();
             AdbResult<IReadOnlyList<AdbDevice>> devices = await discovery.GetDevicesAsync(ownedCancellation.Token);
+            ownedCancellation.Token.ThrowIfCancellationRequested();
+            NetworkEndpoint? requested = null;
+
+            if (search is not null && SearchContext() == search && connectionGateway is not null &&
+                devices is { IsSuccess: true, Value.Count: 0 } && SavedEndpoint(search, services) is { } endpoint)
+            {
+                reconnecting = true;
+                requested = endpoint;
+                OnPropertyChanged(nameof(ConnectionHint));
+                var result = await connectionGateway.ConnectAsync(endpoint, ownedCancellation.Token);
+                ownedCancellation.Token.ThrowIfCancellationRequested();
+
+                if (result is { IsSuccess: true, Value: true })
+                {
+                    devices = await discovery.GetDevicesAsync(ownedCancellation.Token);
+                }
+            }
+
             var identities = await ReadNetworkIdentitiesAsync(devices, ownedCancellation.Token);
             ownedCancellation.Token.ThrowIfCancellationRequested();
-            dispatch!(() => PublishDiscovery(generation, devices, services, identities));
+            dispatch!(() => PublishDiscovery(generation, devices, services, identities, search, requested));
         }
         catch (OperationCanceledException) when (ownedCancellation.IsCancellationRequested)
         {
@@ -767,6 +795,7 @@ public sealed partial class DevicesViewModel
         }
 
         NetworkEndpoint endpoint = ResolveConnectionEndpoint()!;
+        ClearConnectionFeedback();
         long generation = ++connectionGeneration;
         CancellationTokenSource ownedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         connectionCancellation = ownedCancellation;
@@ -933,13 +962,15 @@ public sealed partial class DevicesViewModel
 
     /// <summary>Publishes a current ADB result without guessing profile or device equivalence.</summary>
     private void PublishDiscovery(long generation, AdbResult<IReadOnlyList<AdbDevice>> devices,
-        AdbResult<IReadOnlyList<AdbMdnsService>> services, ScanLinks identities)
+        AdbResult<IReadOnlyList<AdbMdnsService>> services, ScanLinks identities, PhoneSearch? search,
+        NetworkEndpoint? requested)
     {
         if (liveDisposed || generation != discoveryGeneration)
         {
             return;
         }
 
+        bool select = search is not null && search == SearchContext() && devices.IsSuccess && devices.Value is not null;
         deviceFailure = devices.Failure;
 
         if (devices.IsSuccess && devices.Value is not null)
@@ -980,6 +1011,11 @@ public sealed partial class DevicesViewModel
         {
             UpdatePairingServices(services.Value!);
             UpdateConnectionServices(services.Value!);
+        }
+
+        if (select && search is not null)
+        {
+            SelectSinglePhone(search.Entry, requested);
         }
 
         OnPropertyChanged(nameof(HasObservedDevices));
@@ -1084,6 +1120,7 @@ public sealed partial class DevicesViewModel
         FinishPairing();
         if (result.IsSuccess || result.Value?.Paired == true)
         {
+            SetConnectionStep(true);
             _ = RefreshAsync();
         }
     }
@@ -1128,6 +1165,7 @@ public sealed partial class DevicesViewModel
     /// <summary>Updates labeled status without creating an authoritative empty result on failure.</summary>
     private void DiscoveryStateChanged(LiveDiscoveryState state, string? message)
     {
+        reconnecting = false;
         discoveryState = state;
         DiscoveryMessage = message;
         OnPropertyChanged(nameof(DiscoveryState));
