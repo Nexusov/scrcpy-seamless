@@ -135,7 +135,7 @@ override. An explicitly saved false or empty value can differ from absence.
 The UI realizes a viewport of option editors. Recycled cards bind to row
 drafts and disclosure state so scrolling cannot move edits between options.
 
-On Windows the Desktop machine launch uses the generated default for
+The Desktop machine launch uses the generated default for
 `clipboard-sync-on-copy` when absent. Explicit false and
 `no-clipboard-autosync` suppress it. The CLI and legacy argument path remain
 opt-in. After each binding, the first observed clipboard revision is a
@@ -347,7 +347,7 @@ requested font remains saved even when the local font is unavailable and a
 system font renders instead. Only implemented local command IDs can be bound;
 disabled shortcuts have an explicit empty binding.
 
-The Windows mirror toolbar opens by default. Settings → Appearance stores
+The mirror toolbar opens by default. Settings → Appearance stores
 `HideMirrorToolsOnStart` only when the user turns this off. Desktop reads
 the committed preference for each new child and sets `SC_PANEL_START_HIDDEN=1`
 only for a hidden start. The native screen reads this once at initialization.
@@ -543,7 +543,8 @@ The optional USB watch runs only while Desktop stays open and disarms
 on incompatible edits, selection changes or a launch. It requires a newly
 observed USB absence and return for the chosen profile.
 
-Image operations are explicit. Read text runs Windows OCR locally. Send
+Image operations are explicit. Read text runs Windows OCR or packaged
+Tesseract on Linux locally. Send
 image writes a separate PNG under Android Download and removes its local
 temporary copy. Neither action runs as a result of a clipboard notification.
 The Windows Desktop uses the Windows 10 2004 SDK surface for OCR. Core and

@@ -1,0 +1,86 @@
+{
+  "cs": {
+    "linux.noText": "Text nebyl nalezen. Zkuste ostřejší obrázek nebo změňte jazyk aplikace",
+    "linux.ocrFailed": "Obrázek nelze přečíst. Zkontrolujte, zda jste rozbalili celou složku aplikace",
+    "linux.installUnavailable": "Automatická instalace vyžaduje úplnou přenosnou verzi a ověřený archiv pro Linux x64. Pro ruční instalaci zvolte Nastavení → Aktualizace → Zobrazit vydání na GitHubu.",
+    "linux.focusApplied": "Aplikace požádala o zobrazení okna zrcadlení v popředí. Pokud zůstalo vzadu, vyberte ho na hlavním panelu."
+  },
+  "da": {
+    "linux.noText": "Ingen tekst fundet. Prøv et tydeligere billede, eller skift sprog i appen",
+    "linux.ocrFailed": "Billedet kunne ikke læses. Kontrollér, at hele appmappen er pakket ud",
+    "linux.installUnavailable": "Automatisk opdatering kræver hele appmappen og et verificeret arkiv til Linux x64. Vælg »Vis udgivelse på GitHub« under Indstillinger → Opdateringer for at installere manuelt.",
+    "linux.focusApplied": "Appen har bedt om at vise spejlingsvinduet forrest. Hvis det stadig er skjult, kan du vælge det på proceslinjen."
+  },
+  "de": {
+    "linux.noText": "Kein Text erkannt. Probiere ein schärferes Bild oder wechsle die App-Sprache",
+    "linux.ocrFailed": "Das Bild konnte nicht gelesen werden. Prüfe, ob du den gesamten App-Ordner entpackt hast",
+    "linux.installUnavailable": "Automatische Updates benötigen den vollständigen App-Ordner und ein geprüftes Archiv für Linux x64. Wähle zur manuellen Installation unter „Einstellungen → Updates“ die Option „Release auf GitHub ansehen“.",
+    "linux.focusApplied": "Die App hat angefordert, das Spiegelungsfenster in den Vordergrund zu holen. Ist es noch verdeckt, wähle es in der Taskleiste aus."
+  },
+  "es": {
+    "linux.noText": "No se encontró texto. Prueba con una imagen más nítida o cambia el idioma de la aplicación",
+    "linux.ocrFailed": "No se pudo leer la imagen. Comprueba que has extraído toda la carpeta de la aplicación",
+    "linux.installUnavailable": "La actualización automática requiere la carpeta completa de la aplicación y un archivo verificado para Linux x64. Para instalarla manualmente, elige «Ver versión en GitHub» en Ajustes → Actualizaciones.",
+    "linux.focusApplied": "Se solicitó mostrar la ventana de duplicación en primer plano. Si sigue oculta, selecciónala en la barra de tareas."
+  },
+  "fr": {
+    "linux.noText": "Aucun texte détecté. Essayez une image plus nette ou changez la langue de l’application",
+    "linux.ocrFailed": "Impossible de lire l’image. Vérifiez que vous avez extrait tout le dossier de l’application",
+    "linux.installUnavailable": "Les mises à jour automatiques exigent le dossier complet de l’application et une archive Linux x64 vérifiée. Pour une installation manuelle, choisissez « Voir la version sur GitHub » dans Paramètres → Mises à jour.",
+    "linux.focusApplied": "L’application a demandé de placer la fenêtre de recopie au premier plan. Si elle reste masquée, sélectionnez-la dans la barre des tâches."
+  },
+  "ja": {
+    "linux.noText": "テキストが見つかりません。より鮮明な画像を試すか、アプリの言語を変更してください",
+    "linux.ocrFailed": "画像を読み取れませんでした。アプリのフォルダー全体を展開したか確認してください",
+    "linux.installUnavailable": "自動更新にはアプリのフォルダー全体と検証済みの Linux x64 アーカイブが必要です。手動でインストールするには「設定」→「更新」で「GitHub でリリースを表示」を選んでください。",
+    "linux.focusApplied": "ミラーリング画面を最前面に表示するよう要求しました。表示されない場合はタスクバーから選択してください。"
+  },
+  "ko": {
+    "linux.noText": "텍스트를 찾지 못했습니다. 더 선명한 이미지로 시도하거나 앱 언어를 변경하세요",
+    "linux.ocrFailed": "이미지를 읽지 못했습니다. 앱 폴더 전체를 압축 해제했는지 확인하세요",
+    "linux.installUnavailable": "자동 업데이트에는 전체 앱 폴더와 검증된 Linux x64 압축 파일이 필요합니다. 수동으로 설치하려면 ‘설정’ → ‘업데이트’에서 ‘GitHub에서 릴리스 보기’를 선택하세요.",
+    "linux.focusApplied": "미러링 창을 앞으로 가져오도록 요청했습니다. 다른 창 뒤에 가려져 있다면 작업 표시줄에서 선택하세요."
+  },
+  "pl": {
+    "linux.noText": "Nie znaleziono tekstu. Spróbuj użyć wyraźniejszego obrazu lub zmień język aplikacji",
+    "linux.ocrFailed": "Nie udało się odczytać obrazu. Sprawdź, czy cały folder aplikacji został rozpakowany",
+    "linux.installUnavailable": "Automatyczna aktualizacja wymaga pełnego folderu aplikacji i zweryfikowanego archiwum dla Linux x64. Aby zainstalować ręcznie, wybierz Ustawienia → Aktualizacje → Zobacz wydanie w serwisie GitHub.",
+    "linux.focusApplied": "Wysłano prośbę o wyświetlenie okna transmisji na pierwszym planie. Jeśli jest nadal zasłonięte, wybierz je na pasku zadań."
+  },
+  "pt-BR": {
+    "linux.noText": "Nenhum texto encontrado. Tente uma imagem mais nítida ou mude o idioma do aplicativo",
+    "linux.ocrFailed": "Não foi possível ler a imagem. Verifique se você extraiu a pasta inteira do aplicativo",
+    "linux.installUnavailable": "A atualização automática exige a pasta completa do aplicativo e um arquivo verificado para Linux x64. Para instalar manualmente, escolha “Ver versão no GitHub” em Configurações → Atualizações.",
+    "linux.focusApplied": "O aplicativo solicitou que a janela de espelhamento venha para a frente. Se ela continuar oculta, selecione-a na barra de tarefas."
+  },
+  "ru": {
+    "linux.noText": "Текст не найден. Попробуйте более чёткое изображение или смените язык приложения",
+    "linux.ocrFailed": "Не удалось прочитать изображение. Проверьте, что распаковали всю папку приложения",
+    "linux.installUnavailable": "Для автоматического обновления нужны все файлы приложения и проверенный архив для Linux x64. Для ручной установки выберите «Настройки» → «Обновления» → «Открыть выпуск на GitHub».",
+    "linux.focusApplied": "Отправлен запрос на показ окна трансляции. Если оно осталось за другими окнами, выберите его на панели задач."
+  },
+  "sv": {
+    "linux.noText": "Ingen text hittades. Prova en tydligare bild eller byt språk i appen",
+    "linux.ocrFailed": "Bilden kunde inte läsas. Kontrollera att du har packat upp hela appmappen",
+    "linux.installUnavailable": "Automatisk uppdatering kräver hela appmappen och ett verifierat arkiv för Linux x64. Välj ”Visa utgåvan på GitHub” under Inställningar → Uppdateringar för att installera manuellt.",
+    "linux.focusApplied": "Appen har begärt att speglingsfönstret visas främst. Om det fortfarande är dolt kan du välja det i aktivitetsfältet."
+  },
+  "tr": {
+    "linux.noText": "Metin bulunamadı. Daha net bir görsel deneyin veya uygulamanın dilini değiştirin",
+    "linux.ocrFailed": "Görsel okunamadı. Uygulama klasörünün tamamını çıkardığınızdan emin olun",
+    "linux.installUnavailable": "Otomatik güncelleme için uygulama klasörünün tamamı ve doğrulanmış bir Linux x64 arşivi gerekir. Elle yüklemek için Ayarlar → Güncellemeler bölümünden “Sürümü GitHub’da gör”ü seçin.",
+    "linux.focusApplied": "Yansıtma penceresini öne getirme isteği gönderildi. Diğer pencerelerin arkasında kalırsa görev çubuğundan seçin."
+  },
+  "uk": {
+    "linux.noText": "Текст не знайдено. Спробуйте чіткіше зображення або змініть мову застосунку",
+    "linux.ocrFailed": "Не вдалося прочитати зображення. Перевірте, чи ви розпакували всю папку застосунку",
+    "linux.installUnavailable": "Для автоматичного оновлення потрібні всі файли застосунку й перевірений архів для Linux x64. Для ручного встановлення виберіть «Налаштування» → «Оновлення» → «Відкрити випуск на GitHub».",
+    "linux.focusApplied": "Надіслано запит на показ вікна трансляції. Якщо воно залишилося позаду інших вікон, виберіть його на панелі завдань."
+  },
+  "zh-Hans": {
+    "linux.noText": "未找到文字。请尝试使用更清晰的图片或更改应用语言",
+    "linux.ocrFailed": "无法读取图片。请确认已解压整个应用文件夹",
+    "linux.installUnavailable": "自动更新需要完整的应用文件夹和已验证的 Linux x64 压缩包。如需手动安装，请在“设置”→“更新”中选择“在 GitHub 上查看发布版本”。",
+    "linux.focusApplied": "已请求将投屏窗口置于前台。如果仍被其他窗口遮挡，请在任务栏中选择它。"
+  }
+}

@@ -14,7 +14,9 @@ public sealed class GitHubReleaseCheckerTests
     private static readonly TimeSpan TestBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private const string Release = "[{\"tag_name\":\"v2.0.1\",\"draft\":false,\"prerelease\":false}]";
-    private const string PackageName = "scrcpy-seamless-2.0.1-win-x64.zip";
+    private static readonly string PackageSuffix = OperatingSystem.IsLinux() ? "linux-x64.tar.gz" : "win-x64.zip";
+    private static readonly string OtherSuffix = OperatingSystem.IsLinux() ? "win-x64.zip" : "linux-x64.tar.gz";
+    private static readonly string PackageName = $"scrcpy-seamless-2.0.1-{PackageSuffix}";
     private const string AssetUrl = "https://api.github.com/repos/Nexusov/scrcpy-seamless/releases/assets/42";
     [Theory]
     [InlineData(true)]
@@ -83,8 +85,9 @@ public sealed class GitHubReleaseCheckerTests
     public async Task NewImmutableReleaseUsesTheExactPortableAssetFromTheRepositoryApi(
         string current, ReleaseChannel channel, string published)
     {
-        var archive = Asset(name: $"scrcpy-seamless-{published}-win-x64.zip");
-        using Handler handler = Respond(PortableRelease([archive], version: published));
+        var archive = Asset(name: $"scrcpy-seamless-{published}-{PackageSuffix}");
+        var other = Asset(name: $"scrcpy-seamless-{published}-{OtherSuffix}", id: 101);
+        using Handler handler = Respond(PortableRelease([other, archive], version: published));
         using GitHubReleaseChecker checker = Checker(handler);
 
         ReleaseCheckResult result = await checker.CheckAsync(new(current, channel), TestContext.Current.CancellationToken);
@@ -92,8 +95,7 @@ public sealed class GitHubReleaseCheckerTests
         Assert.Equal(ReleaseCheckStatus.UpdateAvailable, result.Status);
         Assert.Equal(published, result.Version);
         Assert.Equal($"https://github.com/Nexusov/scrcpy-seamless/releases/tag/v{published}", result.ReleaseUri!.AbsoluteUri);
-        Assert.Equal(OperatingSystem.IsWindows() ? new PortableReleaseAsset(new(AssetUrl), Payload.Length, Digest) : null,
-            result.PortableAsset);
+        Assert.Equal(new PortableReleaseAsset(new(AssetUrl), Payload.Length, Digest), result.PortableAsset);
     }
 
     [Theory]
@@ -105,6 +107,7 @@ public sealed class GitHubReleaseCheckerTests
     [InlineData("large")]
     [InlineData("not uploaded")]
     [InlineData("invalid id")]
+    [InlineData("other platform")]
     public async Task IneligibleAssetStillOffersNotificationWithoutInstallation(string reason)
     {
         object asset = reason switch
@@ -115,6 +118,7 @@ public sealed class GitHubReleaseCheckerTests
             "large" => Asset(size: 512L * 1024 * 1024 + 1),
             "not uploaded" => Asset(state: "starter"),
             "invalid id" => Asset(id: -1),
+            "other platform" => Asset(name: $"scrcpy-seamless-2.0.1-{OtherSuffix}"),
             _ => Asset(),
         };
         object[] assets = reason == "duplicate" ? [asset, asset] : [asset];
@@ -231,10 +235,10 @@ public sealed class GitHubReleaseCheckerTests
         Assert.Equal(0, target.Length);
     }
 
-    private static object Asset(string name = PackageName, long? size = null, string? digest = null, long id = 42,
+    private static object Asset(string? name = null, long? size = null, string? digest = null, long id = 42,
         string state = "uploaded") => new
     {
-        name, size = size ?? Payload.Length, digest = digest ?? "sha256:" + Digest, id, state,
+        name = name ?? PackageName, size = size ?? Payload.Length, digest = digest ?? "sha256:" + Digest, id, state,
         browser_download_url = "https://untrusted.invalid/fixture",
     };
 

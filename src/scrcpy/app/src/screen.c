@@ -349,7 +349,7 @@ sc_screen_render(struct sc_screen *screen, bool update_content_rect) {
     return sc_screen_draw(screen, update_content_rect, NULL);
 }
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
 SDL_Surface *
 sc_screen_capture(struct sc_screen *screen) {
     assert(sc_thread_is_main());
@@ -472,7 +472,7 @@ sc_screen_init(struct sc_screen *screen,
     screen->reconnecting = false;
     screen->restore_mouse_capture = false;
     screen->reopening = false;
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     // Apply the launch preference once. Rebinding keeps the user's live choice.
     const char *hide_tools = getenv("SC_PANEL_START_HIDDEN");
     screen->tools_hidden = hide_tools && !strcmp(hide_tools, "1");
@@ -1073,7 +1073,7 @@ sc_screen_present(void *binding, struct sc_video_ingress *ingress,
     }
 
     sc_fps_counter_add_skipped_frames(&screen->fps_counter, skipped);
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     screen->skipped += skipped;
 #endif
 
@@ -1121,10 +1121,8 @@ sc_screen_present(void *binding, struct sc_video_ingress *ingress,
     screen->candidate_frame = previous;
     av_frame_unref(previous);
     bool first = sc_input_manager_mark_presented(&screen->im, generation);
-#ifdef _WIN32
-    ++screen->presented;
-#endif
 #ifdef HAVE_MACHINE
+    ++screen->presented;
     sc_machine_on_frame_presented();
 #endif
 

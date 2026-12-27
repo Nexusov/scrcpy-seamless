@@ -1,9 +1,11 @@
 # Desktop scaffold agent guide
 
 Build net10.0 for Linux x64 and net10.0-windows10.0.19041.0 for Windows.
-Select the embedded runtime catalog for the host OS. Keep the Windows installer,
-OCR and mirror toolbar controls Windows-only. Linux activation uses a same-user
-socket per data root. See ../../docs/development/linux-packaging.md.
+Select the embedded runtime and updater asset for the host OS. Keep shared
+toolbar, preview, OCR and update actions backed by the host adapters.
+Linux activation uses a same-user socket per data root. Preserve the package
+lease, explicit update authorization and backup when replacing a portable tree.
+See ../../docs/development/linux-packaging.md.
 
 Keep first-profile setup explicit. The Devices shortcut may save only the
 first profile from a fresh selection with no other pending edits. It must

@@ -855,7 +855,7 @@ sc_input_manager_process_shortcut(struct sc_input_manager *im,
     enum sc_shortcut_action action = sc_shortcut_map_match(&im->shortcuts, event->key,
         modifiers, im->sdl_shortcut_mods, im->camera, im->key_repeat, &claimed);
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     // Keep configured gestures authoritative, including user remaps of MOD+F8.
     bool tools = !claimed && im->screen->video && event->key == SDLK_F8
               && sc_shortcut_mods_is_shortcut_mod(im->sdl_shortcut_mods, modifiers)

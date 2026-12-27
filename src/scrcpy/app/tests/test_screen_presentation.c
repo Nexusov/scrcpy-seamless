@@ -887,12 +887,16 @@ replace_generation(struct screen_context *context, bool relative) {
                           context->generation);
 }
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
 static void
 test_tools_on_start(void) {
     reset_effects();
     struct screen_context context;
+#ifdef _WIN32
     int result = _putenv_s("SC_PANEL_START_HIDDEN", "1");
+#else
+    int result = setenv("SC_PANEL_START_HIDDEN", "1", 1);
+#endif
     assert(!result);
     init_context(&context, true, false);
     assert(context.screen.tools_hidden);
@@ -904,7 +908,11 @@ test_tools_on_start(void) {
     destroy_context(&context);
 
     reset_effects();
+#ifdef _WIN32
     result = _putenv_s("SC_PANEL_START_HIDDEN", "");
+#else
+    result = unsetenv("SC_PANEL_START_HIDDEN");
+#endif
     assert(!result);
     init_context(&context, true, false);
     assert(!context.screen.tools_hidden);
@@ -944,7 +952,7 @@ test_presentation_gate(void) {
     present_frame(&context, frame);
     assert(sc_input_manager_is_ready(&context.screen.im));
     assert(effects.readiness == TEST_FIRST_READINESS && effects.captured);
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     effects.oversized = true;
     assert(!sc_screen_capture(&context.screen) && !effects.readbacks);
     effects.oversized = false;
@@ -1754,7 +1762,7 @@ test_physical_window_size(void) {
 int
 main(void) {
     assert(SDL_Init(SDL_INIT_EVENTS));
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     test_tools_on_start();
 #endif
     test_physical_window_size();

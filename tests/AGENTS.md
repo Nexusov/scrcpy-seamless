@@ -13,6 +13,9 @@ than mirror implementation details.
 Use the host-specific fixtures for process ownership. Keep Linux production
 runtime and child fixture tests enabled in the Linux package job. The Windows
 PowerShell and named-event fixtures still run in the Windows job.
+Use disposable sibling installations for Linux update tests, Xvfb for real
+window sampling and a generated image for packaged OCR. Do not use personal
+clipboard contents or real installations in the fixtures.
 
 ## Regression bugs
 

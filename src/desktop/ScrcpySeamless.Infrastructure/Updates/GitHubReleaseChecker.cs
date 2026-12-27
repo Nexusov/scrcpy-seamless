@@ -44,7 +44,7 @@ public sealed class GitHubReleaseChecker : IReleaseChecker, IDisposable
         this.timeout = timeout;
     }
 
-    /// <summary>Writes one verified ZIP to a caller-owned empty stream. Discard that stream's contents on failure.</summary>
+    /// <summary>Writes one verified archive to an empty stream. Discard its contents on failure.</summary>
     public Task DownloadAsync(PortableReleaseAsset asset, Stream destination, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -203,7 +203,7 @@ public sealed class GitHubReleaseChecker : IReleaseChecker, IDisposable
         Uri releaseUri = new(ReleasePrefix + Uri.EscapeDataString(latestTag!));
         bool newer = latest.CompareTo(current) > 0;
         return new(newer ? ReleaseCheckStatus.UpdateAvailable : ReleaseCheckStatus.NoNewerRelease,
-            latest.Value, releaseUri, newer && OperatingSystem.IsWindows()
+            latest.Value, releaseUri, newer && (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
                 ? GitHubPortableAsset.Read(latestEntry, latest.Value) : null);
     }
 

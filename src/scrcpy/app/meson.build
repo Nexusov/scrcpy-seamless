@@ -100,7 +100,12 @@ if machine_support
         'src/ipc/machine_' + host_machine.system() + '.c',
         'src/ipc/machine_stream.c',
     ]
-    src += machine_src + ['src/ipc/machine_exit.c']
+    src += machine_src + [
+        'src/ipc/machine_exit.c',
+        'src/mirror_clip.c',
+        'src/quick_record.c',
+        'src/mirror_tools.c',
+    ]
 endif
 
 if host_machine.system() == 'windows'
@@ -108,8 +113,6 @@ if host_machine.system() == 'windows'
     src += [
         'src/util/command.c',
         'src/sys/win/file.c',
-        'src/sys/win/mirror_clip.c',
-        'src/sys/win/quick_record.c',
         'src/sys/win/mirror_tools.c',
         'src/sys/win/process.c',
         windows.compile_resources('scrcpy-windows.rc'),
@@ -176,6 +179,9 @@ if host_machine.system() == 'windows'
     dependencies += cc.find_library('mingw32')
     dependencies += cc.find_library('ws2_32')
     dependencies += cc.find_library('gdi32')
+elif host_machine.system() == 'linux'
+    src += 'src/sys/unix/mirror_tools.c'
+    dependencies += [dependency('xcb'), dependency('cairo-xcb'), dependency('pangocairo')]
 endif
 
 check_functions = [
@@ -718,26 +724,38 @@ if get_option('buildtype') == 'debug'
     test('test_device_protocol', device_protocol_test,
          args: ['--selftest', meson.project_source_root() / '../../spec/device-protocol/golden'])
 
-    if host_machine.system() == 'windows'
-        quick_record_test = executable('test_quick_record', [
-            'tests/test_quick_record.c', 'src/sys/win/quick_record.c',
+    if machine_support
+        quick_record_sources = [
+            'src/quick_record.c',
             'src/trait/packet_source.c', 'src/recorder.c', 'src/options.c',
             'src/util/str.c', 'src/util/strbuf.c', 'src/util/memory.c',
             'src/util/thread.c', 'src/util/tick.c', 'src/util/log.c', 'src/compat.c',
-        ], include_directories: src_dir, dependencies: dependencies,
-           link_args: ['-Wl,--wrap=sc_tick_now'])
+        ]
+        quick_record_test = executable('test_quick_record',
+            ['tests/test_quick_record.c'] + quick_record_sources,
+            include_directories: src_dir, dependencies: dependencies,
+            link_args: ['-Wl,--wrap=sc_tick_now'])
         test('test_quick_record', quick_record_test)
 
         mirror_clip_test = executable('test_mirror_clip', [
             'tests/test_mirror_clip.c',
-            'src/sys/win/mirror_clip.c',
+            'src/mirror_clip.c',
         ], include_directories: include_directories('src'),
            dependencies: [dependency('sdl3')],
         )
         test('test_mirror_clip', mirror_clip_test)
-    endif
 
-    if machine_support
+        if host_machine.system() == 'linux' and find_program('xvfb-run', required: false).found()
+            mirror_tools_test = executable('test_mirror_tools_linux', [
+                'tests/test_mirror_tools_linux.c', 'src/mirror_tools.c',
+                'src/sys/unix/mirror_tools.c', 'src/mirror_clip.c',
+                'src/shortcut_bindings.c', 'vendor/yyjson/yyjson.c',
+            ] + quick_record_sources, include_directories: src_dir,
+               dependencies: dependencies, link_args: ['-Wl,--wrap=SDL_SetClipboardData'])
+            test('test_mirror_tools_linux', find_program('xvfb-run'),
+                 args: ['-a', mirror_tools_test], env: ['SDL_VIDEO_DRIVER=x11'])
+        endif
+
         machine_exit_test = executable('test_machine_exit', [
             'tests/test_machine_exit.c',
             'src/ipc/machine_exit.c',

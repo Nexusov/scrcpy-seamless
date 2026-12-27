@@ -13,8 +13,13 @@ Sync on copy can share newly copied text with every connected, controllable
 phone while you work in other apps on X11. To disable it, clear Sync on copy
 in Settings > Mirroring > Control and save before starting a mirror.
 
-To update, close the app and unpack the new archive in a fresh directory.
-Copy the old data/ folder next to the new executable. Keep a backup.
+Press Alt+F8 in a mirror to show or hide its toolbar. Keep ocr/ with
+the app to recognize text locally from an image in Clipboard.
+
+Choose Update available > Install and restart app to install a new version.
+The app needs write access to the parent folder and space for a backup.
+For a manual update, close the app, unpack a fresh copy and copy data/
+next to the new executable. Keep the old copy until you check the new one.
 
 See build-provenance.json and runtime/runtime-manifest.json for the source
 revision and components. The FFmpeg libraries are LGPL-2.1-or-later.

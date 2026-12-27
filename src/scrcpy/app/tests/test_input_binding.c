@@ -705,6 +705,21 @@ int main(int argument_count, char **arguments) {
     sc_input_manager_handle_event(&manager, &duplicate_added);
     assert(opens == 1 && gamepad_calls == 1);
     assert(gamepad_list_releases == 1 && !gamepad_list);
+#ifdef HAVE_MACHINE
+    // Releasing Alt before F8 must not send an unmatched release to Android.
+    SDL_Event toggle = {.key = {.type = SDL_EVENT_KEY_DOWN, .key = SDLK_F8,
+                                .mod = SDL_KMOD_LALT, .scancode = SDL_SCANCODE_F8}};
+    unsigned before_toggle = key_calls;
+    sc_input_manager_handle_event(&manager, &toggle);
+    toggle.key.repeat = true;
+    sc_input_manager_handle_event(&manager, &toggle);
+    assert(screen.tools_hidden);
+    toggle.key.type = SDL_EVENT_KEY_UP;
+    toggle.key.repeat = false;
+    toggle.key.mod = 0;
+    sc_input_manager_handle_event(&manager, &toggle);
+    assert(key_calls == before_toggle);
+#endif
     send_remote_events(&manager);
     assert(key_calls == 1 && text_calls == 1 && mouse_calls == 4);
     assert(gamepad_calls == 3 && control_calls == 1 && file_calls == 1 && resize_calls == 1);

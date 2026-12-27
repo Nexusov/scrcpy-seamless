@@ -158,16 +158,17 @@ changes that do not alter product behavior.
 
 ## Dual-platform releases
 
-For 2.1, take the Windows ZIP and Linux tarball from the same successful
+Take the Windows ZIP and Linux tarball from the same successful
 `main` workflow and verify their separate SHA-256 files, attestations and
 embedded source revision. Upload both archives and checksums plus matching
-dependency sources and their checksum to one draft. Linux links to Releases
-for manual updates. Follow [Linux packaging](linux-packaging.md).
+dependency sources and their checksum to one draft. Include the sources for
+the local OCR engine. Follow [Linux packaging](linux-packaging.md).
 
 ## Supply-chain integrity
 
-The in-app portable installer recognizes the exact asset name
-`scrcpy-seamless-{SemVer}-win-x64.zip` on an immutable official GitHub release.
+The in-app portable installer selects `scrcpy-seamless-{SemVer}-win-x64.zip`
+or `scrcpy-seamless-{SemVer}-linux-x64.tar.gz` for the running OS on an
+immutable official GitHub release.
 The release API must expose the asset size and SHA-256 digest. Staged and local
 development ZIPs follow their separate provenance rules.
 
@@ -178,7 +179,7 @@ Mark an RC as a prerelease. Keep the commit suffix in build metadata only.
 For example, the asset for `v2.0.0-rc.1` is `scrcpy-seamless-2.0.0-rc.1-win-x64.zip`.
 Include its checksum and the matching dependency sources. After publication,
 read back the release and verify immutability, unique asset name, uploaded
-state, size and digest against the tested ZIP. Keep checks for older clients
+state, size and digest against each tested archive. Keep checks for older clients
 separate from an RC-to-stable update with saved portable data.
 
 Where GitHub Artifact Attestations are available for the public repository,

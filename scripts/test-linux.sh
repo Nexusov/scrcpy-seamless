@@ -8,9 +8,14 @@ export SCRCPY_TEST_MACHINE_CHILD=${2:?pass the production-linked fixture}
 project=tests/desktop/ScrcpySeamless.Infrastructure.Tests/ScrcpySeamless.Infrastructure.Tests.csproj
 test -x "$SCRCPY_TEST_MACHINE_CHILD"
 test -f "$SCRCPY_TEST_PRODUCTION_RUNTIME/runtime-manifest.json"
+test -x "$package/ocr/tesseract"
+fixture=tests/desktop/ScrcpySeamless.UpdateFixture
+export SCRCPY_TEST_UPDATE_FIXTURE="$(dirname "$SCRCPY_TEST_MACHINE_CHILD")/update-fixture"
+dotnet restore "$fixture" --locked-mode
+dotnet publish "$fixture" --configuration Release --no-restore --output "$SCRCPY_TEST_UPDATE_FIXTURE"
 dotnet restore "$project" --locked-mode
-LD_LIBRARY_PATH=${3:?pass the fixture library directory} \
-    dotnet test "$project" --configuration Release --no-restore
+SCRCPY_TEST_X11_PREVIEW=1 LD_LIBRARY_PATH=${3:?pass the fixture library directory} \
+    xvfb-run -a dotnet test "$project" --configuration Release --no-restore
 
 # The isolated preview must map a real window and respond to a normal close.
 timeout 35s xvfb-run -a bash -euc '

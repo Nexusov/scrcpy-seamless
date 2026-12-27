@@ -1,5 +1,12 @@
 # Seamless 2.0 execution plan
 
+## Linux and Windows — 2.2
+
+Shared mirror commands and capture now have separate Win32 and X11 panels.
+Linux adds X11 session previews, packaged OCR and verified in-app updates.
+Keep the Linux 2.1 to 2.2 upgrade manual. The [Linux package checks](../../development/linux-packaging.md)
+use isolated fixtures and do not extend earlier device results to new binaries.
+
 ## Linux x64 and Windows x64 — 2.1
 
 The common UI and native host now ship as separate archives. See the

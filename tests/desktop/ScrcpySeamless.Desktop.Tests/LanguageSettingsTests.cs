@@ -36,6 +36,7 @@ public sealed class LanguageSettingsTests
         var catalog = LanguageSettingsViewModel.Catalog;
         Assert.Equal("cs da de es fr ja ko pl pt-BR ru sv tr uk zh-Hans", string.Join(" ", catalog.Select(p => p.Locale)));
         var resources = typeof(PresentationText).Assembly.GetManifestResourceNames();
+        PresentationText english = new();
 
         foreach (var pack in catalog)
         {
@@ -57,6 +58,13 @@ public sealed class LanguageSettingsTests
             Assert.NotEqual("Mirroring mode", messages["launchUi.mode"]);
             Assert.NotEqual("Choose an app", messages["launchUi.choose"]);
             Assert.NotEqual("Search languages", messages["launchUi.searchLanguage"]);
+
+            foreach (string key in new[] { "linux.noText", "linux.ocrFailed", "linux.installUnavailable", "linux.focusApplied" })
+            {
+                Assert.NotEqual(english.Get(key), messages[key]);
+                Assert.DoesNotContain("Windows", messages[key]);
+            }
+
             Assert.NotEqual("Virtual display name", messages["options.vd-name.label"]);
             Assert.Contains("scrcpy", messages["options.vd-name.description"]);
             Assert.NotEmpty(messages["options.vd-name.argument"]);
@@ -192,6 +200,7 @@ public sealed class LanguageSettingsTests
         Assert.True(languages.SelectedRow.Downloaded);
         Assert.True(languages.SelectedRow.Active);
         Assert.Equal("Настройки", text.Get("nav.settings"));
+        Assert.Equal("ru", text.ActiveLocale);
         Assert.Same(audio, settings.SelectedCategory);
         Assert.Equal("Звук", audio.Label);
         Assert.Equal("audio", settings.SearchText);
@@ -204,6 +213,7 @@ public sealed class LanguageSettingsTests
         PresentationText restarted = new();
         languages = new(restarted, root.Path, client);
         Assert.Equal("Настройки", restarted.Get("nav.settings"));
+        Assert.Equal("ru", restarted.ActiveLocale);
         var russian = languages.Selected;
         var russianRow = languages.SelectedRow;
         Assert.True(russianRow.Downloaded);
@@ -214,6 +224,7 @@ public sealed class LanguageSettingsTests
         Assert.False(russianRow.Active);
         Assert.Equal("Installed", russianRow.State);
         Assert.Equal("Settings", restarted.Get("nav.settings"));
+        Assert.Equal("en", restarted.ActiveLocale);
         languages.Selected = russian;
         await languages.UseAsync();
         Assert.Equal(1, handler.Count);

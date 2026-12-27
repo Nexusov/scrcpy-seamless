@@ -25,7 +25,8 @@ internal static class GitHubPortableAsset
             return null;
         }
 
-        string expectedName = $"scrcpy-seamless-{version}-win-x64.zip";
+        string suffix = OperatingSystem.IsLinux() ? "linux-x64.tar.gz" : "win-x64.zip";
+        string expectedName = $"scrcpy-seamless-{version}-{suffix}";
         PortableReleaseAsset? result = null;
 
         foreach (JsonElement asset in assets.EnumerateArray())
@@ -166,12 +167,12 @@ internal static class GitHubPortableAsset
     {
         if (response.StatusCode != HttpStatusCode.OK)
         {
-            throw new IOException("GitHub did not return a portable ZIP body.");
+            throw new IOException("GitHub did not return a portable archive body.");
         }
 
         if (response.Content.Headers.ContentLength is long length && length != asset.Size)
         {
-            throw new InvalidDataException("The portable ZIP length does not match the release metadata.");
+            throw new InvalidDataException("The portable archive length does not match the release metadata.");
         }
 
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -191,7 +192,7 @@ internal static class GitHubPortableAsset
 
             if (read > remaining)
             {
-                throw new InvalidDataException("The portable ZIP exceeds its declared length.");
+                throw new InvalidDataException("The portable archive exceeds its declared length.");
             }
 
             hash.AppendData(buffer, 0, read);
@@ -201,7 +202,7 @@ internal static class GitHubPortableAsset
 
         if (remaining != 0 || !CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(), Convert.FromHexString(asset.Sha256)))
         {
-            throw new InvalidDataException("The portable ZIP length or SHA-256 does not match the release metadata.");
+            throw new InvalidDataException("The portable archive length or SHA-256 does not match the release metadata.");
         }
 
         await destination.FlushAsync(token).ConfigureAwait(false);

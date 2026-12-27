@@ -24,10 +24,8 @@
 # include "ipc/ipc_json.h"
 # include "ipc/machine.h"
 # include "ipc/machine_exit.h"
-#endif
-#ifdef _WIN32
-# include "sys/win/mirror_tools.h"
-# include "sys/win/quick_record.h"
+# include "mirror_tools.h"
+# include "quick_record.h"
 #endif
 #include "screen.h"
 #include "sdl_hints.h"
@@ -74,9 +72,9 @@ struct sc_app {
     bool retirement_quit_is_terminal;
 #ifdef HAVE_MACHINE
     struct sc_session_metrics retired_metrics;
+    struct sc_mirror_tools *tools;
 #endif
 #ifdef _WIN32
-    struct sc_mirror_tools *tools;
     sc_tick next_clipboard_poll;
 #endif
 };
@@ -346,7 +344,7 @@ sc_app_poll_usb(struct sc_app *s) {
     }
 
     bool busy = false;
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     busy = sc_quick_record_busy(sc_session_quick_record(s->current));
 #endif
 
@@ -440,9 +438,11 @@ sc_app_wait(struct sc_app *s, bool has_screen, bool reconnect,
         (void) degraded;
 #endif
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
         if (has_screen && s->state == SC_APP_STREAMING) {
+#ifdef _WIN32
             sc_app_poll_clipboard(s);
+#endif
             sc_mirror_tools_poll(&s->tools, &s->screen,
                                  sc_session_quick_record(s->current));
         }
@@ -716,10 +716,10 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
     struct sc_app *s = &scrcpy;
     const char *audio_package = NULL;
 #ifdef _WIN32
-    s->tools = NULL;
     s->next_clipboard_poll = 0;
 #endif
 #ifdef HAVE_MACHINE
+    s->tools = NULL;
     char package[SC_AUDIO_PACKAGE_CAPACITY] = {0};
 
     if (sc_machine_is_active()) {
@@ -1069,8 +1069,6 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
                                       s->switching_to_usb ? machine_attempt_id : NULL,
                                       cause, cause);
         }
-#endif
-#ifdef _WIN32
         sc_mirror_tools_suspend(s->tools);
 #endif
         if (retry_session && screen_initialized) {
@@ -1154,8 +1152,6 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
             sc_retire_presentation(s, dispatcher);
 #ifdef HAVE_MACHINE
             sc_machine_set_window(NULL);
-#endif
-#ifdef _WIN32
             sc_mirror_tools_destroy(s->tools);
             s->tools = NULL;
 #endif
