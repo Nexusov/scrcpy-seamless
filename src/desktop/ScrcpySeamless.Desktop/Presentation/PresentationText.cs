@@ -50,8 +50,11 @@ public sealed class PresentationText
         subscribers.Add(new(target));
     }
 
-    internal void ApplyLanguage(IReadOnlyDictionary<string, string>? translations)
+    internal string ActiveLocale { get; private set; } = "en";
+
+    internal void ApplyLanguage(string locale, IReadOnlyDictionary<string, string>? translations)
     {
+        ActiveLocale = locale;
         values = translations ?? English;
 
         foreach (var subscription in subscribers.ToArray())
@@ -102,6 +105,7 @@ public sealed class PresentationText
 
             // Older pinned packs lack complete groups. Never repair partial downloads.
             if (!CompleteGroup("tools.", "LaunchTools") || !CompleteGroup("panel.", "MirrorControls") ||
+                !CompleteGroup("linux.", "LinuxDesktop") ||
                 !CompleteGroup("launchUi.", "LaunchUi") ||
                 !CompleteGroup("devices.live.codeVisibility.", "PairingVisibility") ||
                 !CompleteGroup("devices.flow.", "WifiGuide") ||
@@ -185,6 +189,17 @@ public sealed class PresentationText
     /// <summary>Returns the requested presentation string or fails for a missing key.</summary>
     public string Get(string key)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            key = key switch
+            {
+                "releaseCheck.installUnavailable" => "linux.installUnavailable",
+                "devices.machine.focusApplied" => "linux.focusApplied",
+                "tools.ocrFailed" => "linux.noText",
+                _ => key,
+            };
+        }
+
         return values.TryGetValue(key, out string? value)
             ? value
             : throw new KeyNotFoundException($"Missing Desktop text resource: {key}");

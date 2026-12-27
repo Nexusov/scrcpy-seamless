@@ -6,6 +6,7 @@ using Avalonia.Platform;
 using ScrcpySeamless.Core.Adb;
 using ScrcpySeamless.Core.Configuration;
 using ScrcpySeamless.Infrastructure.Adb;
+using ScrcpySeamless.Infrastructure.Runtime;
 
 namespace ScrcpySeamless.Desktop.Presentation;
 
@@ -248,7 +249,7 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
     public string FavoriteLabel => text.Get("tools.favorite");
     public string ResetLabel => text.Get("launchUi.reset");
     public string SendLabel => text.Get("tools.send");
-    public bool CanRecognizeText => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
+    public bool CanRecognizeText => OperatingSystem.IsLinux() || OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
     public string OcrLabel => text.Get("tools.ocr");
     public string Status => notice is null ? "" : text.Get(notice);
     public bool HasApps => apps.Count > 0;
@@ -528,8 +529,8 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
                 return;
             }
 
-#if WINDOWS
             string result;
+#if WINDOWS
             try
             {
                 result = await WindowsTextRecognition.ReadAsync(png, token);
@@ -539,6 +540,20 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
                 Notify("tools.ocrFailed");
                 return;
             }
+#else
+            try
+            {
+                result = await LinuxTextRecognition.ReadAsync(png, text.ActiveLocale, token);
+            }
+            catch (Exception error) when (!token.IsCancellationRequested &&
+                error is IOException or InvalidDataException or UnauthorizedAccessException or
+                System.ComponentModel.Win32Exception or OperationCanceledException or JsonException or
+                KeyNotFoundException or InvalidOperationException or System.Text.DecoderFallbackException)
+            {
+                Notify("linux.ocrFailed");
+                return;
+            }
+#endif
 
             token.ThrowIfCancellationRequested();
 
@@ -549,9 +564,6 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
             }
 
             display(result);
-#else
-            throw new PlatformNotSupportedException();
-#endif
         });
 
     private async Task RunAsync(Func<AdbDevice, CancellationToken, Task> work)

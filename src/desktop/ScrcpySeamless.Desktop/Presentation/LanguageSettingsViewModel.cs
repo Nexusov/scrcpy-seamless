@@ -65,7 +65,7 @@ public sealed class LanguageSettingsViewModel : ObservableViewModel
                 if (InspectSelected() is { } messages)
                 {
                     active = saved;
-                    text.ApplyLanguage(messages);
+                    text.ApplyLanguage(active, messages);
                 }
                 else
                 {
@@ -256,7 +256,7 @@ public sealed class LanguageSettingsViewModel : ObservableViewModel
 
             store.Select(locale);
             saved = active = locale;
-            text.ApplyLanguage(messages);
+            text.ApplyLanguage(active, messages);
         }
         catch (OperationCanceledException)
         {
