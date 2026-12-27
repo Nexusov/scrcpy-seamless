@@ -24,8 +24,9 @@ the app switches back to USB once the connection is stable
 - **Save each phone in a profile.** Pair by QR code or six-digit code, then choose USB, Wi-Fi or automatic switching
 - **Mirror one app or the whole screen.** Pick a favorite app and a preset for this session without changing your saved settings
 - **Control what you hear.** Mute playback on the PC while keeping the recording's audio. On Android 13 and later, you can request sound from one app
-- **Capture a moment from the Windows toolbar.** Start an MP4 recording mid-session, save a screenshot or make a short GIF
-- **Control several phones.** Pick a window in **Sessions**. Windows also shows live previews
+- **Capture a moment from the mirror toolbar.** Start an MP4 recording mid-session, save a screenshot or make a short GIF
+- **Control several phones.** Use the live previews in **Sessions** to pick a mirror
+- **Copy words from an image.** Open **Clipboard** and choose **Read text** to recognize text on this computer
 - **Share text with your phone.** With **Sync on copy** enabled, new text you copy on Windows or X11 can reach every phone you're controlling
 - **Customize the interface.** Choose colors, edit shortcuts and download just the language you need
 
@@ -110,19 +111,19 @@ Choose **USB only** if you want unplugging the cable to end the stream
 
 ## Session controls
 
-On Linux, use the app window for audio and session controls. The floating
-mirror toolbar, live grid previews and clipboard image OCR are Windows features.
-If your mirror uses native Wayland, press **Ctrl+V** to paste text manually
-
 - **Audio** mutes or restores playback on this PC. It leaves the phone volume
   and recording audio alone. If you disabled audio capture in Settings, enable
   it before starting a new session
-- **Record MP4** on the mirror toolbar saves a clip in your Windows Videos
-  folder. Press it again to finish. A disconnect ends the clip
+- **Record MP4** on the mirror toolbar saves a clip in your Videos folder.
+  Press it again to finish. A disconnect ends the clip
 - **Alt+F8** shows or hides the toolbar with the default shortcuts.
   To start with it hidden, clear **Show the toolbar when mirroring starts**
   in **Settings → Appearance** and save
 - **Sessions** lets you view multiple mirrors in a grid and pick a window
+
+On Linux, the control center opens mirrors through X11 or XWayland. Live
+previews need the Composite, Render and X-Resource extensions. If the desktop limits
+background clipboard access, focus the mirror and paste with **Ctrl+V**
 
 ## Picture and sound
 
@@ -153,8 +154,12 @@ Some apps block capture
 ## Updates and local data
 
 The app checks for updates at startup. You can also use **Settings → Updates
-→ Check for updates**. On Windows, choose **Update available → Install and
-restart app**. On Linux, **Update available** opens the download page
+→ Check for updates**. Choose **Update available → Install and restart app**.
+The app verifies the download, closes active mirrors and restarts with your
+settings. It keeps a backup of the previous version
+
+**Upgrading from Linux 2.1?** Use the manual steps below once. You can install
+future updates from inside the app
 
 To update manually, close the app and extract the new archive to a fresh folder.
 Copy the entire **`data/`** folder next to the new executable. It contains

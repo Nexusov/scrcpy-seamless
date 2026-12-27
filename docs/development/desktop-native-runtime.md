@@ -68,6 +68,9 @@ The Linux adapter duplicates protocol pipes with close-on-exec, isolates
 stdio, observes command shutdown through eventfd and polls the pidfd. The
 shared writer guard bounds stalled writes. Linux reports resident pages as
 working set and leaves private bytes unspecified. Focus remains best effort.
+On Linux with a display, the managed host selects SDL X11 for X11 and
+XWayland mirrors. A session preview needs an owned, mapped mirror window.
+Missing display extensions must leave the session controls usable.
 See [Linux packaging](linux-packaging.md) for runtime and test boundaries.
 
 The native machine mode reserves stdout for complete framed messages. Human

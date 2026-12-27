@@ -22,6 +22,7 @@ archive="$PWD/dist/portable/$name.tar.gz"
     bash gradlew :server:assembleRelease --no-daemon --dependency-verification=strict
 )
 bash scripts/build-linux-deps.sh "$work/deps"
+bash scripts/build-linux-ocr.sh "$work/ocr"
 export PKG_CONFIG_PATH="$work/deps/prefix/lib/pkgconfig"
 options=(-Dportable=true -Dcompile_server=false -Dusb=false -Dv4l2=false)
 meson setup "$work/debug" src/scrcpy --buildtype=debug "${options[@]}"
@@ -51,7 +52,8 @@ runtime="$extract/$name/runtime"
     test -x ScrcpySeamless.Desktop && test -x runtime/adb && test -x runtime/scrcpy
     env -u LD_LIBRARY_PATH runtime/scrcpy --version
 )
-bash scripts/test-linux.sh "$extract/$name" "$work/debug/app/test_machine_child" "$work/deps/prefix/lib"
+SCRCPY_TEST_UPDATE_ARCHIVE="$work/$name.tar.gz" \
+    bash scripts/test-linux.sh "$extract/$name" "$work/debug/app/test_machine_child" "$work/deps/prefix/lib"
 
 [[ $(git rev-parse HEAD) == "$source_sha" && -z $(git status --porcelain) ]]
 cp --no-clobber "$work/$name.tar.gz" "$archive"

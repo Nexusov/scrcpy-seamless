@@ -14,6 +14,16 @@ Platform-Tools 37.0.4 notice, the native licenses, the .NET runtime notices
 and available NuGet license files. See the Desktop dependency graph in
 `ScrcpySeamless.Desktop.deps.json` in the archive.
 
+The Linux OCR executable links [Tesseract 5.5.6](https://github.com/tesseract-ocr/tesseract/tree/fd17c671c51d6f752f5497345b8cd789297042a6)
+(Apache-2.0) and [Leptonica 1.87.0](https://github.com/DanBloomberg/leptonica/releases/tag/1.87.0)
+(BSD-2-Clause). Models come from [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd)
+(Apache-2.0). See [model hashes](https://github.com/Nexusov/scrcpy-seamless/blob/main/scripts/portable-ocr-linux-x64.json) and the
+three license files under `licenses/` in the package. The toolbar uses the
+system [Cairo](https://www.cairographics.org/) and [Pango](https://pango.gnome.org/) libraries.
+Session previews include the [XCB](https://xcb.freedesktop.org/) Composite and
+Res libraries from Ubuntu 24.04 (1.15-1ubuntu2). Their copyright and license
+terms are in `licenses/libxcb-COPYRIGHT.txt`.
+
 ## Current 2.0 Windows x64 runtime
 
 | Component | Version | License / notices |

@@ -1,5 +1,12 @@
 # Changes from scrcpy 4.0
 
+## Linux mirror tools and updates — 2.2
+
+Linux gains the floating toolbar, PNG, GIF and MP4 export, live session
+previews and offline image text recognition. The Linux installer stages a
+verified archive and replaces the application after explicit confirmation.
+Windows and Linux share the same capture and recording logic.
+
 ## Linux x64 and Windows x64 2.1
 
 The control center and machine host now run on Linux. Shared command,

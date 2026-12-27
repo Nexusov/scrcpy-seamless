@@ -6,6 +6,11 @@
     "scrcpy.png": { "Sha256": "8e8ca237898faa16014cdd118396af53405b423f3db0508c50cc3edce08eb313" },
     "disconnected.png": { "Sha256": "e394873cd3e2cc3ab0cca6212b10ed2a8a0fad11a05675c8a9fa6f26f3ae12c0" }
   },
+  "PreviewLibraries": {
+    "libxcb-composite.so.0": "05ecaefd248cffe76d6c7c49425fda28708cecc9cec7b87c8f782803bbbae078",
+    "libxcb-res.so.0": "f398f04a67f89d094225004a7f56d6cfce4fa6e45a656a756d59302f60c25d01"
+  },
+  "PreviewNoticeSha256": "4f7cb9db6bf6542f5417e3d674c780d3a5fd12291a54d63054fb576ee0cfae80",
   "PlatformTools": {
     "Url": "https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip",
     "Sha256": "dc3b78d8707b2163a510bc6a4715315e7735df71282d5112544fceeb96ad9ec8",

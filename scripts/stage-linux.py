@@ -13,6 +13,7 @@ import zipfile
 
 APP = "ScrcpySeamless.Desktop"
 CATALOG = Path("scripts/portable-runtime-linux-x64.json")
+OCR_CATALOG = Path("scripts/portable-ocr-linux-x64.json")
 SERVER = Path("src/scrcpy/server/build/outputs/apk/release/server-release-unsigned.apk")
 
 
@@ -46,6 +47,40 @@ def install_platform_tools(work, pins, runtime, notices):
     if digest(notice) != pins["NoticeSha256"]:
         raise ValueError("Unexpected Platform-Tools notice")
     adb.chmod(0o755)
+
+
+def install_ocr(work, stage):
+    source = work / "ocr"
+    target = stage / "ocr"
+    models = target / "tessdata"
+    models.mkdir(parents=True)
+    licenses = stage / "licenses"
+    shutil.copyfile(source / "tess/LICENSE", licenses / "tesseract-LICENSE.txt")
+    shutil.copyfile(source / "lep/leptonica-license.txt", licenses / "leptonica-LICENSE.txt")
+    shutil.copy(source / "prefix/bin/tesseract", target)
+    catalog = json.loads(OCR_CATALOG.read_bytes())
+    base = f"https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/{catalog['Source']}"
+    files = {f"{key}.traineddata": value for key, value in catalog["Languages"].items()}
+    files["LICENSE"] = catalog["LicenseSha256"]
+    for name, expected in files.items():
+        path = licenses / "tessdata-fast-LICENSE.txt" if name == "LICENSE" else models / name
+        subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
+                        "--proto", "=https", "-o", path, f"{base}/{name}"], check=True)
+        if digest(path) != expected:
+            raise ValueError(f"OCR input mismatch: {name}")
+
+
+def install_preview_libraries(stage):
+    catalog = json.loads(CATALOG.read_bytes())
+    for name, expected in catalog["PreviewLibraries"].items():
+        target = stage / name
+        shutil.copyfile(Path("/usr/lib/x86_64-linux-gnu") / name, target)
+        if digest(target) != expected:
+            raise ValueError(f"Unexpected XCB library: {name}")
+    notice = stage / "licenses/libxcb-COPYRIGHT.txt"
+    shutil.copyfile("/usr/share/doc/libxcb-res0/copyright", notice)
+    if digest(notice) != catalog["PreviewNoticeSha256"]:
+        raise ValueError("Unexpected XCB notice")
 
 
 def install_managed(publish, stage, notices, version):
@@ -129,7 +164,9 @@ def main(work, sha, version):
     stage = work / f"scrcpy-seamless-{version}-linux-x64"
     stage.mkdir()
     install_runtime(work, stage, sha)
+    install_ocr(work, stage)
     install_managed(work / "publish", stage, stage / "licenses", version)
+    install_preview_libraries(stage)
     shutil.copyfile("LICENSE", stage / "LICENSE")
     shutil.copyfile("scripts/linux-README.txt", stage / "README.txt")
     write_json(stage / "build-provenance.json", {
@@ -139,6 +176,8 @@ def main(work, sha, version):
         "DesktopSdk": json.loads(Path("global.json").read_bytes())["sdk"]["version"],
         "LibraryBuildScriptSha256": digest(Path("scripts/build-linux-deps.sh")),
         "CatalogSha256": digest(CATALOG),
+        "OcrCatalogSha256": digest(OCR_CATALOG),
+        "TesseractSha256": digest(stage / "ocr/tesseract"),
     })
     entries = [f"{digest(path)}  {path.relative_to(stage)}\n"
                for path in sorted(stage.rglob("*")) if path.is_file()]
