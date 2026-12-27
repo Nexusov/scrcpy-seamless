@@ -203,7 +203,8 @@ public sealed class GitHubReleaseChecker : IReleaseChecker, IDisposable
         Uri releaseUri = new(ReleasePrefix + Uri.EscapeDataString(latestTag!));
         bool newer = latest.CompareTo(current) > 0;
         return new(newer ? ReleaseCheckStatus.UpdateAvailable : ReleaseCheckStatus.NoNewerRelease,
-            latest.Value, releaseUri, newer ? GitHubPortableAsset.Read(latestEntry, latest.Value) : null);
+            latest.Value, releaseUri, newer && OperatingSystem.IsWindows()
+                ? GitHubPortableAsset.Read(latestEntry, latest.Value) : null);
     }
 
     private static bool ReadMetadata(JsonElement entry, out string? tag, out bool draft, out bool prerelease)

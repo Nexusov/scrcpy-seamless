@@ -1,4 +1,4 @@
-name: Windows tests
+name: Build and test
 
 on:
   push:
@@ -117,6 +117,15 @@ jobs:
           }
           Set-Content -LiteralPath "$legacy.sha256" -Value "$expected  scrcpy-seamless-v1.0.0-win64.zip" -Encoding ASCII
           ./scripts/test.ps1 -ArchivePath $legacy
+      - name: Keep the verified Windows archive
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64
+          path: dist/portable/scrcpy-seamless-*-win-x64.zip*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
   android-server:
     runs-on: ubuntu-24.04
@@ -188,3 +197,62 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $sdk test ./ScrcpySeamless.slnx --no-restore --configuration Release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Install Linux build and virtual display dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake meson ninja-build pkg-config nasm zlib1g-dev patchelf \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
+            libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdrm-dev libgbm-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libgl1-mesa-dev libegl1-mesa-dev \
+            libdbus-1-dev libfontconfig1 fonts-dejavu-core xvfb xauth xdotool wmctrl openbox
+      - name: Build, test and verify the Linux x64 package
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export GRADLE_USER_HOME="$GITHUB_WORKSPACE/work/gradle-linux"
+          bash scripts/package-linux.sh
+      - name: Keep the verified Linux archive
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x64
+          path: dist/portable/scrcpy-seamless-*-linux-x64.tar.gz*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  attest:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, native, android-server, desktop, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '*-x64'
+          path: archives
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          create-storage-record: false
+          subject-path: |
+            archives/windows-x64/*.zip
+            archives/linux-x64/*.tar.gz

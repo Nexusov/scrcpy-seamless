@@ -176,7 +176,7 @@ public sealed class VersionedConfigurationStore
 
             try
             {
-                using (FileStream stream = new(temporaryFile, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (FileStream stream = UserDataFile.CreateNew(temporaryFile))
                 {
                     stream.Write(newBytes);
                     stream.Flush(flushToDisk: true);

@@ -1187,23 +1187,21 @@ public sealed class NormalCompositionTests
     {
         string directory = Path.Combine(dataRoot, "synthetic runtime with spaces");
         Directory.CreateDirectory(directory);
-        string[] fileNames =
-        [
-            "scrcpy.exe", "scrcpy-server", "adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll",
-            "SDL3.dll", "avcodec-63.dll", "avformat-63.dll", "avutil-61.dll",
-            "swresample-7.dll", "scrcpy.png", "disconnected.png",
-        ];
         Dictionary<string, string> hashes = new(StringComparer.Ordinal);
         Dictionary<string, string> origins = new(StringComparer.Ordinal);
 
-        foreach (string fileName in fileNames)
+        foreach (var (fileName, pinnedHash) in DeviceRuntimeBundle.RequiredFiles)
         {
             byte[] bytes = Encoding.UTF8.GetBytes("inert component: " + fileName);
             File.WriteAllBytes(Path.Combine(directory, fileName), bytes);
             hashes[fileName] = Convert.ToHexString(SHA256.HashData(bytes));
-            origins[fileName] = fileName is "scrcpy.exe" or "scrcpy-server"
-                ? "source-built"
-                : "reviewed-import";
+            origins[fileName] = pinnedHash is null ? "source-built" : "reviewed-import";
+
+            if (OperatingSystem.IsLinux() && fileName is "adb" or "scrcpy")
+            {
+                string path = Path.Combine(directory, fileName);
+                File.SetUnixFileMode(path, File.GetUnixFileMode(path) | UnixFileMode.UserExecute);
+            }
         }
 
         DeviceRuntimeManifest manifest = new()

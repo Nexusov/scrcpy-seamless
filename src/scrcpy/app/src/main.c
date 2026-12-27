@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #ifdef HAVE_V4L2
 # include <libavdevice/avdevice.h>
@@ -11,7 +12,7 @@
 #include "cli.h"
 #include "dispatcher.h"
 #include "events.h"
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
 # include "ipc/machine.h"
 # include "ipc/machine_exit.h"
 #endif
@@ -30,7 +31,7 @@
 #include "util/str.h"
 #endif
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
 /** Translate a machine Stop or terminal pipe failure to native quit. */
 static void
 sc_machine_request_stop(void *userdata) {
@@ -41,18 +42,21 @@ sc_machine_request_stop(void *userdata) {
 
 static int
 main_scrcpy(int argc, char *argv[]) {
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     // Select the binary stream before the banner, logging or argument errors.
     bool machine_selected = false;
     for (int index = 1; index < argc; ++index) {
-        if (!strncmp(argv[index], "--seamless-machine", 18)) {
+        if (!strcmp(argv[index], "--seamless-machine")) {
             machine_selected = true;
             break;
         }
     }
+
     if (machine_selected && !sc_machine_prepare_stdio()) {
         return SCRCPY_EXIT_FAILURE;
     }
+#endif
+#ifdef _WIN32
     // disable buffering, we want logs immediately
     // even line buffering (setvbuf() with mode _IOLBF) is not sufficient
     setbuf(stdout, NULL);
@@ -104,7 +108,7 @@ main_scrcpy(int argc, char *argv[]) {
     }
 #endif
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     bool machine_active = false;
     if (args.machine_mode) {
         struct sc_machine_config config = {
@@ -147,7 +151,7 @@ main_scrcpy(int argc, char *argv[]) {
         goto net_cleanup;
     }
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     if (machine_active) {
         if (!sc_machine_start(sc_machine_request_stop, NULL) ||
                 !sc_machine_emit_lifecycle("NativeReady", "native", NULL,
@@ -159,30 +163,25 @@ main_scrcpy(int argc, char *argv[]) {
 #endif
 
     if (
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
         !machine_active &&
 #endif
         !args.opts.no_terminal_title) {
         sc_term_title_begin();
     }
 
-#ifdef HAVE_USB
-    ret = args.opts.otg ? scrcpy_otg(&args.opts, &dispatcher) :
-#ifdef _WIN32
-          machine_active && sc_machine_stop_requested() ? SCRCPY_EXIT_SUCCESS :
-#endif
-          scrcpy(&args.opts, &dispatcher);
-#else
     ret =
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
           machine_active && sc_machine_stop_requested() ? SCRCPY_EXIT_SUCCESS :
 #endif
-          scrcpy(&args.opts, &dispatcher);
+#ifdef HAVE_USB
+          args.opts.otg ? scrcpy_otg(&args.opts, &dispatcher) :
 #endif
+          scrcpy(&args.opts, &dispatcher);
 
     sc_term_title_end();
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     if (machine_active) {
         sc_machine_close_commands();
         if (ret != SCRCPY_EXIT_SUCCESS) {
@@ -214,14 +213,14 @@ net_cleanup:
     net_cleanup();
 
 machine_cleanup:
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     if (machine_active) {
         sc_machine_destroy();
     }
 #endif
 end:
     if (
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
         !machine_selected &&
 #endif
         (args.pause_on_exit == SC_PAUSE_ON_EXIT_TRUE ||

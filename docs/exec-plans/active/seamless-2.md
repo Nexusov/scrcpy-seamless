@@ -1,5 +1,11 @@
 # Seamless 2.0 execution plan
 
+## Linux x64 and Windows x64 — 2.1
+
+The common UI and native host now ship as separate archives. See the
+[Linux build and validation boundary](../../development/linux-packaging.md).
+The 2.0 Windows runtime record below remains specific to its original builds.
+
 ## Windows x64 release source — 2.0.0
 
 The stabilization branch includes the P7.3 and autonomous-completion commits.

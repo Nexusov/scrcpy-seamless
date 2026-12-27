@@ -7,6 +7,14 @@ namespace ScrcpySeamless.SpecGen.Tests;
 public sealed class NativeShortcutGenerationTests
 {
     [Fact]
+    public void NativeGesturesUseC11CompatiblePlusSigns()
+    {
+        string native = NativeShortcutGenerator.Generate(FindRoot())["src/scrcpy/app/src/shortcut_actions.generated.inc"];
+        Assert.Contains("MOD+", native);
+        Assert.DoesNotContain(@"\u002B", native);
+    }
+
+    [Fact]
     public void CanonicalCatalogGeneratesBothLanguagesDeterministically()
     {
         string root = FindRoot();

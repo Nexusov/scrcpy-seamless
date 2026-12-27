@@ -6,7 +6,7 @@ param(
     [string]$NativeExecutablePath,
     [string]$ServerArtifactDirectory,
     [string]$RuntimeArchiveDirectory,
-    [ValidatePattern('^2[.]0[.]0(-[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*)?$')][string]$Version,
+    [ValidatePattern('^2[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)(-[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*)?$')][string]$Version,
     [switch]$Offline
 )
 
@@ -148,7 +148,7 @@ try {
         throw 'Locked Desktop restore failed.'
     }
 
-    & $DotnetPath publish $project --configuration Release --runtime win-x64 --self-contained true --no-restore --output $publish "-p:Version=$Version" "-p:SourceRevisionId=$SourceSha" '-p:ContinuousIntegrationBuild=true' | Out-Host
+    & $DotnetPath publish $project --configuration Release --framework net10.0-windows10.0.19041.0 --runtime win-x64 --self-contained true --no-restore --output $publish "-p:Version=$Version" "-p:SourceRevisionId=$SourceSha" '-p:ContinuousIntegrationBuild=true' | Out-Host
 
     if ($LASTEXITCODE) {
         throw 'Self-contained Desktop publish failed.'

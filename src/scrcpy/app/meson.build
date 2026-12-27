@@ -90,6 +90,19 @@ feature_test_macros = [
 
 conf = configuration_data()
 
+machine_support = host_machine.system() in ['windows', 'linux']
+conf.set('HAVE_MACHINE', machine_support)
+if machine_support
+    machine_src = [
+        'src/ipc/ipc_frame.c',
+        'src/ipc/ipc_json.c',
+        'src/ipc/machine.c',
+        'src/ipc/machine_' + host_machine.system() + '.c',
+        'src/ipc/machine_stream.c',
+    ]
+    src += machine_src + ['src/ipc/machine_exit.c']
+endif
+
 if host_machine.system() == 'windows'
     windows = import('windows')
     src += [
@@ -99,11 +112,6 @@ if host_machine.system() == 'windows'
         'src/sys/win/quick_record.c',
         'src/sys/win/mirror_tools.c',
         'src/sys/win/process.c',
-        'src/ipc/ipc_frame.c',
-        'src/ipc/ipc_json.c',
-        'src/ipc/machine_exit.c',
-        'src/ipc/machine.c',
-        'src/ipc/machine_stream.c',
         windows.compile_resources('scrcpy-windows.rc'),
     ]
     feature_test_macros += [
@@ -144,13 +152,17 @@ cc = meson.get_compiler('c')
 
 static = get_option('static')
 
+machine_deps = [dependency('sdl3', version: '>= 3.2.0', static: static)]
+if host_machine.system() == 'windows'
+    machine_deps += [cc.find_library('rpcrt4'), cc.find_library('psapi')]
+endif
+
 dependencies = [
     dependency('libavformat', version: '>= 57.33', static: static),
     dependency('libavcodec', version: '>= 57.37', static: static),
     dependency('libavutil', static: static),
     dependency('libswresample', static: static),
-    dependency('sdl3', version: '>= 3.2.0', static: static),
-]
+] + machine_deps
 
 if v4l2_support
     dependencies += dependency('libavdevice', static: static)
@@ -163,8 +175,6 @@ endif
 if host_machine.system() == 'windows'
     dependencies += cc.find_library('mingw32')
     dependencies += cc.find_library('ws2_32')
-    dependencies += cc.find_library('rpcrt4')
-    dependencies += cc.find_library('psapi')
     dependencies += cc.find_library('gdi32')
 endif
 
@@ -219,11 +229,17 @@ configure_file(configuration: conf, output: 'config.h')
 
 src_dir = include_directories('src')
 
-executable('scrcpy', src,
-           dependencies: dependencies,
-           include_directories: src_dir,
-           install: true,
-           c_args: [])
+runtime_path = ''
+if host_machine.system() == 'linux' and get_option('portable')
+    runtime_path = '$ORIGIN'
+endif
+
+scrcpy = executable('scrcpy', src,
+                    dependencies: dependencies,
+                    include_directories: src_dir,
+                    install: true,
+                    build_rpath: runtime_path,
+                    install_rpath: runtime_path)
 
 # <https://mesonbuild.com/Builtin-options.html#directories>
 datadir = get_option('datadir') # by default 'share'
@@ -265,8 +281,7 @@ if get_option('buildtype') == 'debug'
     endif
 
     # Link shipping ownership and orchestration; only external effects are wrapped.
-    # These Windows cases also cover the existing machine Stop intent boundary.
-    if host_machine.system() == 'windows'
+    if machine_support
         texture_wraps = [
             'SDL_GetRendererName', 'SDL_CreateTextureWithProperties',
             'SDL_GetTextureProperties', 'SDL_DestroyProperties',
@@ -548,15 +563,28 @@ if get_option('buildtype') == 'debug'
     test('test_recorder_mux_retention', recorder_mux_test)
     test('test_recorder_mux_drain', recorder_mux_test, args: ['--within-limit'])
 
-    adb_query_test = executable('test_adb_query', [
+    adb_query_sources = [
         'tests/test_adb_query.c', 'src/adb/adb_parser.c',
         'src/adb/adb_device.c', 'src/util/str.c', 'src/util/strbuf.c',
         'src/util/process_intr.c', 'src/util/intr.c', 'src/util/thread.c',
         'src/util/log.c', 'src/util/tick.c', 'src/compat.c',
-    ], include_directories: src_dir, dependencies: dependencies,
+    ]
+    if host_machine.system() != 'windows'
+        adb_query_sources += ['src/util/file.c', 'src/sys/unix/file.c']
+    endif
+    adb_query_test = executable('test_adb_query', adb_query_sources,
+       include_directories: src_dir, dependencies: dependencies,
        c_args: ['-DSC_TEST', '-ffunction-sections', '-fdata-sections'],
        link_args: ['-Wl,--gc-sections'])
     test('test_adb_query', adb_query_test)
+
+    if host_machine.system() == 'linux'
+        process_test = executable('test_process_linux', [
+            'tests/test_process_linux.c', 'src/sys/unix/process.c',
+            'src/util/log.c',
+        ], include_directories: src_dir, dependencies: dependencies)
+        test('test_process_linux', process_test)
+    endif
 
     retirement_test = executable('test_session_retirement', [
         'tests/test_session_retirement.c', 'src/session_retirement.c',
@@ -707,7 +735,9 @@ if get_option('buildtype') == 'debug'
            dependencies: [dependency('sdl3')],
         )
         test('test_mirror_clip', mirror_clip_test)
+    endif
 
+    if machine_support
         machine_exit_test = executable('test_machine_exit', [
             'tests/test_machine_exit.c',
             'src/ipc/machine_exit.c',
@@ -716,17 +746,17 @@ if get_option('buildtype') == 'debug'
            c_args: ['-DSC_TEST'])
         test('test_machine_exit', machine_exit_test)
 
-        executable('test_machine_child', [
-            'tests/test_machine_child.c',
-            'src/ipc/machine.c',
-        'src/ipc/machine_stream.c',
-            'src/ipc/ipc_frame.c',
-            'src/ipc/ipc_json.c',
-            'vendor/yyjson/yyjson.c',
+        machine_child = executable('test_machine_child', machine_src + [
+            'tests/test_machine_child.c', 'vendor/yyjson/yyjson.c',
         ], include_directories: src_dir,
-           dependencies: [dependency('sdl3'), cc.find_library('rpcrt4'),
-                          cc.find_library('psapi')],
+           dependencies: machine_deps,
            c_args: ['-DSC_TEST'])
+
+        if host_machine.system() == 'linux'
+            test('test_machine_linux', find_program('python3'),
+                 args: [files('tests/test_machine_linux.py'), machine_child, scrcpy],
+                 timeout: 45)
+        endif
     endif
 endif
 

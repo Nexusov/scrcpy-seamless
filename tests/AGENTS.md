@@ -10,6 +10,10 @@ Read:
 Tests should protect observable behavior and architectural invariants rather
 than mirror implementation details.
 
+Use the host-specific fixtures for process ownership. Keep Linux production
+runtime and child fixture tests enabled in the Linux package job. The Windows
+PowerShell and named-event fixtures still run in the Windows job.
+
 ## Regression bugs
 
 For a non-trivial bug, prefer this sequence:

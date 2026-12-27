@@ -61,6 +61,9 @@ struct sc_input_manager {
     bool clipboard_autosync;
     bool clipboard_sync_on_copy;
     uint32_t clipboard_revision;
+#ifdef __linux__
+    uint64_t clipboard_ready_ns;
+#endif
 
     uint16_t sdl_shortcut_mods;
     struct sc_shortcut_map shortcuts;

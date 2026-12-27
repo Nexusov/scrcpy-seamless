@@ -34,11 +34,17 @@ public sealed class PhoneTools(IAdbProcessRunner runner, string serverPath)
 
     public async Task SendImageAsync(AdbDevice device, byte[] png, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         string local = Path.Combine(Path.GetTempPath(), $"Seamless-{Guid.NewGuid():N}.png");
+        FileStream image = UserDataFile.CreateNew(local, FileOptions.Asynchronous);
 
         try
         {
-            await File.WriteAllBytesAsync(local, png, token);
+            await using (image)
+            {
+                await image.WriteAsync(png, token);
+            }
+
             await RunAsync(device, ["push", local, "/sdcard/Download/" + Path.GetFileName(local)], token);
         }
         finally

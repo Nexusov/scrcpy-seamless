@@ -10,6 +10,35 @@ namespace ScrcpySeamless.Infrastructure.Tests.Adb;
 public sealed class AdbTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ClipboardImageIsPrivateDuringPushAndRemovedOnSettlement(bool succeeds)
+    {
+        var runner = new ImageRunner(succeeds);
+        var tools = new PhoneTools(runner, "unused");
+        var device = new AdbDevice("synthetic", AdbDeviceState.Device, null, AdbTransportKind.Usb, 42);
+        byte[] image = "synthetic image"u8.ToArray();
+        Task push = tools.SendImageAsync(device, image, TestContext.Current.CancellationToken);
+
+        if (succeeds)
+        {
+            await push;
+        }
+        else
+        {
+            await Assert.ThrowsAsync<IOException>(() => push);
+        }
+
+        Assert.Equal(image, runner.Payload);
+        Assert.False(File.Exists(runner.LocalPath));
+
+        if (OperatingSystem.IsLinux())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, runner.Mode);
+        }
+    }
+
+    [Theory]
     [InlineData("no permissions (missing udev rules?)")]
     [InlineData("no permissions; see help")]
     public void HostPermissionFailuresAreRecognizedAsUnavailable(string state)
@@ -210,9 +239,8 @@ public sealed class AdbTests
 
         try
         {
-            var runner = new AdbProcessRunner("powershell.exe");
-            runTask = runner.RunAsync(
-                ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, marker],
+            var (runner, arguments) = CreateFixtureCommand(script, marker);
+            runTask = runner.RunAsync(arguments,
                 TimeSpan.FromSeconds(20),
                 cancellationSource.Token);
             int childPid = await WaitForChildMarkerAsync(marker, runTask);
@@ -248,9 +276,8 @@ public sealed class AdbTests
 
         try
         {
-            var runner = new AdbProcessRunner("powershell.exe");
-            await Assert.ThrowsAsync<TimeoutException>(() => runner.RunAsync(
-                ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, marker],
+            var (runner, arguments) = CreateFixtureCommand(script, marker);
+            await Assert.ThrowsAsync<TimeoutException>(() => runner.RunAsync(arguments,
                 TimeSpan.FromSeconds(2),
                 TestContext.Current.CancellationToken));
 
@@ -267,7 +294,7 @@ public sealed class AdbTests
     }
 
     /** Cancelling an ADB command must not terminate an independently living descendant. */
-    [Fact]
+    [WindowsProcessFact]
     public async Task CancellationTerminatesOnlyTheOwnedCommand()
     {
         (string directory, string parentScript, string childScript, string parentMarker, string childMarker) =
@@ -329,9 +356,8 @@ public sealed class AdbTests
 
         try
         {
-            var runner = new AdbProcessRunner("powershell.exe");
-            AdbProcessResult result = await runner.RunAsync(
-                ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script],
+            var (runner, arguments) = CreateFixtureCommand(script);
+            AdbProcessResult result = await runner.RunAsync(arguments,
                 TimeSpan.FromSeconds(20),
                 TestContext.Current.CancellationToken);
 
@@ -357,9 +383,8 @@ public sealed class AdbTests
 
         try
         {
-            var runner = new AdbProcessRunner("powershell.exe");
-            await Assert.ThrowsAnyAsync<IOException>(() => runner.RunAsync(
-                ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, marker],
+            var (runner, arguments) = CreateFixtureCommand(script, marker);
+            await Assert.ThrowsAnyAsync<IOException>(() => runner.RunAsync(arguments,
                 TimeSpan.FromSeconds(15),
                 TestContext.Current.CancellationToken,
                 new string('I', 1_048_576)));
@@ -488,6 +513,28 @@ public sealed class AdbTests
         Assert.True(valid.IsSuccess);
     }
 
+    private sealed class ImageRunner(bool succeeds) : IAdbProcessRunner
+    {
+        public string? LocalPath { get; private set; }
+        public byte[]? Payload { get; private set; }
+        public UnixFileMode? Mode { get; private set; }
+
+        public Task<AdbProcessResult> RunAsync(IReadOnlyList<string> arguments, TimeSpan timeout,
+            CancellationToken cancellationToken, string? standardInput = null)
+        {
+            Assert.Equal(["-t", "42", "push"], arguments.Take(3));
+            LocalPath = arguments[3];
+            Payload = File.ReadAllBytes(LocalPath);
+
+            if (OperatingSystem.IsLinux())
+            {
+                Mode = File.GetUnixFileMode(LocalPath);
+            }
+
+            return Task.FromResult(new AdbProcessResult(succeeds ? 0 : 1, "", "", false));
+        }
+    }
+
     private sealed class FakeAdbGateway : IAdbGateway
     {
         public int PairCount { get; private set; }
@@ -522,13 +569,21 @@ public sealed class AdbTests
             Task.FromResult(AdbResult<string>.Success("SYNTHETIC_SERIAL"));
     }
 
+    private static (AdbProcessRunner Runner, string[] Arguments) CreateFixtureCommand(
+        string script, params string[] arguments) => OperatingSystem.IsLinux()
+        ? (new AdbProcessRunner("/bin/sh"), [script, .. arguments])
+        : (new AdbProcessRunner("powershell.exe"), ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, .. arguments]);
+
     private static (string Directory, string Script, string Marker) CreateBlockingChild()
     {
         string directory = Path.Combine(Path.GetTempPath(), "scrcpy-seamless-adb-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         string script = Path.Combine(directory, "block.ps1");
         string marker = Path.Combine(directory, "ready.txt");
-        File.WriteAllText(script, """
+        File.WriteAllText(script, OperatingSystem.IsLinux() ? """
+            printf '%s' "$$" > "$1.tmp" && mv -- "$1.tmp" "$1"
+            exec sleep infinity
+            """ : """
             param([string]$markerPath)
             [IO.File]::WriteAllText(($markerPath + '.tmp'), $PID.ToString())
             [IO.File]::Move(($markerPath + '.tmp'), $markerPath)
@@ -610,7 +665,10 @@ public sealed class AdbTests
         string directory = Path.Combine(Path.GetTempPath(), "scrcpy-seamless-adb-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         string script = Path.Combine(directory, "large-output.ps1");
-        File.WriteAllText(script, """
+        File.WriteAllText(script, OperatingSystem.IsLinux() ? """
+            head -c 131072 /dev/zero | tr '\000' O
+            head -c 131072 /dev/zero | tr '\000' E >&2
+            """ : """
             [Console]::Out.Write(('O' * 131072))
             [Console]::Error.Write(('E' * 131072))
             """);
@@ -623,7 +681,11 @@ public sealed class AdbTests
         Directory.CreateDirectory(directory);
         string script = Path.Combine(directory, "close-input.ps1");
         string marker = Path.Combine(directory, "ready.txt");
-        File.WriteAllText(script, """
+        File.WriteAllText(script, OperatingSystem.IsLinux() ? """
+            printf '%s' "$$" > "$1.tmp" && mv -- "$1.tmp" "$1"
+            echo ready
+            echo ready >&2
+            """ : """
             param([string]$markerPath)
             [IO.File]::WriteAllText(($markerPath + '.tmp'), $PID.ToString())
             [IO.File]::Move(($markerPath + '.tmp'), $markerPath)

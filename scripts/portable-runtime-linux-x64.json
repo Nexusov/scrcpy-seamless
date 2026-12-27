@@ -1,0 +1,14 @@
+{
+  "SchemaVersion": 1,
+  "SourceBinaries": ["scrcpy", "scrcpy-server", "libSDL3.so.0", "libavcodec.so.63", "libavformat.so.63", "libavutil.so.61", "libswresample.so.7"],
+  "Imports": {
+    "adb": { "Sha256": "7ec1bd2cb7929014cc9f39dfbf921c69a3137bfeb7d7c7eda44da808a2351de9" },
+    "scrcpy.png": { "Sha256": "8e8ca237898faa16014cdd118396af53405b423f3db0508c50cc3edce08eb313" },
+    "disconnected.png": { "Sha256": "e394873cd3e2cc3ab0cca6212b10ed2a8a0fad11a05675c8a9fa6f26f3ae12c0" }
+  },
+  "PlatformTools": {
+    "Url": "https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip",
+    "Sha256": "dc3b78d8707b2163a510bc6a4715315e7735df71282d5112544fceeb96ad9ec8",
+    "NoticeSha256": "fc4dab4b68150b16d0ccc6864d965c282f88bec6689689d034dc18befbb99826"
+  }
+}

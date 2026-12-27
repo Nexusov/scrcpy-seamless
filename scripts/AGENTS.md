@@ -25,6 +25,11 @@ Build/release code is security- and provenance-sensitive. Read:
 - `/docs/development/release-process.md`
 - `/docs/development/debugging.md`
 
+For Linux x64 run `bash scripts/package-linux.sh` on a clean checkout.
+Keep the Linux import catalog, source pins, notices and companion sources
+aligned. Verify a fresh extraction and both application and child lifetimes.
+See [Linux packaging](../docs/development/linux-packaging.md).
+
 ## Safety
 
 Never push, merge, create/push a release tag, publish a GitHub Release, or

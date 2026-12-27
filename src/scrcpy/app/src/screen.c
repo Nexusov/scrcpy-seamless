@@ -1,5 +1,5 @@
 #include "screen.h"
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
 # include "ipc/machine.h"
 #endif
 
@@ -1123,6 +1123,8 @@ sc_screen_present(void *binding, struct sc_video_ingress *ingress,
     bool first = sc_input_manager_mark_presented(&screen->im, generation);
 #ifdef _WIN32
     ++screen->presented;
+#endif
+#ifdef HAVE_MACHINE
     sc_machine_on_frame_presented();
 #endif
 

@@ -118,6 +118,31 @@ sc_input_manager_detach(struct sc_input_manager *im) {
     }
 }
 
+static void
+sc_input_manager_on_ready(struct sc_input_manager *im) {
+    sc_input_manager_enumerate_gamepads(im);
+#ifdef __linux__
+    im->clipboard_ready_ns = UINT64_MAX;
+
+    if (!im->clipboard_sync_on_copy || !im->clipboard_autosync || im->camera
+            || !im->binding.controller) {
+        return;
+    }
+
+    // Wayland offers the existing selection on focus, even without a copy.
+    const char *driver = SDL_GetCurrentVideoDriver();
+
+    if (driver && !strcmp(driver, "x11")) {
+        // SDL requests X11 clipboard formats asynchronously at video init.
+        // If still pending, the first update establishes the baseline.
+        size_t count;
+        SDL_free(SDL_GetClipboardMimeTypes(&count));
+        im->clipboard_revision = count ? 1 : 0;
+        im->clipboard_ready_ns = SDL_GetTicksNS();
+    }
+#endif
+}
+
 /** Bind one complete generation; non-video paths do not await a video frame. */
 void
 sc_input_manager_bind(struct sc_input_manager *im,
@@ -136,7 +161,7 @@ sc_input_manager_bind(struct sc_input_manager *im,
                                              : SC_INPUT_READY;
 
     if (!require_presentation) {
-        sc_input_manager_enumerate_gamepads(im);
+        sc_input_manager_on_ready(im);
     }
 }
 
@@ -153,7 +178,7 @@ sc_input_manager_mark_presented(struct sc_input_manager *im,
     }
 
     im->binding_state = SC_INPUT_READY;
-    sc_input_manager_enumerate_gamepads(im);
+    sc_input_manager_on_ready(im);
     return true;
 }
 
@@ -389,6 +414,22 @@ sc_input_manager_observe_clipboard(struct sc_input_manager *im,
 
     SDL_free(text);
 }
+
+#ifdef __linux__
+static char *
+sc_input_manager_read_clipboard(uint32_t revision) {
+    (void) revision;
+    char *text = SDL_GetClipboardText();
+
+    // Fetching the selection can itself pump X11 events.
+    if (SDL_HasEvent(SDL_EVENT_CLIPBOARD_UPDATE)) {
+        SDL_free(text);
+        return NULL;
+    }
+
+    return text;
+}
+#endif
 
 static void
 set_display_power(struct sc_input_manager *im, bool on) {
@@ -1489,6 +1530,15 @@ sc_input_manager_handle_event(struct sc_input_manager *im,
                               const SDL_Event *event) {
     assert(SDL_IsMainThread());
     switch (event->type) {
+#ifdef __linux__
+        case SDL_EVENT_CLIPBOARD_UPDATE:
+            if (sc_input_manager_is_ready(im)
+                    && event->clipboard.timestamp > im->clipboard_ready_ns) {
+                sc_input_manager_observe_clipboard(im, im->clipboard_revision + 1,
+                    event->clipboard.owner, sc_input_manager_read_clipboard);
+            }
+            break;
+#endif
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             sc_input_manager_release_shortcuts(im);
             break;

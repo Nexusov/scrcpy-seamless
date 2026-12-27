@@ -11,7 +11,13 @@ namespace ScrcpySeamless.Infrastructure.Tests.Runtime;
 /// <summary>Validates a synthetic DEV bundle without executing any component.</summary>
 public sealed class DeviceRuntimeBundleTests
 {
-    private static readonly string[] FileNames =
+    private static readonly string NativeFile = OperatingSystem.IsLinux() ? "scrcpy" : "scrcpy.exe";
+    private static readonly string AdbFile = OperatingSystem.IsLinux() ? "adb" : "adb.exe";
+    private static readonly string[] FileNames = OperatingSystem.IsLinux() ?
+    [
+        "scrcpy", "scrcpy-server", "adb", "libSDL3.so.0", "libavcodec.so.63", "libavformat.so.63",
+        "libavutil.so.61", "libswresample.so.7", "scrcpy.png", "disconnected.png",
+    ] :
     [
         "scrcpy.exe", "scrcpy-server", "adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll",
         "SDL3.dll", "avcodec-63.dll", "avformat-63.dll", "avutil-61.dll",
@@ -27,9 +33,25 @@ public sealed class DeviceRuntimeBundleTests
         RuntimeBundleResult result = DeviceRuntimeBundle.Validate(fixture.Directory, TestContext.Current.CancellationToken);
 
         Assert.Equal(RuntimeBundleStatus.Ready, result.Status);
-        Assert.Equal(Path.Combine(fixture.Directory, "scrcpy.exe"), result.Bundle!.NativeExecutablePath);
+        Assert.Equal(Path.Combine(fixture.Directory, NativeFile), result.Bundle!.NativeExecutablePath);
         Assert.Equal(Path.Combine(fixture.Directory, "scrcpy-server"), result.Bundle.ServerPath);
-        Assert.Equal(Path.Combine(fixture.Directory, "adb.exe"), result.Bundle.AdbExecutablePath);
+        Assert.Equal(Path.Combine(fixture.Directory, AdbFile), result.Bundle.AdbExecutablePath);
+        Assert.Equal(result.Bundle.Manifest.Files[AdbFile], result.Bundle.AdbSha256);
+    }
+
+    [Fact]
+    public void LinuxProductionRuntimeValidatesInstalledFiles()
+    {
+        string? directory = Environment.GetEnvironmentVariable("SCRCPY_TEST_PRODUCTION_RUNTIME");
+        Assert.SkipUnless(OperatingSystem.IsLinux() && directory is not null,
+            "Set SCRCPY_TEST_PRODUCTION_RUNTIME to the staged Linux runtime directory.");
+
+        RuntimeBundleResult result = DeviceRuntimeBundle.ValidateProduction(directory, TestContext.Current.CancellationToken);
+
+        Assert.True(result.Status == RuntimeBundleStatus.Ready, $"{result.Status} ({result.Component})");
+        Assert.Equal(Path.Combine(directory, "scrcpy"), result.Bundle!.NativeExecutablePath);
+        Assert.Equal(Path.Combine(directory, "adb"), result.Bundle.AdbExecutablePath);
+        Assert.Equal(Path.Combine(directory, "scrcpy-server"), result.Bundle.ServerPath);
     }
 
     [Fact]
@@ -39,11 +61,17 @@ public sealed class DeviceRuntimeBundleTests
         string manifestPath = Path.Combine(fixture.Directory, DeviceRuntimeBundle.ManifestFileName);
         string manifest = File.ReadAllText(manifestPath);
 
-        foreach ((string current, string legacy) in new[]
-        {
+        (string, string)[] replacements = OperatingSystem.IsLinux() ?
+        [
+            ("libavcodec.so.63", "libavcodec.so.62"), ("libavformat.so.63", "libavformat.so.62"),
+            ("libavutil.so.61", "libavutil.so.60"), ("libswresample.so.7", "libswresample.so.6"),
+        ] :
+        [
             ("avcodec-63.dll", "avcodec-62.dll"), ("avformat-63.dll", "avformat-62.dll"),
             ("avutil-61.dll", "avutil-60.dll"), ("swresample-7.dll", "swresample-6.dll"),
-        })
+        ];
+
+        foreach ((string current, string legacy) in replacements)
         {
             File.Move(Path.Combine(fixture.Directory, current), Path.Combine(fixture.Directory, legacy));
             manifest = manifest.Replace(current, legacy, StringComparison.Ordinal);
@@ -64,7 +92,7 @@ public sealed class DeviceRuntimeBundleTests
         File.Move(Path.Combine(fixture.Directory, DeviceRuntimeBundle.ManifestFileName), productionManifest);
 
         var catalog = FileNames.ToDictionary(name => name, name =>
-            name is "scrcpy.exe" or "scrcpy-server" ? null : Convert.ToHexString(
+            IsSourceBuilt(name) ? null : Convert.ToHexString(
                 SHA256.HashData(Encoding.UTF8.GetBytes("synthetic:" + name))), StringComparer.Ordinal);
         Assert.Equal(RuntimeBundleStatus.Ready, DeviceRuntimeBundle.Validate(fixture.Directory,
             DeviceRuntimeBundle.ProductionManifestFileName, catalog, TestContext.Current.CancellationToken).Status);
@@ -81,7 +109,28 @@ public sealed class DeviceRuntimeBundleTests
         var result = DeviceRuntimeBundle.ValidateProduction(fixture.Directory, TestContext.Current.CancellationToken);
 
         Assert.Equal(RuntimeBundleStatus.HashMismatch, result.Status);
-        Assert.Equal("adb.exe", result.Component);
+        Assert.Equal(AdbFile, result.Component);
+    }
+
+    [Theory]
+    [InlineData("adb")]
+    [InlineData("scrcpy")]
+    public void LinuxBundleRequiresRunnableExecutables(string component)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Skip("Unix executable permissions");
+            return;
+        }
+
+        using SyntheticBundle fixture = new();
+        File.SetUnixFileMode(Path.Combine(fixture.Directory, component), UnixFileMode.UserRead);
+
+        RuntimeBundleResult result = DeviceRuntimeBundle.Validate(fixture.Directory, TestContext.Current.CancellationToken);
+
+        Assert.Equal(RuntimeBundleStatus.MissingComponent, result.Status);
+        Assert.Equal(component, result.Component);
+        Assert.Null(result.Bundle);
     }
 
     [Fact]
@@ -283,7 +332,7 @@ public sealed class DeviceRuntimeBundleTests
         JsonObject manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!.AsObject();
         string[] path = member.Split('.', count: 2);
         JsonObject owner = path.Length == 1 ? manifest : manifest[path[0]]!.AsObject();
-        string name = path[^1];
+        string name = path[^1] == "scrcpy.exe" ? NativeFile : path[^1];
 
         if (replacementJson is null)
         {
@@ -315,6 +364,9 @@ public sealed class DeviceRuntimeBundleTests
         Assert.Equal(expected, BundledAdbCompatibility.RequiresOpenScreenMdns(adbSha256));
     }
 
+    private static bool IsSourceBuilt(string name) =>
+        name == NativeFile || name == "scrcpy-server" || name.Contains(".so.", StringComparison.Ordinal);
+
     /// <summary>Owns only disposable fake component files and a matching hash manifest.</summary>
     private sealed class SyntheticBundle : IDisposable
     {
@@ -330,7 +382,12 @@ public sealed class DeviceRuntimeBundleTests
                 byte[] bytes = Encoding.UTF8.GetBytes("synthetic:" + name);
                 File.WriteAllBytes(Path.Combine(Directory, name), bytes);
                 hashes[name] = Convert.ToHexString(SHA256.HashData(bytes));
-                origins[name] = name is "scrcpy.exe" or "scrcpy-server" ? "source-built" : "reviewed-import";
+                origins[name] = IsSourceBuilt(name) ? "source-built" : "reviewed-import";
+
+                if (OperatingSystem.IsLinux() && name is "adb" or "scrcpy")
+                {
+                    File.SetUnixFileMode(Path.Combine(Directory, name), UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                }
             }
 
             DeviceRuntimeManifest manifest = new()

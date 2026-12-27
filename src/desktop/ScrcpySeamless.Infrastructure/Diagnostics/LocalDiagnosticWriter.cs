@@ -7,6 +7,9 @@ namespace ScrcpySeamless.Infrastructure.Diagnostics;
 public sealed class LocalDiagnosticWriter : ILocalDiagnosticWriter
 {
     private const int BufferSize = 4096;
+    private const int LinuxFileExists = 17;
+    private const int WindowsFileExists = 80;
+    private const int WindowsAlreadyExists = 183;
     private readonly Func<string, Stream> createNew;
 
     public LocalDiagnosticWriter() : this(path => new FileStream(path, FileMode.CreateNew,
@@ -70,7 +73,9 @@ public sealed class LocalDiagnosticWriter : ILocalDiagnosticWriter
         }
         catch (IOException exception)
         {
-            bool exists = !created && (exception.HResult & ushort.MaxValue) is 80 or 183;
+            bool exists = !created && (OperatingSystem.IsLinux()
+                ? exception.HResult == LinuxFileExists
+                : (exception.HResult & ushort.MaxValue) is WindowsFileExists or WindowsAlreadyExists);
             return new(exists ? DiagnosticExportStatus.AlreadyExists : DiagnosticExportStatus.IoFailed,
                 created, PartialOutputRetained: created);
         }

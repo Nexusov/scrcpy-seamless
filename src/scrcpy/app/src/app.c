@@ -20,12 +20,14 @@
 #include "transport_resolver.h"
 #include "recording_segments.h"
 #include "events.h"
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
 # include "ipc/ipc_json.h"
-# include "sys/win/mirror_tools.h"
-# include "sys/win/quick_record.h"
 # include "ipc/machine.h"
 # include "ipc/machine_exit.h"
+#endif
+#ifdef _WIN32
+# include "sys/win/mirror_tools.h"
+# include "sys/win/quick_record.h"
 #endif
 #include "screen.h"
 #include "sdl_hints.h"
@@ -70,8 +72,10 @@ struct sc_app {
     bool audio_initialized;
     bool gamepad_initialized;
     bool retirement_quit_is_terminal;
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     struct sc_session_metrics retired_metrics;
+#endif
+#ifdef _WIN32
     struct sc_mirror_tools *tools;
     sc_tick next_clipboard_poll;
 #endif
@@ -80,8 +84,7 @@ struct sc_app {
 /** Observe sticky process intent independently of SDL wake delivery. */
 static void
 sc_app_observe_stop(struct sc_app *s) {
-#ifdef _WIN32
-
+#ifdef HAVE_MACHINE
     if (sc_machine_is_active() && sc_machine_stop_requested()) {
         s->stopped = true;
         enum sc_connection_failure reason =
@@ -143,6 +146,9 @@ sc_app_poll_clipboard(struct sc_app *s) {
     }
 }
 
+#endif
+
+#ifdef HAVE_MACHINE
 /** Record only an SDL quit that was not caused by a machine Stop. */
 static void
 sc_machine_observe_quit(Uint32 event_type) {
@@ -151,7 +157,7 @@ sc_machine_observe_quit(Uint32 event_type) {
                                       sc_machine_stop_requested());
     }
 }
-#endif // _WIN32
+#endif
 
 /** Keep only application/window work live while destinations are detached. */
 static void
@@ -172,7 +178,7 @@ sc_retirement_pump(struct sc_app *s, bool has_screen,
             (has_screen && event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
              event.window.windowID == SDL_GetWindowID(s->screen.window))) {
         s->stopped = true;
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
         if (s->retirement_quit_is_terminal) {
             sc_machine_observe_quit(SDL_EVENT_QUIT);
         }
@@ -207,14 +213,14 @@ sc_retire_generation(void *userdata) {
         sc_session_recording_output_opened(s->current);
     s->has_recording_result =
         sc_session_get_recording_result(s->current, &s->recording_result);
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     s->retired_metrics = sc_session_get_metrics(s->current);
 #endif
     sc_session_release_resources(s->current);
 
 }
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
 static void
 sc_app_publish_retirement(const struct sc_session_metrics *settled,
                           const char attempt_id[37], sc_tick elapsed) {
@@ -408,7 +414,7 @@ sc_app_wait(struct sc_app *s, bool has_screen, bool reconnect,
             return SCRCPY_EXIT_FAILURE;
         }
         uint8_t degraded = sc_session_take_degraded(s->current);
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
 
         if (sc_machine_is_active() && degraded) {
             static const struct {
@@ -445,7 +451,7 @@ sc_app_wait(struct sc_app *s, bool has_screen, bool reconnect,
         bool received = sc_app_next_event(s, dispatcher, &event);
 
         if (received && event.type == SDL_EVENT_QUIT) {
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
             sc_machine_observe_quit(event.type);
 #endif
             s->stopped = true;
@@ -651,13 +657,14 @@ scrcpy_generate_scid(void) {
     return sc_rand_u32(&rand) & 0x7FFFFFFF;
 }
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
 // Match the Desktop app catalog. A value that cannot be read in full must
 // never degrade into ordinary playback capture.
 #define SC_AUDIO_PACKAGE_CAPACITY 256
 
 static bool
 sc_app_read_audio_package(char *package, const struct scrcpy_options *options) {
+#ifdef _WIN32
     wchar_t value[SC_AUDIO_PACKAGE_CAPACITY];
     SetLastError(ERROR_SUCCESS);
     DWORD length = GetEnvironmentVariableW(L"SC_AUDIO_PACKAGE", value,
@@ -666,6 +673,15 @@ sc_app_read_audio_package(char *package, const struct scrcpy_options *options) {
     if (!length) {
         return GetLastError() == ERROR_ENVVAR_NOT_FOUND;
     }
+#else
+    const char *value = getenv("SC_AUDIO_PACKAGE");
+
+    if (!value) {
+        return true;
+    }
+
+    size_t length = strnlen(value, SC_AUDIO_PACKAGE_CAPACITY);
+#endif
 
     if (length >= SC_AUDIO_PACKAGE_CAPACITY || !options->audio
             || options->audio_source != SC_AUDIO_SOURCE_PLAYBACK
@@ -674,8 +690,8 @@ sc_app_read_audio_package(char *package, const struct scrcpy_options *options) {
     }
 
     bool first = true;
-    for (DWORD i = 0; i < length; ++i) {
-        wchar_t c = value[i];
+    for (size_t i = 0; i < length; ++i) {
+        int c = value[i];
         bool letter = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
         bool digit = c >= '0' && c <= '9';
 
@@ -701,6 +717,9 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
     const char *audio_package = NULL;
 #ifdef _WIN32
     s->tools = NULL;
+    s->next_clipboard_poll = 0;
+#endif
+#ifdef HAVE_MACHINE
     char package[SC_AUDIO_PACKAGE_CAPACITY] = {0};
 
     if (sc_machine_is_active()) {
@@ -767,6 +786,8 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
     }
 #ifdef _WIN32
     sc_set_windows_ctrl_c_handler();
+#endif
+#ifdef HAVE_MACHINE
     char machine_attempt_id[37] = {0};
 #endif
 
@@ -783,7 +804,7 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
         struct sc_recording_segment segment = {0};
         s->recording_output_opened = false;
         s->has_recording_result = false;
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
         bool reconnect_scheduled = false;
         machine_attempt_id[0] = '\0';
 
@@ -900,7 +921,7 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
         // SDL
         sc_sdl_set_hints(options->render_driver, options->disable_screensaver);
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
         if (sc_machine_is_active()) {
             if (!sc_machine_new_attempt_id(machine_attempt_id)) {
                 goto end;
@@ -920,7 +941,7 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
             goto end;
         }
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
         if (sc_machine_is_active() &&
                 !sc_machine_emit_lifecycle(retrying ? "Reconnecting" :
                                            "Connecting", "connection",
@@ -1004,7 +1025,7 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
         retry_session = reconnect && ret == SCRCPY_EXIT_DISCONNECTED;
 
         disconnected = ret == SCRCPY_EXIT_DISCONNECTED;
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
         if (sc_machine_is_active() && disconnected) {
             sc_machine_emit_lifecycle("TransportLost", "connection",
                                       machine_attempt_id, "transportLost", "none");
@@ -1041,7 +1062,7 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
         }
         sc_connection_manager_poll(&s->connection, sc_tick_now());
         retry_session = !s->connection.terminal;
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
         if (sc_machine_is_active() && retry_session && !reconnect_scheduled) {
             const char *cause = s->switching_to_usb ? "none" : "unknown";
             sc_machine_emit_lifecycle("ReconnectScheduled", "connection",
@@ -1067,7 +1088,7 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
             }
             sc_screen_hide_window(&s->screen);
         }
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
         bool measure_retirement = sc_machine_is_active() && machine_attempt_id[0];
         sc_tick retirement_started = measure_retirement ? sc_tick_now() : 0;
 #endif
@@ -1078,7 +1099,7 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
         if (s->start_app_written && !options->new_display) {
             generation_options.start_app = NULL;
         }
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
         if (measure_retirement) {
             sc_app_publish_retirement(&s->retired_metrics, machine_attempt_id,
                                        sc_tick_now() - retirement_started);
@@ -1131,8 +1152,10 @@ sc_app_run(const struct scrcpy_options *options, struct sc_dispatcher *dispatche
                 sc_screen_interrupt(&s->screen);
             }
             sc_retire_presentation(s, dispatcher);
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
             sc_machine_set_window(NULL);
+#endif
+#ifdef _WIN32
             sc_mirror_tools_destroy(s->tools);
             s->tools = NULL;
 #endif

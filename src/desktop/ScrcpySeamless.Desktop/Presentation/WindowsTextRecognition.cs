@@ -1,3 +1,4 @@
+#if WINDOWS
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
 
@@ -27,3 +28,4 @@ internal static class WindowsTextRecognition
         return string.Join(Environment.NewLine, result.Lines.Select(line => line.Text));
     }
 }
+#endif

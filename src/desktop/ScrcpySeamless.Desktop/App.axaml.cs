@@ -124,7 +124,7 @@ public partial class App : Application
             }
 
             loading.Closing += RequestClose;
-            WindowsControlCenterActivation? activation = null;
+            ControlCenterActivation? activation = null;
             CancellationTokenSource? activationCancellation = null;
             Task? observation = null;
             GitHubReleaseChecker? releaseChecker = null;
@@ -137,7 +137,7 @@ public partial class App : Application
                 string applicationDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
                 CancellationToken token = startupCancellation.Token;
 
-                activation = new WindowsControlCenterActivation(NormalDesktopFactory.ResolveDataPaths(options).Directory);
+                activation = new ControlCenterActivation(NormalDesktopFactory.ResolveDataPaths(options).Directory);
                 ActivationDisposition disposition = await activation.AcquireOrForwardAsync(
                     new ActivationRequest(ControlCenterActivationKind.ShowControlCenter), token);
                 forwarded = disposition == ActivationDisposition.ForwardedToPrimary;
@@ -167,7 +167,7 @@ public partial class App : Application
                                 throw new InvalidOperationException("The release link could not be opened.");
                             }
                         },
-                        installUpdate: isPortable ? (version, asset, cancellationToken) =>
+                        installUpdate: isPortable && OperatingSystem.IsWindows() ? (version, asset, cancellationToken) =>
                             RequestPortableUpdateAsync(window!, checker, applicationDirectory, version, asset, cancellationToken) : null);
                     window = new MainWindow(composition.Shell);
                     var diagnostics = composition.Shell.Diagnostics;
@@ -188,7 +188,7 @@ public partial class App : Application
                     activationCancellation = observerLifetime;
                     Task observer = ObserveActivationAsync(activation, window, composition, observerLifetime.Token);
                     observation = observer;
-                    WindowsControlCenterActivation primary = activation;
+                    ControlCenterActivation primary = activation;
                     window.AttachNormalComposition(composition, async () =>
                     {
                         using (checker)
@@ -318,7 +318,7 @@ public partial class App : Application
         return selected.TryGetLocalPath() ?? throw new NotSupportedException("Select a local file.");
     }
 
-    private static async Task SettleActivationAsync(WindowsControlCenterActivation activation,
+    private static async Task SettleActivationAsync(ControlCenterActivation activation,
         CancellationTokenSource? cancellation, Task? observation)
     {
         using (cancellation)
@@ -340,7 +340,7 @@ public partial class App : Application
     }
 
     /// <summary>Separates control-center activation from exact-session native focus requests.</summary>
-    private static async Task ObserveActivationAsync(WindowsControlCenterActivation activation,
+    private static async Task ObserveActivationAsync(ControlCenterActivation activation,
         MainWindow window, NormalDesktopComposition composition, CancellationToken cancellationToken)
     {
         try

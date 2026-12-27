@@ -140,6 +140,12 @@ external-effect doubles; they must not read/write a real clipboard or use ADB.
 Local `goto cleanup` patterns are acceptable C. A cross-session restart label
 is not the desired long-term lifecycle architecture.
 
+Keep the shared IPC state machine independent of the platform adapters.
+Linux uses /proc start ticks, a parent pidfd and close-on-exec protocol pipes.
+Exercise test_machine_linux and the Unix spawn regression on Linux and the
+existing native machine fixtures on Windows. Do not forward background
+clipboard selections from a native Wayland session.
+
 ## Debugging native failures
 
 Follow `/docs/development/debugging.md`.

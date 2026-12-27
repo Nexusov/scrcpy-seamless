@@ -1,5 +1,11 @@
 # Changes from scrcpy 4.0
 
+## Linux x64 and Windows x64 2.1
+
+The control center and machine host now run on Linux. Shared command,
+reconnection and lifecycle logic uses platform-specific process adapters.
+See [Linux packaging](development/linux-packaging.md) for compatibility limits.
+
 ## Portable 2.0.0 candidate
 
 - **Profiles → Connection mode** offers Automatic, USB only and Wi-Fi only.

@@ -10,7 +10,7 @@ namespace ScrcpySeamless.Infrastructure.Tests.NativeHost;
 public sealed class MachineNativeSessionTests
 {
     /// <summary>Delegates only admitted Focus to the retained child before any command reaches its pipe.</summary>
-    [Theory]
+    [WindowsProcessTheory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task FocusPermissionPrecedesPublicationWithoutChangingNativeOutcome(bool permissionGranted)
@@ -74,7 +74,7 @@ public sealed class MachineNativeSessionTests
     }
 
     /// <summary>A denied foreground grant preserves no-window and failed replies without stopping media ownership.</summary>
-    [Theory]
+    [WindowsProcessTheory]
     [InlineData("focus-no-window", NativeFocusOutcome.NoWindow)]
     [InlineData("focus-failed", NativeFocusOutcome.Failed)]
     public async Task DeniedPermissionPreservesNativeFocusFailure(string mode, NativeFocusOutcome expected)
@@ -110,7 +110,7 @@ public sealed class MachineNativeSessionTests
     }
 
     /// <summary>Retains actual accepted values and omits arbitrary capabilities without consuming events.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task AcceptedHandshakeRetainsAllowlistedValuesAfterDisposal()
     {
         string directory = CreateScratchDirectory();
@@ -177,7 +177,7 @@ public sealed class MachineNativeSessionTests
     }
 
     /// <summary>Proves negotiation, main-thread Focus result correlation and separate Stop completion.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task RealProcessNegotiatesFocusesAndStops()
     {
         string directory = CreateScratchDirectory();
@@ -224,7 +224,7 @@ public sealed class MachineNativeSessionTests
     }
 
     /// <summary>Muted startup requires negotiation and command rejections leave playback control and Stop usable.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task PlaybackMuteRejectionsDoNotBreakTheSession()
     {
         string directory = CreateScratchDirectory();
@@ -256,7 +256,7 @@ public sealed class MachineNativeSessionTests
     }
 
     /// <summary>Invalid negotiation fails before ownership transfer and settles the exact child.</summary>
-    [Theory]
+    [WindowsProcessTheory]
     [InlineData("wrong-product")]
     [InlineData("bad-minor")]
     [InlineData("missing-ready")]
@@ -285,7 +285,7 @@ public sealed class MachineNativeSessionTests
     }
 
     /// <summary>Drains a large unterminated stderr message independently of protocol stdout.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task UnterminatedStderrCannotBlockHandshakeOrStop()
     {
         string directory = CreateScratchDirectory();
@@ -316,7 +316,7 @@ public sealed class MachineNativeSessionTests
     }
 
     /// <summary>A command whose result never arrives closes the entire channel and exact child.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task MissingCommandResultFailsWithinTheFiniteBudget()
     {
         string directory = CreateScratchDirectory();
@@ -348,7 +348,7 @@ public sealed class MachineNativeSessionTests
     }
 
     /// <summary>A forced exact-child termination cannot be reported as a graceful Stop.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task StopWithoutAcknowledgementReportsEscalation()
     {
         string directory = CreateScratchDirectory();
@@ -382,7 +382,7 @@ public sealed class MachineNativeSessionTests
     }
 
     /// <summary>A Stop acknowledgement is not a replacement for SessionStopped and process exit.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task StopAcknowledgedWithoutTerminalLifecycleReportsFailure()
     {
         string directory = CreateScratchDirectory();
@@ -414,28 +414,28 @@ public sealed class MachineNativeSessionTests
     }
 
     /// <summary>A wrong-session result cannot complete the waiting command or preserve the channel.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task WrongSessionResultFailsTheExactChannel()
     {
         await AssertMalformedResultFailsAsync("wrong-session");
     }
 
     /// <summary>Truncated frame bytes cannot be reused as a shifted later message.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task PartialNativeFrameFailsTheExactChannel()
     {
         await AssertMalformedResultFailsAsync("partial-frame");
     }
 
     /// <summary>A syntactically valid but incompatible Focus status terminates the channel.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task UnsupportedFocusResultFailsTheExactChannel()
     {
         await AssertMalformedResultFailsAsync("invalid-focus-result");
     }
 
     /// <summary>Cancelling one sent wait does not free its request ID or shift the next result.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task PostSendCancellationKeepsLateResultCorrelated()
     {
         string directory = CreateScratchDirectory();
@@ -476,21 +476,21 @@ public sealed class MachineNativeSessionTests
     }
 
     /// <summary>Earlier reserved Focus IDs must reach the native pipe before later Focus IDs.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task ConcurrentFocusRequestsPublishInRequestIdOrder()
     {
         await AssertReservedRequestPublishesFirstAsync(stopSecond: false);
     }
 
     /// <summary>A concurrent Stop cannot overtake an earlier Focus reservation.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task ConcurrentFocusAndStopPublishInRequestIdOrder()
     {
         await AssertReservedRequestPublishesFirstAsync(stopSecond: true);
     }
 
     /// <summary>A caller cancelled before admission cannot occupy a request slot or consume an ID.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task CancellationBeforeAdmissionLeavesNoPendingRequest()
     {
         string directory = CreateScratchDirectory();
@@ -625,7 +625,7 @@ public sealed class MachineNativeSessionTests
         }
     }
 
-    [Fact]
+    [WindowsProcessFact]
     public async Task NegotiatedGenerationMetricsUseTheExistingSingleLifecycleConsumer()
     {
         string directory = CreateScratchDirectory();
@@ -664,7 +664,7 @@ public sealed class MachineNativeSessionTests
         }
     }
 
-    [Theory]
+    [WindowsProcessTheory]
     [InlineData("generation-metrics-full", 128, 130)]
     [InlineData("generation-metrics-busy", 1, 3)]
     public async Task OptionalGenerationMetricsUseOnlyIdleLifecycleCapacity(string mode, int retainedCount, int terminalSequence)
@@ -704,7 +704,7 @@ public sealed class MachineNativeSessionTests
         }
     }
 
-    [Fact]
+    [WindowsProcessFact]
     public async Task UnnegotiatedGenerationMetricsFailTheOwnedChannel()
     {
         string directory = CreateScratchDirectory();

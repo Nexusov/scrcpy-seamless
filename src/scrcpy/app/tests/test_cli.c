@@ -655,6 +655,10 @@ static void test_connection_plan_bootstrap(void) {
     assert(!args.opts.connection_plan->reconnect);
     assert(!strcmp(args.opts.connection_plan->targets[0].serial, "SYNTHETIC_USB"));
 
+    argv[1] = "--seamless-mach";
+    args = (struct scrcpy_cli_args) {.opts = scrcpy_options_default};
+    assert(!scrcpy_parse_args(&args, ARRAY_LEN(argv), argv));
+
     char *ordinary[] = {"scrcpy", plan_argument};
     args = (struct scrcpy_cli_args) {.opts = scrcpy_options_default};
     accepted = scrcpy_parse_args(&args, ARRAY_LEN(ordinary), ordinary);
@@ -794,7 +798,7 @@ test_clipboard_on_copy_option(void) {
     char *command[] = {"scrcpy", "--clipboard-sync-on-copy"};
     assert(!args.opts.clipboard_sync_on_copy);
     bool parsed = scrcpy_parse_args(&args, ARRAY_LEN(command), command);
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
     assert(parsed && args.opts.clipboard_sync_on_copy);
 #else
     assert(!parsed);

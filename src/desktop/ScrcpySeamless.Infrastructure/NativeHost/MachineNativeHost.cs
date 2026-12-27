@@ -37,9 +37,9 @@ public sealed class MachineNativeHost : INativeHost
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
         {
-            throw new PlatformNotSupportedException("The machine native parent guard requires Windows.");
+            throw new PlatformNotSupportedException("The machine native parent guard requires Windows or Linux.");
         }
 
         return await MachineNativeSession.StartAsync(request.SessionId, CreateStartInfo(request), cancellationToken);
@@ -56,7 +56,9 @@ public sealed class MachineNativeHost : INativeHost
         }
 
         using Process parent = Process.GetCurrentProcess();
-        long parentCreated = parent.StartTime.ToUniversalTime().ToFileTimeUtc();
+        long parentCreated = OperatingSystem.IsLinux()
+            ? ParseLinuxStartTime(File.ReadAllText("/proc/self/stat"))
+            : parent.StartTime.ToUniversalTime().ToFileTimeUtc();
         ProcessStartInfo startInfo = new()
         {
             FileName = nativeExecutablePath,
@@ -88,6 +90,12 @@ public sealed class MachineNativeHost : INativeHost
         startInfo.ArgumentList.Add("--pause-on-exit=false");
         startInfo.Environment["ADB"] = adbExecutablePath;
         startInfo.Environment["SCRCPY_SERVER_PATH"] = serverPath;
+
+        if (OperatingSystem.IsLinux())
+        {
+            startInfo.Environment["SCRCPY_ICON_DIR"] = startInfo.WorkingDirectory;
+        }
+
         startInfo.Environment.Remove("SCRCPY_STOP_EVENT");
         startInfo.Environment.Remove("SCRCPY_RECONNECT_SERIAL");
 
@@ -134,6 +142,23 @@ public sealed class MachineNativeHost : INativeHost
         }
 
         return startInfo;
+    }
+
+    internal static long ParseLinuxStartTime(string stat)
+    {
+        // Field 2 (comm) may contain spaces and parentheses. The remaining fields start at 3.
+        const int startTimeIndex = 22 - 3;
+        int endOfName = stat.LastIndexOf(')');
+        string[] fields = stat[(endOfName + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        if (endOfName < 0 || fields.Length <= startTimeIndex ||
+            !long.TryParse(fields[startTimeIndex], NumberStyles.None, CultureInfo.InvariantCulture, out long ticks) ||
+            ticks <= 0)
+        {
+            throw new InvalidDataException("Unable to read the Linux parent process start time.");
+        }
+
+        return ticks;
     }
 
     /// <summary>Refuses relative or missing runtime paths.</summary>

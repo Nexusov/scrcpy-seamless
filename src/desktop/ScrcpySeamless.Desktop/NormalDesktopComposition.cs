@@ -301,7 +301,7 @@ public static class NormalDesktopFactory
         {
             RuntimeBundleResult runtime = validatedRuntime ?? ValidateRuntime(options, runtimeDirectory, default);
             bool enableOpenScreenMdnsCompatibility = runtime.Bundle is { } validatedBundle &&
-                BundledAdbCompatibility.RequiresOpenScreenMdns(validatedBundle.Manifest.Files["adb.exe"]);
+                BundledAdbCompatibility.RequiresOpenScreenMdns(validatedBundle.AdbSha256);
             // Only a validated machine-capable bundle can supply the normal device-enabled host.
             INativeHost? nativeHost = runtime.Bundle is { } bundle
                 ? new MachineNativeHost(bundle.NativeExecutablePath, bundle.ServerPath,

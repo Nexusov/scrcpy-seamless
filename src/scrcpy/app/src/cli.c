@@ -1794,11 +1794,11 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 opts->clipboard_autosync = false;
                 break;
             case OPT_CLIPBOARD_SYNC_ON_COPY:
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
                 opts->clipboard_sync_on_copy = true;
                 break;
 #else
-                LOGE("--clipboard-sync-on-copy is only available on Windows");
+                LOGE("--clipboard-sync-on-copy requires Windows or Linux");
                 return false;
 #endif
             case OPT_TCPIP:
@@ -2018,6 +2018,13 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 opts->flex_display = true;
                 break;
             case OPT_SEAMLESS_MACHINE:
+                // getopt_long() also accepts prefixes, but only the exact
+                // switch reserves the protocol streams before argument parsing.
+                if (strcmp(argv[optind - 1], "--seamless-machine")) {
+                    LOGE("Expected --seamless-machine");
+                    return false;
+                }
+
                 args->machine_mode = true;
                 break;
             case OPT_SEAMLESS_CONNECTION_PLAN:
