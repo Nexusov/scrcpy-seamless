@@ -134,6 +134,7 @@ public partial class App : Application
             try
             {
                 bool isPortable = options.StorageMode == DesktopStorageMode.Portable;
+                bool restartAfterFailure = PortableUpdateOperation.ConsumeRestartFailure();
                 string applicationDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
                 CancellationToken token = startupCancellation.Token;
 
@@ -167,7 +168,7 @@ public partial class App : Application
                                 throw new InvalidOperationException("The release link could not be opened.");
                             }
                         },
-                        installUpdate: isPortable && OperatingSystem.IsWindows() ? (version, asset, cancellationToken) =>
+                        installUpdate: isPortable && (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) ? (version, asset, cancellationToken) =>
                             RequestPortableUpdateAsync(window!, checker, applicationDirectory, version, asset, cancellationToken) : null);
                     window = new MainWindow(composition.Shell);
                     var diagnostics = composition.Shell.Diagnostics;
@@ -224,6 +225,12 @@ public partial class App : Application
                     lifetime.MainWindow = window;
                     window.Show();
                     transferred = true;
+
+                    if (restartAfterFailure)
+                    {
+                        loading.Hide();
+                        await window.ShowUpdateDialogAsync(composition.Shell.Text.Get("releaseCheck.installFailed"));
+                    }
                 }
             }
             catch (OperationCanceledException) when (startupCancellation.IsCancellationRequested)

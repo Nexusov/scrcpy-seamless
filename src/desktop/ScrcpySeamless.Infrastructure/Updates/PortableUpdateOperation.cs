@@ -6,8 +6,8 @@ namespace ScrcpySeamless.Infrastructure.Updates;
 /// <summary>Owns one verified package staging directory and the exact installer process.</summary>
 public sealed class PortableUpdateOperation
 {
-    private const string DesktopExecutable = "ScrcpySeamless.Desktop.exe";
-    private const string PackageManifest = "package-manifest.json";
+    internal const string RestartFailureFlag = "SCRCPY_SEAMLESS_UPDATE_FAILED";
+    private static string PackageManifest => OperatingSystem.IsLinux() ? LinuxPortablePackage.Inventory : "package-manifest.json";
     private const string InstallerResource = "ScrcpySeamless.Infrastructure.Updates.install-portable-update.ps1";
     private static readonly TimeSpan PrepareTimeout = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(15);
@@ -17,6 +17,7 @@ public sealed class PortableUpdateOperation
     private readonly string version;
     private readonly PortableReleaseAsset asset;
     private Process? applyHelper;
+    private LinuxPortableInstaller? linux;
     private bool handedToInstaller;
 
     internal PortableUpdateOperation(string installation, string version, PortableReleaseAsset asset)
@@ -27,15 +28,46 @@ public sealed class PortableUpdateOperation
         work = installation + ".update-" + Guid.NewGuid().ToString("N");
     }
 
-    public static bool IsSupportedInstallation(string directory) => OperatingSystem.IsWindows() &&
+    public static bool IsSupportedInstallation(string directory) =>
         IsDesktopExecutable(directory) && File.Exists(Path.Combine(directory, PackageManifest));
+
+    public static bool ConsumeRestartFailure()
+    {
+        if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable(RestartFailureFlag) != "1")
+        {
+            return false;
+        }
+
+        Environment.SetEnvironmentVariable(RestartFailureFlag, null);
+        return true;
+    }
+
+    public static bool TryRunInstaller(string[] arguments)
+    {
+        if (!OperatingSystem.IsLinux() || arguments.Length == 0 || arguments[0] != LinuxPortableInstaller.Switch)
+        {
+            return false;
+        }
+
+        try
+        {
+            Environment.ExitCode = LinuxPortableInstaller.Run(arguments);
+        }
+        catch (Exception exception) when (LinuxPortableInstaller.IsFileError(exception) || exception is EntryPointNotFoundException)
+        {
+            Trace.TraceError("Linux portable installer failed: {0}", exception.GetType().Name);
+            Environment.ExitCode = 1;
+        }
+
+        return true;
+    }
 
     /// <summary>Holds a read lease on the packaged files across all Desktop modes.</summary>
     public static bool TryHoldInstallation(string directory, out FileStream? lease)
     {
         lease = null;
 
-        if (!OperatingSystem.IsWindows() || !IsDesktopExecutable(directory))
+        if (!IsDesktopExecutable(directory))
         {
             return true;
         }
@@ -72,8 +104,10 @@ public sealed class PortableUpdateOperation
         return false;
     }
 
-    private static bool IsDesktopExecutable(string directory) => string.Equals(Environment.ProcessPath,
-        Path.Combine(directory, DesktopExecutable), StringComparison.OrdinalIgnoreCase);
+    private static bool IsDesktopExecutable(string directory) => OperatingSystem.IsLinux()
+        ? Environment.ProcessPath == Path.Combine(directory, LinuxPortablePackage.Executable)
+        : OperatingSystem.IsWindows() && string.Equals(Environment.ProcessPath,
+            Path.Combine(directory, "ScrcpySeamless.Desktop.exe"), StringComparison.OrdinalIgnoreCase);
 
     private static bool IsApplying(string directory)
     {
@@ -109,9 +143,17 @@ public sealed class PortableUpdateOperation
         string installation = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
         AssertPlainDirectory(installation);
         var update = new PortableUpdateOperation(installation, version, asset);
-        Directory.CreateDirectory(update.work);
+        if (OperatingSystem.IsLinux())
+        {
+            Directory.CreateDirectory(update.work, LinuxPortablePackage.PrivateDirectory);
+        }
+        else
+        {
+            Directory.CreateDirectory(update.work);
+        }
+
         AssertPlainDirectory(update.work);
-        string archive = Path.Combine(update.work, "package.zip");
+        string archive = Path.Combine(update.work, OperatingSystem.IsLinux() ? "package.tar.gz" : "package.zip");
 
         try
         {
@@ -121,15 +163,18 @@ public sealed class PortableUpdateOperation
                 await checker.DownloadAsync(asset, destination, cancellationToken).ConfigureAwait(false);
             }
 
-            using Stream installer = typeof(PortableUpdateOperation).Assembly.GetManifestResourceStream(InstallerResource)
-                ?? throw new InvalidOperationException("The portable updater resource is missing.");
-            await using (var script = new FileStream(update.ScriptPath, FileMode.CreateNew, FileAccess.Write,
-                FileShare.None, 4096, FileOptions.Asynchronous))
+            if (OperatingSystem.IsLinux())
             {
-                await installer.CopyToAsync(script, cancellationToken).ConfigureAwait(false);
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                deadline.CancelAfter(PrepareTimeout);
+                update.linux = await LinuxPortableInstaller.PrepareAsync(installation, update.work,
+                    version, asset, archive, deadline.Token).ConfigureAwait(false);
+            }
+            else
+            {
+                await update.ValidateAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            await update.ValidateAsync(cancellationToken).ConfigureAwait(false);
             File.Delete(archive);
             return update;
         }
@@ -144,7 +189,9 @@ public sealed class PortableUpdateOperation
     public async Task ArmAsync()
     {
         using Process parent = Process.GetCurrentProcess();
-        Process helper = Start("Apply", parent);
+        Process helper = OperatingSystem.IsLinux()
+            ? (linux ?? throw new InvalidOperationException("Missing Linux staging receipt.")).Arm()
+            : Start("Apply", parent);
         handedToInstaller = true;
         applyHelper = helper;
         using CancellationTokenSource readyDeadline = new(ReadyTimeout);
@@ -167,7 +214,7 @@ public sealed class PortableUpdateOperation
             throw new IOException("The portable update helper exited before authorization.");
         }
 
-        WriteReceipt("commit");
+        WriteReceipt(work, "commit");
         applyHelper.Dispose();
         applyHelper = null;
     }
@@ -199,7 +246,7 @@ public sealed class PortableUpdateOperation
             {
                 if (!helper.HasExited)
                 {
-                    WriteReceipt("cancel");
+                    WriteReceipt(work, "cancel");
                 }
             }
         }
@@ -209,14 +256,30 @@ public sealed class PortableUpdateOperation
 
     private string ScriptPath => Path.Combine(work, "install-portable-update.ps1");
 
-    private void WriteReceipt(string name)
+    internal static void WriteReceipt(string work, string name, string status = "")
     {
-        using var receipt = File.Open(Path.Combine(work, name), FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        receipt.Flush(flushToDisk: true);
+        string path = Path.Combine(work, name);
+        string temporary = path + ".tmp";
+
+        using (var receipt = UserDataFile.CreateNew(temporary))
+        {
+            receipt.Write(System.Text.Encoding.ASCII.GetBytes(status));
+            receipt.Flush(flushToDisk: true);
+        }
+
+        File.Move(temporary, path);
     }
 
     private async Task ValidateAsync(CancellationToken cancellationToken)
     {
+        using Stream installer = typeof(PortableUpdateOperation).Assembly.GetManifestResourceStream(InstallerResource)
+            ?? throw new InvalidOperationException("The portable updater resource is missing.");
+        await using (var script = new FileStream(ScriptPath, FileMode.CreateNew, FileAccess.Write,
+            FileShare.None, 4096, FileOptions.Asynchronous))
+        {
+            await installer.CopyToAsync(script, cancellationToken).ConfigureAwait(false);
+        }
+
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(PrepareTimeout);
         using Process helper = Start("Prepare");

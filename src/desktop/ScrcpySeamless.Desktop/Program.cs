@@ -12,6 +12,11 @@ internal static class Program
     [STAThread]
     public static void Main(string[] arguments)
     {
+        if (PortableUpdateOperation.TryRunInstaller(arguments))
+        {
+            return;
+        }
+
         InstallationBusy = !PortableUpdateOperation.TryHoldInstallation(AppContext.BaseDirectory, out FileStream? lease);
         using (lease)
         {
