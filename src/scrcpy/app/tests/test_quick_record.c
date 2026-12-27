@@ -7,7 +7,7 @@
 #include <libavcodec/avcodec.h>
 #include <SDL3/SDL.h>
 
-#include "sys/win/quick_record.h"
+#include "quick_record.h"
 #include "trait/packet_source.h"
 #include "util/tick.h"
 

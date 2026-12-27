@@ -75,6 +75,18 @@ public sealed class MachineNativeSession : INativeInteractiveSession, INativeHan
     public SessionId SessionId { get; }
     public int ProcessId { get; }
 
+    internal bool HasLiveMirrorProcess()
+    {
+        try
+        {
+            return !exitObserved && !completion.IsCompleted && !process.HasExited;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            return false;
+        }
+    }
+
     internal nint GetLiveMirrorWindow()
     {
         if (exitObserved || completion.IsCompleted)

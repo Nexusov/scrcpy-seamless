@@ -83,7 +83,7 @@ struct sc_screen {
     // rectangle of the content (excluding black borders)
     struct SDL_FRect rect;
     bool window_shown;
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     bool tools_hidden;
     uint64_t presented;
     uint64_t skipped;
@@ -204,7 +204,7 @@ sc_screen_hide_window(struct sc_screen *screen);
 void
 sc_screen_toggle_fullscreen(struct sc_screen *screen);
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
 /** Return an owned, opaque snapshot of the rendered window on the SDL thread. */
 SDL_Surface *
 sc_screen_capture(struct sc_screen *screen);

@@ -17,7 +17,7 @@
 struct sc_screen;
 struct sc_session;
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
 struct sc_quick_record *sc_session_quick_record(struct sc_session *session);
 #endif
 

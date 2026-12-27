@@ -56,8 +56,8 @@
 #endif
 
 #include "session_notifications.h"
-#ifdef _WIN32
-# include "sys/win/quick_record.h"
+#ifdef HAVE_MACHINE
+# include "quick_record.h"
 #endif
 
 struct sc_session {
@@ -77,7 +77,7 @@ struct sc_session {
     struct sc_decoder video_decoder;
     struct sc_decoder audio_decoder;
     struct sc_recorder recorder;
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     struct sc_quick_record *quick_record;
 #endif
     struct sc_delay_buffer video_buffer;
@@ -485,7 +485,7 @@ sc_session_start(struct sc_session *session) {
         }
     }
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     if (options->window && options->video_playback) {
         session->quick_record = sc_quick_record_create(
             &session->video_demuxer.packet_source,
@@ -869,7 +869,7 @@ sc_session_request_stop(struct sc_session *session) {
         return;
     }
     session->stop_signalled = true;
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     sc_quick_record_stop(session->quick_record);
 #endif
 
@@ -932,7 +932,7 @@ sc_session_join(struct sc_session *session) {
     if (session->audio_demuxer_started) {
         sc_demuxer_join(&session->audio_demuxer);
     }
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     sc_quick_record_join(session->quick_record);
 #endif
 #ifdef HAVE_USB
@@ -1003,7 +1003,7 @@ sc_session_get_metrics(const struct sc_session *session) {
     return metrics;
 }
 
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
 struct sc_quick_record *
 sc_session_quick_record(struct sc_session *session) {
     return session->quick_record;
@@ -1094,7 +1094,7 @@ sc_session_release_resources(struct sc_session *session) {
     if (session->recorder_initialized) {
         sc_recorder_destroy(&session->recorder);
     }
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     sc_quick_record_destroy(session->quick_record);
 #endif
 

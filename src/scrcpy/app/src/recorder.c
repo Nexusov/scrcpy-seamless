@@ -442,7 +442,7 @@ sc_recorder_open_exclusive(struct sc_recorder *recorder) {
                              _S_IREAD | _S_IWRITE);
     free(path);
 #else
-    int descriptor = open(recorder->filename, O_CREAT | O_EXCL | O_WRONLY, 0666);
+    int descriptor = open(recorder->filename, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
 #endif
 
     if (descriptor == -1) {

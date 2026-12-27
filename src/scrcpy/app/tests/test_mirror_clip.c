@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "sys/win/mirror_clip.h"
+#include "mirror_clip.h"
 
 int
 main(int argc, char **argv) {

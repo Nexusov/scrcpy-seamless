@@ -94,6 +94,11 @@ public sealed class MachineNativeHost : INativeHost
         if (OperatingSystem.IsLinux())
         {
             startInfo.Environment["SCRCPY_ICON_DIR"] = startInfo.WorkingDirectory;
+            // Share the control center's X11 display, including under XWayland.
+            if (startInfo.Environment.TryGetValue("DISPLAY", out string? display) && !string.IsNullOrWhiteSpace(display))
+            {
+                startInfo.Environment["SDL_VIDEO_DRIVER"] = "x11";
+            }
         }
 
         startInfo.Environment.Remove("SCRCPY_STOP_EVENT");

@@ -71,7 +71,7 @@ public sealed class DesktopPreferencesViewModel : ObservableViewModel
     public string TextColorLabel => text.Get("preferences.textColor");
     public string PaletteHint => text.Get("preferences.paletteHint");
     public string FontLabel => text.Get("preferences.font");
-    public bool SupportsMirrorTools => OperatingSystem.IsWindows();
+    public bool SupportsMirrorTools => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
     public string MirrorToolsLabel => text.Get("launchUi.showTools");
     public string ScaleLabel => text.Get("preferences.scale");
     public string FocusSearchLabel => text.Get("preferences.focusSearch");

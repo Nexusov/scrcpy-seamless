@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -5,6 +6,8 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using ScrcpySeamless.Core.Application.NativeHost;
 using ScrcpySeamless.Desktop.Presentation;
@@ -15,9 +18,100 @@ namespace ScrcpySeamless.Desktop.Views;
 public partial class SessionsView : UserControl
 {
     private sealed record Tile(DeviceSessionViewModel Entry, INativeSession Session,
-        Button Button, Grid Preview, TextBlock Name, TextBlock Placeholder, MirrorThumbnail Thumbnail);
+        Button Button, Grid Preview, TextBlock Name, TextBlock Placeholder, MirrorThumbnail Thumbnail) : IDisposable
+    {
+        private LinuxMirrorThumbnail? capture;
+        private Image? image;
+        private WriteableBitmap? bitmap;
+        private bool sampling;
 
-    // DWM renders continuously. Poll only window availability and tile geometry.
+        internal async Task RefreshLinuxAsync(int width, int height)
+        {
+            if (sampling)
+            {
+                return;
+            }
+
+            capture ??= LinuxMirrorThumbnail.Create(Session);
+
+            if (capture is null)
+            {
+                return;
+            }
+
+            sampling = true;
+            var current = capture;
+            LinuxMirrorThumbnail.Frame? frame;
+
+            try
+            {
+                frame = await current.CaptureAsync(width, height);
+            }
+            finally
+            {
+                sampling = false;
+            }
+
+            if (capture != current || Session.Completion.IsCompleted || Entry.PreviewSource != Session)
+            {
+                return;
+            }
+
+            Placeholder.IsVisible = frame is null;
+
+            if (frame is null)
+            {
+                ClearImage();
+                return;
+            }
+
+            if (image is null)
+            {
+                image = new Image { Stretch = Stretch.Uniform };
+                Preview.Children.Add(image);
+            }
+
+            PixelSize size = new(frame.Width, frame.Height);
+
+            if (bitmap?.PixelSize != size)
+            {
+                ClearImage();
+                bitmap = new(size, new Vector(96, 96), PixelFormats.Bgra8888, AlphaFormat.Opaque);
+                image.Source = bitmap;
+            }
+
+            using var buffer = bitmap.Lock();
+            int stride = frame.Width * 4;
+
+            for (int row = 0; row < frame.Height; ++row)
+            {
+                Marshal.Copy(frame.Bgra, row * stride, buffer.Address + row * buffer.RowBytes, stride);
+            }
+
+            image.InvalidateVisual();
+        }
+
+        private void ClearImage()
+        {
+            if (image is not null)
+            {
+                image.Source = null;
+            }
+
+            bitmap?.Dispose();
+            bitmap = null;
+        }
+
+        public void Dispose()
+        {
+            capture?.Dispose();
+            capture = null;
+            ClearImage();
+            Thumbnail.Dispose();
+        }
+    }
+
+    // DWM updates continuously. Linux grabs at most one scaled mirror frame per tile per tick.
     private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private readonly List<Tile> tiles = [];
 
@@ -65,7 +159,7 @@ public partial class SessionsView : UserControl
     {
         foreach (var tile in tiles)
         {
-            tile.Thumbnail.Dispose();
+            tile.Dispose();
         }
 
         tiles.Clear();
@@ -110,13 +204,21 @@ public partial class SessionsView : UserControl
 
             if (point is not { } origin || !IsEffectivelyVisible)
             {
-                tile.Thumbnail.Dispose();
+                tile.Dispose();
+                continue;
+            }
+
+            int width = (int)Math.Floor(view.Bounds.Width * scale);
+            int height = (int)Math.Floor(view.Bounds.Height * scale);
+
+            if (OperatingSystem.IsLinux())
+            {
+                _ = tile.RefreshLinuxAsync(width, height);
                 continue;
             }
 
             bool shown = tile.Thumbnail.Update(tile.Session, handle,
-                (int)Math.Ceiling(origin.X * scale), (int)Math.Ceiling(origin.Y * scale),
-                (int)Math.Floor(view.Bounds.Width * scale), (int)Math.Floor(view.Bounds.Height * scale));
+                (int)Math.Ceiling(origin.X * scale), (int)Math.Ceiling(origin.Y * scale), width, height);
             tile.Placeholder.IsVisible = !shown;
         }
     }
