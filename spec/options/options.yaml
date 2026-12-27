@@ -740,7 +740,7 @@ options:
     nativeNumericId: 1098
     legacyExcluded: true
     argumentShape: "none"
-    nativeHelp: "Automatically send newly copied PC text to Android during a controllable mirror session on Windows, even while the mirror is unfocused. Enabled by default in Seamless Desktop. This can share sensitive text with connected devices. Disabled by --no-clipboard-autosync."
+    nativeHelp: "Automatically send newly copied PC text to Android during a controllable mirror session on Windows or Linux with X11. On native Wayland, use Ctrl+V to paste. Enabled by default in Seamless Desktop. This can share sensitive text with connected devices. Disabled by --no-clipboard-autosync."
     classification: "editable"
     category: "Control"
     valueKind: "boolean"

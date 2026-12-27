@@ -10,7 +10,7 @@
 struct sc_machine_config {
     const char *session_id;
     uint32_t parent_pid;
-    uint64_t parent_created;
+    uint64_t parent_created; // Windows FILETIME or Linux /proc/<pid>/stat starttime
     bool audio_playback;
 };
 

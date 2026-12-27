@@ -1,18 +1,20 @@
-#ifdef _WIN32
-
 #include <inttypes.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <wchar.h>
-#include <windows.h>
+#ifdef _WIN32
+# include <wchar.h>
+# include <windows.h>
+#endif
 #include <SDL3/SDL.h>
 
 #include "ipc/ipc_json.h"
 #include "ipc/machine.h"
 
+#ifdef _WIN32
 #define SC_FIXTURE_PATH_CAPACITY 1024
 #define SC_FIXTURE_STARTUP_MS 10000u
 #define SC_FIXTURE_FOCUS_WINDOW_WIDTH 480
@@ -195,6 +197,7 @@ sc_fixture_spawn_daemon(void) {
     CloseHandle(ready);
     return result == WAIT_OBJECT_0 && alive;
 }
+#endif
 
 /** Extract only the managed bootstrap contract; ignore ordinary mirror options. */
 static bool
@@ -236,13 +239,14 @@ sc_fixture_parse_bootstrap(int argc, char *argv[],
 /** Interrupt the main SDL wait after Stop, EOF or parent loss. */
 static void
 sc_fixture_request_stop(void *userdata) {
-    HANDLE stop = userdata;
-    SetEvent(stop);
+    atomic_bool *stop = userdata;
+    atomic_store(stop, true);
     SDL_Event event = {0};
     event.type = SDL_EVENT_USER;
     SDL_PushEvent(&event);
 }
 
+#ifdef _WIN32
 /** Publish only this synthetic window's identity before accepting UI requests. */
 static bool
 sc_fixture_publish_focus_window(SDL_Window *window) {
@@ -310,28 +314,41 @@ sc_fixture_publish_focus_window(SDL_Window *window) {
     }
     return true;
 }
+#endif
 
 /** Exercise the same production dispatcher and parent watcher without ADB. */
 int
 main(int argc, char *argv[]) {
+#ifdef _WIN32
     if (argc == 2 && !strcmp(argv[1], "--daemon")) {
         return sc_fixture_daemon_main();
     }
+#endif
     if (!sc_machine_prepare_stdio()) {
         return 10;
     }
+#ifdef _WIN32
     wchar_t focus_mode[2];
     bool focus_window_enabled = sc_fixture_environment(
         L"SCRCPY_IPC_TEST_FOCUS_WINDOW", focus_mode, 2) && focus_mode[0] == L'1';
-    struct sc_machine_config config;
-    if (!sc_fixture_parse_bootstrap(argc, argv, &config) ||
-            !sc_fixture_before_guard() ||
-            !sc_machine_init(&config) || !sc_machine_handshake()) {
+    if (!sc_fixture_before_guard()) {
         return 11;
     }
-    wchar_t metrics_mode[2];
-    if (sc_fixture_environment(L"SCRCPY_IPC_TEST_GENERATION_METRICS",
-                               metrics_mode, 2) && metrics_mode[0] == L'1') {
+#else
+    bool focus_window_enabled = false;
+#endif
+    struct sc_machine_config config;
+    if (!sc_fixture_parse_bootstrap(argc, argv, &config) ||
+            !sc_machine_init(&config)) {
+        return 11;
+    }
+
+    if (!sc_machine_handshake()) {
+        sc_machine_destroy();
+        return 11;
+    }
+    const char *metrics_mode = getenv("SCRCPY_IPC_TEST_GENERATION_METRICS");
+    if (metrics_mode && !strcmp(metrics_mode, "1")) {
         // The hello writer has completed, so this fixture has an idle writer.
         const char attempt[] = "66666666-7777-8888-9999-aaaaaaaaaaaa";
         struct sc_ipc_generation_metrics metrics = {0};
@@ -347,16 +364,14 @@ main(int argc, char *argv[]) {
         sc_machine_destroy();
         return 11;
     }
-    HANDLE stop = CreateEventW(NULL, TRUE, FALSE, NULL);
-    if (!stop || !sc_machine_start(sc_fixture_request_stop, stop)) {
-        if (stop) {
-            CloseHandle(stop);
-        }
+    atomic_bool stop = false;
+    if (!sc_machine_start(sc_fixture_request_stop, &stop)) {
         sc_machine_destroy();
         SDL_Quit();
         return 12;
     }
     SDL_Window *window = NULL;
+#ifdef _WIN32
     if (focus_window_enabled) {
         // Do not enable SDL's input-thread/topmost workaround in this experiment.
         if (!SDL_GetHintBoolean(SDL_HINT_FORCE_RAISEWINDOW, false)) {
@@ -372,12 +387,15 @@ main(int argc, char *argv[]) {
                 SDL_DestroyWindow(window);
             }
             sc_machine_destroy();
-            CloseHandle(stop);
             SDL_Quit();
             return 14;
         }
     }
-    if ((!focus_window_enabled && !sc_fixture_spawn_daemon()) ||
+    bool fixture_ready = focus_window_enabled || sc_fixture_spawn_daemon();
+#else
+    bool fixture_ready = true;
+#endif
+    if (!fixture_ready ||
             !sc_machine_emit_lifecycle("NativeReady", "native", NULL,
                                        "none", "none")) {
         sc_machine_close_commands();
@@ -386,11 +404,10 @@ main(int argc, char *argv[]) {
             SDL_DestroyWindow(window);
         }
         sc_machine_destroy();
-        CloseHandle(stop);
         SDL_Quit();
         return 13;
     }
-    while (!sc_machine_stop_requested()) {
+    while (!atomic_load(&stop)) {
         SDL_Event event;
         if (!SDL_WaitEvent(&event)) {
             break;
@@ -401,14 +418,11 @@ main(int argc, char *argv[]) {
     if (window) {
         SDL_DestroyWindow(window);
     }
-    if (WaitForSingleObject(stop, 0) == WAIT_OBJECT_0) {
+    if (atomic_load(&stop)) {
         sc_machine_emit_lifecycle("SessionStopped", "native", NULL,
-                                   "userStop", "none");
+                                   sc_machine_stop_reason(), "none");
     }
     sc_machine_destroy();
-    CloseHandle(stop);
     SDL_Quit();
     return 0;
 }
-
-#endif

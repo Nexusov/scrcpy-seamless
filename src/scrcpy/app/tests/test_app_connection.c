@@ -2,6 +2,7 @@
 
 #include <stdatomic.h>
 #include <errno.h>
+#include <unistd.h>
 
 int sc_owner_fixture_main(int argument_count, char **arguments);
 
@@ -39,6 +40,7 @@ int sc_owner_fixture_main(int argument_count, char **arguments);
 #include "app.h"
 #include "connection_plan.h"
 #include "transport_resolver.h"
+#include "util/str.h"
 
 enum app_case {
     APP_INITIALIZATION_AFTER_RESOLVE_FAILURE,
@@ -654,13 +656,24 @@ __wrap_sc_connection_manager_connected(struct sc_connection_manager *manager,
 }
 
 static void
+test_set_audio_package(const char *package) {
+#ifdef _WIN32
+    wchar_t *value = package ? sc_str_to_wchars(package) : NULL;
+    assert(value || !package);
+    BOOL ok = SetEnvironmentVariableW(L"SC_AUDIO_PACKAGE", value);
+    free(value);
+    assert(ok);
+#else
+    test_set_environment("SC_AUDIO_PACKAGE", package);
+#endif
+}
+
+static void
 test_audio_package_preflight(struct scrcpy_options *options,
                              struct sc_dispatcher *dispatcher) {
     // All changes are local to the test process. Reject before starting a
     // resolver or a generation; the valid case then takes the normal Stop path.
-    const wchar_t *key = L"SC_AUDIO_PACKAGE";
-    BOOL ok = SetEnvironmentVariableW(key, L"com.example.player_2");
-    assert(ok);
+    test_set_audio_package("com.example.player_2");
     options->audio_source = SC_AUDIO_SOURCE_OUTPUT;
     options->require_audio = true;
     enum scrcpy_exit_code result = sc_app_run(options, dispatcher);
@@ -671,25 +684,23 @@ test_audio_package_preflight(struct scrcpy_options *options,
     assert(result == SCRCPY_EXIT_FAILURE);
     options->require_audio = true;
 
-    wchar_t oversized[257];
+    char oversized[257];
     for (unsigned i = 0; i < 256; ++i) {
         oversized[i] = 'a';
     }
     oversized[256] = 0;
-    const wchar_t *invalid[] = {
-        L"", L".player", L"com..player", L"com.2", L"com.example.",
-        L"com.player;echo", L"com.\uFF50layer", oversized,
+    const char *invalid[] = {
+        "", ".player", "com..player", "com.2", "com.example.",
+        "com.player;echo", "com.\uFF50layer", oversized,
     };
     for (size_t i = 0; i < ARRAY_LEN(invalid); ++i) {
-        ok = SetEnvironmentVariableW(key, invalid[i]);
-        assert(ok);
+        test_set_audio_package(invalid[i]);
         result = sc_app_run(options, dispatcher);
         assert(result == SCRCPY_EXIT_FAILURE);
     }
 
     assert(!servers && !atomic_load(&queries) && !dispatcher->last_generation);
-    ok = SetEnvironmentVariableW(key, L"com.example.player_2");
-    assert(ok);
+    test_set_audio_package("com.example.player_2");
 }
 
 static void
@@ -798,7 +809,7 @@ test_application_case(enum app_case selected_case) {
 
     if (real_recording_case()) {
         snprintf(actual_recording_path, sizeof(actual_recording_path),
-                 "app-recording-%lu-%u.wav", (unsigned long) GetCurrentProcessId(),
+                 "app-recording-%lu-%u.wav", (unsigned long) getpid(),
                  (unsigned) app_case);
         options.record_filename = actual_recording_path;
         options.record_format = SC_RECORD_FORMAT_WAV;
@@ -845,8 +856,7 @@ test_application_case(enum app_case selected_case) {
     }
 
     if (app_case == APP_RECORDING_HEALTHY_STOP) {
-        BOOL removed = SetEnvironmentVariableW(L"SC_AUDIO_PACKAGE", NULL);
-        assert(removed);
+        test_set_audio_package(NULL);
     }
 
     bool fatal = app_case == APP_USB_PROBE_FATAL

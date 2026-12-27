@@ -1,192 +1,139 @@
 #include "util/process.h"
 
-#include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include "util/log.h"
 
+extern char **environ;
+
+struct sc_process_pipe {
+    int local;
+    int remote;
+};
+
+static int
+sc_process_open_pipe(struct sc_process_pipe *channel, int stream) {
+    // A concurrent USB probe must never inherit another child's pipe.
+    int ends[2];
+#ifdef __linux__
+    if (pipe2(ends, O_CLOEXEC) == -1) {
+        return errno;
+    }
+#else
+    if (pipe(ends) == -1) {
+        return errno;
+    }
+
+    if (fcntl(ends[0], F_SETFD, FD_CLOEXEC) == -1
+            || fcntl(ends[1], F_SETFD, FD_CLOEXEC) == -1) {
+        int error = errno;
+        close(ends[0]);
+        close(ends[1]);
+        return error;
+    }
+#endif
+
+    bool input = stream == STDIN_FILENO;
+    channel->local = ends[input ? 1 : 0];
+    channel->remote = ends[input ? 0 : 1];
+
+    // A closed standard descriptor could be reused by pipe(). Keep dup2
+    // sources clear of all three destinations in the ordered spawn actions.
+    if (channel->remote <= STDERR_FILENO) {
+        int moved = fcntl(channel->remote, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
+
+        if (moved == -1) {
+            return errno;
+        }
+        close(channel->remote);
+        channel->remote = moved;
+    }
+
+    return 0;
+}
+
 enum sc_process_result
 sc_process_execute_p(const char *const argv[], sc_pid *pid, unsigned flags,
                      int *pin, int *pout, int *perr) {
-    bool inherit_stdout = !pout && !(flags & SC_PROCESS_NO_STDOUT);
-    bool inherit_stderr = !perr && !(flags & SC_PROCESS_NO_STDERR);
+    int *requested[] = {pin, pout, perr};
+    bool discard[] = {true, flags & SC_PROCESS_NO_STDOUT,
+                      flags & SC_PROCESS_NO_STDERR};
+    struct sc_process_pipe channels[] = {{-1, -1}, {-1, -1}, {-1, -1}};
+    posix_spawn_file_actions_t actions;
+    int error = posix_spawn_file_actions_init(&actions);
 
-    int in[2];
-    int out[2];
-    int err[2];
-    int internal[2]; // communication between parent and children
-
-    if (pipe(internal) == -1) {
-        perror("pipe");
-        return SC_PROCESS_ERROR_GENERIC;
-    }
-    if (pin) {
-        if (pipe(in) == -1) {
-            perror("pipe");
-            close(internal[0]);
-            close(internal[1]);
-            return SC_PROCESS_ERROR_GENERIC;
-        }
-    }
-    if (pout) {
-        if (pipe(out) == -1) {
-            perror("pipe");
-            // clean up
-            if (pin) {
-                close(in[0]);
-                close(in[1]);
-            }
-            close(internal[0]);
-            close(internal[1]);
-            return SC_PROCESS_ERROR_GENERIC;
-        }
-    }
-    if (perr) {
-        if (pipe(err) == -1) {
-            perror("pipe");
-            // clean up
-            if (pout) {
-                close(out[0]);
-                close(out[1]);
-            }
-            if (pin) {
-                close(in[0]);
-                close(in[1]);
-            }
-            close(internal[0]);
-            close(internal[1]);
-            return SC_PROCESS_ERROR_GENERIC;
-        }
-    }
-
-    *pid = fork();
-    if (*pid == -1) {
-        perror("fork");
-        // clean up
-        if (perr) {
-            close(err[0]);
-            close(err[1]);
-        }
-        if (pout) {
-            close(out[0]);
-            close(out[1]);
-        }
-        if (pin) {
-            close(in[0]);
-            close(in[1]);
-        }
-        close(internal[0]);
-        close(internal[1]);
+    if (error) {
         return SC_PROCESS_ERROR_GENERIC;
     }
 
-    if (*pid == 0) {
-        if (pin) {
-            if (in[0] != STDIN_FILENO) {
-                dup2(in[0], STDIN_FILENO);
-                close(in[0]);
+    posix_spawnattr_t attr;
+    error = posix_spawnattr_init(&attr);
+
+    if (error) {
+        posix_spawn_file_actions_destroy(&actions);
+        return SC_PROCESS_ERROR_GENERIC;
+    }
+
+    // SDL workers and machine stdio block signals that ADB should receive.
+    sigset_t mask;
+    sigemptyset(&mask);
+    error = posix_spawnattr_setsigmask(&attr, &mask);
+
+    if (!error) {
+        error = posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK);
+    }
+
+    for (int stream = STDIN_FILENO; !error && stream <= STDERR_FILENO; ++stream) {
+        if (requested[stream]) {
+            error = sc_process_open_pipe(&channels[stream], stream);
+
+            if (!error) {
+                error = posix_spawn_file_actions_adddup2(&actions,
+                    channels[stream].remote, stream);
             }
-            close(in[1]);
+        } else if (discard[stream]) {
+            int mode = stream == STDIN_FILENO ? O_RDONLY : O_WRONLY;
+            error = posix_spawn_file_actions_addopen(&actions, stream,
+                                                       "/dev/null", mode, 0);
+        }
+    }
+
+    if (!error) {
+        error = posix_spawnp(pid, argv[0], &actions, &attr,
+                             (char *const *) argv, environ);
+    }
+    posix_spawnattr_destroy(&attr);
+    posix_spawn_file_actions_destroy(&actions);
+
+    for (size_t stream = 0; stream < ARRAY_LEN(channels); ++stream) {
+        if (channels[stream].remote < 0) {
+            continue;
+        }
+        close(channels[stream].remote);
+
+        if (error) {
+            close(channels[stream].local);
         } else {
-            int devnull = open("/dev/null", O_RDONLY | O_CREAT, 0666);
-            if (devnull != -1) {
-                dup2(devnull, STDIN_FILENO);
-            } else {
-                LOGE("Could not open /dev/null for stdin");
-            }
+            *requested[stream] = channels[stream].local;
         }
-
-        if (pout) {
-            if (out[1] != STDOUT_FILENO) {
-                dup2(out[1], STDOUT_FILENO);
-                close(out[1]);
-            }
-            close(out[0]);
-        } else if (!inherit_stdout) {
-            int devnull = open("/dev/null", O_WRONLY | O_CREAT, 0666);
-            if (devnull != -1) {
-                dup2(devnull, STDOUT_FILENO);
-            } else {
-                LOGE("Could not open /dev/null for stdout");
-            }
-        }
-
-        if (perr) {
-            if (err[1] != STDERR_FILENO) {
-                dup2(err[1], STDERR_FILENO);
-                close(err[1]);
-            }
-            close(err[0]);
-        } else if (!inherit_stderr) {
-            int devnull = open("/dev/null", O_WRONLY | O_CREAT, 0666);
-            if (devnull != -1) {
-                dup2(devnull, STDERR_FILENO);
-            } else {
-                LOGE("Could not open /dev/null for stderr");
-            }
-        }
-
-        close(internal[0]);
-        enum sc_process_result err;
-
-        // Somehow SDL masks many signals - undo them for other processes
-        // https://github.com/libsdl-org/SDL/blob/release-2.0.18/src/thread/pthread/SDL_systhread.c#L167
-        sigset_t mask;
-        sigemptyset(&mask);
-        sigprocmask(SIG_SETMASK, &mask, NULL);
-
-        if (fcntl(internal[1], F_SETFD, FD_CLOEXEC) == 0) {
-            execvp(argv[0], (char *const *) argv);
-            perror("exec");
-            err = errno == ENOENT ? SC_PROCESS_ERROR_MISSING_BINARY
-                                  : SC_PROCESS_ERROR_GENERIC;
-        } else {
-            perror("fcntl");
-            err = SC_PROCESS_ERROR_GENERIC;
-        }
-        // send err to the parent
-        if (write(internal[1], &err, sizeof(err)) == -1) {
-            perror("write");
-        }
-        close(internal[1]);
-        _exit(1);
     }
 
-    // parent
-    assert(*pid > 0);
-
-    close(internal[1]);
-
-    enum sc_process_result res = SC_PROCESS_SUCCESS;
-    // wait for EOF or receive err from child
-    if (read(internal[0], &res, sizeof(res)) == -1) {
-        perror("read");
-        res = SC_PROCESS_ERROR_GENERIC;
+    if (error) {
+        LOGE("Could not start child process: %s", strerror(error));
+        return error == ENOENT || error == ENOTDIR
+             ? SC_PROCESS_ERROR_MISSING_BINARY : SC_PROCESS_ERROR_GENERIC;
     }
 
-    close(internal[0]);
-
-    if (pin) {
-        close(in[0]);
-        *pin = in[1];
-    }
-    if (pout) {
-        *pout = out[0];
-        close(out[1]);
-    }
-    if (perr) {
-        *perr = err[0];
-        close(err[1]);
-    }
-
-    return res;
+    return SC_PROCESS_SUCCESS;
 }
 
 bool
@@ -208,7 +155,11 @@ sc_process_wait(pid_t pid, bool close) {
     }
 
     siginfo_t info;
-    int r = waitid(P_PID, pid, &info, options);
+    int r;
+    do {
+        r = waitid(P_PID, pid, &info, options);
+    } while (r == -1 && errno == EINTR);
+
     if (r == -1 || info.si_code != CLD_EXITED) {
         // could not wait, or exited unexpectedly, probably by a signal
         code = SC_EXIT_CODE_NONE;
@@ -225,7 +176,11 @@ sc_process_close(pid_t pid) {
 
 ssize_t
 sc_pipe_read(int pipe, char *data, size_t len) {
-    return read(pipe, data, len);
+    ssize_t count;
+    do {
+        count = read(pipe, data, len);
+    } while (count == -1 && errno == EINTR);
+    return count;
 }
 
 void

@@ -273,6 +273,22 @@ sc_push_event_impl(uint32_t type, void *pointer, const char *name) {
 }
 
 
+#ifdef __linux__
+static const char *video_driver;
+static size_t clipboard_formats;
+
+const char *
+SDL_GetCurrentVideoDriver(void) {
+    return video_driver;
+}
+
+char **
+SDL_GetClipboardMimeTypes(size_t *count) {
+    *count = clipboard_formats;
+    return NULL;
+}
+#endif
+
 /** Never access the maintainer's clipboard. */
 char *
 SDL_GetClipboardText(void) {
@@ -580,6 +596,39 @@ test_clipboard_on_copy(void) {
     sc_input_manager_observe_clipboard(&manager, 10, false, read_text);
     sc_input_manager_observe_clipboard(&manager, 11, false, read_text);
     assert(clipboard_reads == reads_before && clipboard_syncs == 2);
+#ifdef __linux__
+    SDL_Event update = {.clipboard = {.type = SDL_EVENT_CLIPBOARD_UPDATE,
+                                     .timestamp = UINT64_MAX}};
+    sc_input_manager_handle_event(&manager, &update);
+    sc_input_manager_bind(&manager, &binding, true);
+    manager.clipboard_autosync = true;
+    video_driver = "x11";
+    sc_input_manager_handle_event(&manager, &update);
+    assert(sc_input_manager_mark_presented(&manager, binding.generation));
+    sc_input_manager_handle_event(&manager, &update);
+    update.clipboard.owner = true;
+    sc_input_manager_handle_event(&manager, &update);
+    assert(clipboard_reads == reads_before);
+    update.clipboard.owner = false;
+    sc_input_manager_handle_event(&manager, &update);
+    assert(clipboard_syncs == 3 && accepted_controller == &replacement);
+    sc_input_manager_detach(&manager);
+    sc_input_manager_handle_event(&manager, &update);
+    video_driver = "wayland";
+    clipboard_formats = 1;
+    sc_input_manager_bind(&manager, &binding, false);
+    sc_input_manager_handle_event(&manager, &update);
+    assert(clipboard_reads == reads_before + 1);
+    video_driver = "x11";
+    sc_input_manager_bind(&manager, &binding, false);
+    update.clipboard.timestamp = 0;
+    sc_input_manager_handle_event(&manager, &update);
+    assert(clipboard_reads == reads_before + 1);
+    update.clipboard.timestamp = UINT64_MAX;
+    sc_input_manager_handle_event(&manager, &update);
+    assert(clipboard_syncs == 4);
+    video_driver = NULL;
+#endif
     sc_input_manager_destroy(&manager);
     clipboard_text = "synthetic clipboard";
 }

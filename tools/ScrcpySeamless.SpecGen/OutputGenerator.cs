@@ -189,7 +189,7 @@ internal static class OutputGenerator
         return $"{CQuote(chunks[0])} STR(DEFAULT_LOCAL_PORT_RANGE_FIRST) {CQuote(chunks[1])} STR(DEFAULT_LOCAL_PORT_RANGE_LAST) {CQuote(chunks[2])}";
     }
 
-    private static string CQuote(string value)
+    internal static string CQuote(string value)
     {
         return '"' + value.Replace("\\", "\\\\", StringComparison.Ordinal)
             .Replace("\"", "\\\"", StringComparison.Ordinal)

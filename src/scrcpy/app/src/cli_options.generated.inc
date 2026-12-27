@@ -415,7 +415,7 @@ static const struct sc_option options[] = {
     {
         .longopt_id = OPT_CLIPBOARD_SYNC_ON_COPY,
         .longopt = "clipboard-sync-on-copy",
-        .text = "Automatically send newly copied PC text to Android during a controllable mirror session on Windows, even while the mirror is unfocused. Enabled by default in Seamless Desktop. This can share sensitive text with connected devices. Disabled by --no-clipboard-autosync.",
+        .text = "Automatically send newly copied PC text to Android during a controllable mirror session on Windows or Linux with X11. On native Wayland, use Ctrl+V to paste. Enabled by default in Seamless Desktop. This can share sensitive text with connected devices. Disabled by --no-clipboard-autosync.",
     },
     {
         .longopt_id = OPT_NO_DOWNSIZE_ON_ERROR,

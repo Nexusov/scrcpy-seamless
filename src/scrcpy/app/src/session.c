@@ -26,9 +26,8 @@
 #include "file_pusher.h"
 #include "generation_targets.h"
 #include "hwdec.h"
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
 # include "ipc/machine.h"
-# include "ipc/machine_exit.h"
 #endif
 #include "keyboard_sdk.h"
 #include "mouse_sdk.h"
@@ -213,7 +212,7 @@ sc_session_publish_demuxer_failure(struct sc_session *session,
 static bool
 sc_session_start_allowed(struct sc_session *session) {
     bool stopped = session->stop_requested;
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
     stopped |= sc_machine_is_active() && sc_machine_stop_requested();
 #endif
 
@@ -694,7 +693,7 @@ sc_session_start(struct sc_session *session) {
         session->generation_targets.screen = session->screen;
         sc_video_bridge_init(&session->video_bridge, &session->screen->ingress,
                               session->generation);
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
         if (sc_machine_is_active()) {
             sc_machine_set_window(session->screen->window);
         }
@@ -734,7 +733,7 @@ sc_session_start(struct sc_session *session) {
     if (options->audio_playback) {
         sc_audio_player_init(&session->audio_player, options->audio_buffer,
                              options->audio_output_buffer);
-#ifdef _WIN32
+#ifdef HAVE_MACHINE
         session->audio_player.muted = sc_machine_audio_mute_flag();
 #endif
         sc_frame_source_add_sink(&session->audio_decoder.frame_source,

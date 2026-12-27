@@ -1,21 +1,12 @@
 #include "ipc/machine.h"
 
-#ifdef _WIN32
-
-#include <errno.h>
-#include <fcntl.h>
-#include <inttypes.h>
-#include <io.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <windows.h>
-#include <psapi.h>
-#include <rpc.h>
 #include <SDL3/SDL.h>
 
 #include "ipc/ipc_frame.h"
 #include "ipc/ipc_json.h"
+#include "ipc/machine_platform.h"
 #include "ipc/machine_stream.h"
 
 #define SC_MACHINE_QUEUE_ITEMS 64
@@ -23,7 +14,14 @@
 #define SC_MACHINE_HANDSHAKE_MS 8000u
 #define SC_MACHINE_WRITE_MS 5000u
 #define SC_MACHINE_PARENT_STOP_MS 3000u
-#define SC_MACHINE_JOIN_MS 6000u
+#define SC_MACHINE_FOCUS_MS 1000u
+
+enum sc_machine_stop_cause {
+    SC_MACHINE_STOP_NONE,
+    SC_MACHINE_STOP_COMMAND,
+    SC_MACHINE_STOP_PROTOCOL,
+    SC_MACHINE_STOP_PARENT,
+};
 
 struct sc_machine_frame {
     uint8_t *data;
@@ -31,16 +29,12 @@ struct sc_machine_frame {
 };
 
 struct sc_machine_state {
-    HANDLE input;
-    HANDLE output;
-    HANDLE parent;
-    HANDLE shutdown_event;
-    HANDLE reader_thread;
-    HANDLE writer_thread;
-    HANDLE guard_thread;
-    CRITICAL_SECTION mutex;
-    CRITICAL_SECTION stop_publication_mutex;
-    CONDITION_VARIABLE queue_changed;
+    sc_machine_thread reader_thread;
+    sc_machine_thread writer_thread;
+    sc_machine_thread guard_thread;
+    SDL_Mutex *mutex;
+    SDL_Mutex *stop_publication_mutex;
+    SDL_Condition *queue_changed;
     struct sc_machine_frame queue[SC_MACHINE_QUEUE_ITEMS];
     size_t queue_head;
     size_t queue_count;
@@ -49,13 +43,10 @@ struct sc_machine_state {
     size_t focus_pending;
     uint64_t max_request_id;
     uint64_t sequence;
-    LARGE_INTEGER process_started;
-    LARGE_INTEGER frequency;
-    ULONGLONG handshake_deadline;
-    ULONGLONG write_started;
-    LONG stop_requested;
-    LONG stop_cause; // 1 command, 2 protocol, 3 parent exit
-    LONG terminal;
+    uint64_t handshake_deadline;
+    atomic_uint_fast64_t write_deadline;
+    _Atomic enum sc_machine_stop_cause stop_cause;
+    atomic_bool terminal;
     bool closing;
     bool commands_closing;
     bool initialized;
@@ -64,7 +55,7 @@ struct sc_machine_state {
     bool audio_playback;
     atomic_bool muted;
     bool handshake_written;
-    LONG handshake_complete;
+    atomic_bool handshake_complete;
     char session_id[37];
     char attempt_id[37];
     struct sc_machine_stream stream;
@@ -74,81 +65,33 @@ struct sc_machine_state {
 };
 
 static struct sc_machine_state machine;
-static HANDLE protocol_output;
-static LARGE_INTEGER machine_process_started;
 
-/** Isolate the original redirected stdout handle from all text and children. */
-bool
-sc_machine_prepare_stdio(void) {
-    LARGE_INTEGER current_counter, frequency;
-    FILETIME creation, exit_time, kernel, user, wall_now;
-    if (!QueryPerformanceCounter(&current_counter) ||
-            !QueryPerformanceFrequency(&frequency) ||
-            !GetProcessTimes(GetCurrentProcess(), &creation, &exit_time,
-                             &kernel, &user)) {
-        return false;
-    }
-    GetSystemTimeAsFileTime(&wall_now);
-    uint64_t created_ticks = ((uint64_t) creation.dwHighDateTime << 32) |
-                             creation.dwLowDateTime;
-    uint64_t wall_ticks = ((uint64_t) wall_now.dwHighDateTime << 32) |
-                          wall_now.dwLowDateTime;
-    if (wall_ticks < created_ticks) {
-        return false;
-    }
-    uint64_t elapsed_100ns = wall_ticks - created_ticks;
-    // Correlate the Windows creation timestamp with the monotonic QPC epoch.
-    int64_t elapsed_counter = (int64_t) (elapsed_100ns / 10000000u) *
-                              frequency.QuadPart +
-                              (int64_t) (elapsed_100ns % 10000000u) *
-                              frequency.QuadPart / 10000000u;
-    machine_process_started.QuadPart = current_counter.QuadPart -
-                                       elapsed_counter;
-    HANDLE process = GetCurrentProcess();
-    HANDLE original = GetStdHandle(STD_OUTPUT_HANDLE);
-    HANDLE diagnostics = GetStdHandle(STD_ERROR_HANDLE);
-    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
-    if (!original || original == INVALID_HANDLE_VALUE ||
-            !diagnostics || diagnostics == INVALID_HANDLE_VALUE ||
-            !input || input == INVALID_HANDLE_VALUE) {
-        return false;
-    }
-
-    if (!DuplicateHandle(process, original, process, &protocol_output, 0,
-                         FALSE, DUPLICATE_SAME_ACCESS)) {
-        return false;
-    }
-    if (!SetHandleInformation(protocol_output, HANDLE_FLAG_INHERIT, 0) ||
-            !SetHandleInformation(original, HANDLE_FLAG_INHERIT, 0) ||
-            !SetHandleInformation(input, HANDLE_FLAG_INHERIT, 0) ||
-            _setmode(_fileno(stdin), _O_BINARY) == -1 ||
-            _dup2(_fileno(stderr), _fileno(stdout)) == -1 ||
-            !SetStdHandle(STD_OUTPUT_HANDLE, diagnostics)) {
-        CloseHandle(protocol_output);
-        protocol_output = NULL;
-        return false;
-    }
-    setbuf(stdout, NULL);
-    setbuf(stderr, NULL);
-    return true;
-}
-
-/** Fail the channel once and request the existing native shutdown path. */
+/** The first cause survives subsequent EOF, Stop or parent loss. */
 static void
-sc_machine_fail(void) {
-    if (InterlockedExchange(&machine.terminal, 1)) {
-        return;
-    }
-    InterlockedExchange(&machine.stop_requested, 1);
-    InterlockedCompareExchange(&machine.stop_cause, 2, 0);
-    EnterCriticalSection(&machine.mutex);
+sc_machine_request_stop(enum sc_machine_stop_cause cause) {
+    enum sc_machine_stop_cause expected = SC_MACHINE_STOP_NONE;
+    atomic_compare_exchange_strong(&machine.stop_cause, &expected, cause);
+
+    SDL_LockMutex(machine.mutex);
     void (*callback)(void *) = machine.request_stop;
     void *userdata = machine.stop_userdata;
-    LeaveCriticalSection(&machine.mutex);
+    SDL_UnlockMutex(machine.mutex);
+
     if (callback) {
         callback(userdata);
     }
-    WakeAllConditionVariable(&machine.queue_changed);
+}
+
+static void
+sc_machine_fail(void) {
+    if (atomic_exchange(&machine.terminal, true)) {
+        return;
+    }
+
+    sc_machine_request_stop(SC_MACHINE_STOP_PROTOCOL);
+    SDL_LockMutex(machine.mutex);
+    SDL_BroadcastCondition(machine.queue_changed);
+    SDL_UnlockMutex(machine.mutex);
 }
 
 /** Read a complete bounded frame without reading bytes of the next frame. */
@@ -156,15 +99,16 @@ static bool
 sc_machine_read_exact(void *buffer, size_t length) {
     uint8_t *cursor = buffer;
     while (length) {
-        EnterCriticalSection(&machine.mutex);
+        SDL_LockMutex(machine.mutex);
         bool closing = machine.commands_closing;
-        LeaveCriticalSection(&machine.mutex);
+        SDL_UnlockMutex(machine.mutex);
         if (closing) {
             return false;
         }
-        DWORD count = 0;
-        DWORD requested = length > 65536 ? 65536 : (DWORD) length;
-        if (!ReadFile(machine.input, cursor, requested, &count, NULL) || !count) {
+
+        size_t count = sc_machine_read(cursor, length);
+
+        if (!count) {
             return false;
         }
         cursor += count;
@@ -197,57 +141,83 @@ sc_machine_read_message(struct sc_ipc_message *message) {
     return ok;
 }
 
-/** Queue a complete encoded frame under both count and total-byte budgets. */
 static bool
-sc_machine_queue_message(const struct sc_ipc_message *message) {
+sc_machine_encode(const struct sc_ipc_message *message,
+                  struct sc_machine_frame *frame) {
     uint8_t *payload = NULL;
-    size_t payload_length = 0;
-    if (sc_ipc_json_encode(message, &payload, &payload_length) != SC_IPC_JSON_OK) {
-        sc_machine_fail();
+    size_t length = 0;
+
+    if (sc_ipc_json_encode(message, &payload, &length) != SC_IPC_JSON_OK) {
         return false;
     }
-    uint8_t *frame = NULL;
-    size_t frame_length = 0;
+
     enum sc_ipc_frame_status status =
-        sc_ipc_frame_encode(payload, payload_length, &frame, &frame_length);
+        sc_ipc_frame_encode(payload, length, &frame->data, &frame->length);
     free(payload);
-    if (status != SC_IPC_FRAME_READY) {
-        sc_machine_fail();
+    return status == SC_IPC_FRAME_READY;
+}
+
+/** Assign lifecycle sequence and admit the complete frame under one lock. */
+static bool
+sc_machine_queue_message(struct sc_ipc_message *message, bool optional) {
+    SDL_LockMutex(machine.mutex);
+
+    // Metrics never compete for a queued slot or wait for a busy writer.
+    if (optional && (machine.queue_count || machine.in_flight_bytes)) {
+        SDL_UnlockMutex(machine.mutex);
         return false;
     }
-    EnterCriticalSection(&machine.mutex);
-    bool capacity = machine.queue_count < SC_MACHINE_QUEUE_ITEMS &&
-                    frame_length <= SC_MACHINE_QUEUE_BYTES -
-                                    machine.queue_bytes - machine.in_flight_bytes;
-    bool accepted = !machine.closing && !machine.terminal && capacity;
+
+    bool lifecycle = message->type == SC_IPC_LIFECYCLE;
+
+    if (lifecycle) {
+        message->sequence = machine.sequence + 1;
+    }
+
+    struct sc_machine_frame frame = {0};
+    size_t available = SC_MACHINE_QUEUE_BYTES - machine.queue_bytes -
+                       machine.in_flight_bytes;
+    bool accepted = !machine.closing && !machine.terminal &&
+                    machine.queue_count < SC_MACHINE_QUEUE_ITEMS &&
+                    sc_machine_encode(message, &frame) &&
+                    frame.length <= available;
+
     if (accepted) {
+        if (lifecycle) {
+            machine.sequence = message->sequence;
+        }
+
         size_t tail = (machine.queue_head + machine.queue_count) %
                       SC_MACHINE_QUEUE_ITEMS;
-        machine.queue[tail] = (struct sc_machine_frame) {frame, frame_length};
+        machine.queue[tail] = frame;
         machine.queue_count++;
-        machine.queue_bytes += frame_length;
-        WakeConditionVariable(&machine.queue_changed);
+        machine.queue_bytes += frame.length;
+        SDL_SignalCondition(machine.queue_changed);
     }
-    LeaveCriticalSection(&machine.mutex);
+    SDL_UnlockMutex(machine.mutex);
+
     if (!accepted) {
-        free(frame);
-        sc_machine_fail();
+        free(frame.data);
+
+        if (!optional) {
+            sc_machine_fail();
+        }
     }
+
     return accepted;
 }
 
 /** Only this thread writes framed bytes to the saved protocol stdout. */
-static DWORD WINAPI
+static SC_MACHINE_WORKER
 sc_machine_writer(void *userdata) {
     (void) userdata;
     for (;;) {
-        EnterCriticalSection(&machine.mutex);
+        SDL_LockMutex(machine.mutex);
         while (!machine.queue_count && !machine.closing && !machine.terminal) {
-            SleepConditionVariableCS(&machine.queue_changed, &machine.mutex,
-                                     INFINITE);
+            SDL_WaitCondition(machine.queue_changed, machine.mutex);
         }
         if (!machine.queue_count || machine.terminal) {
-            LeaveCriticalSection(&machine.mutex);
+            SDL_UnlockMutex(machine.mutex);
             return 0;
         }
         struct sc_machine_frame frame = machine.queue[machine.queue_head];
@@ -255,16 +225,15 @@ sc_machine_writer(void *userdata) {
         machine.queue_count--;
         machine.queue_bytes -= frame.length;
         machine.in_flight_bytes = frame.length;
-        machine.write_started = GetTickCount64();
-        LeaveCriticalSection(&machine.mutex);
+        machine.write_deadline = SDL_GetTicks() + SC_MACHINE_WRITE_MS;
+        SDL_UnlockMutex(machine.mutex);
 
         size_t written = 0;
         while (written < frame.length) {
-            DWORD count = 0;
-            DWORD requested = frame.length - written > 65536 ? 65536 :
-                              (DWORD) (frame.length - written);
-            if (!WriteFile(machine.output, frame.data + written, requested,
-                           &count, NULL) || !count) {
+            size_t count = sc_machine_write(frame.data + written,
+                                            frame.length - written);
+
+            if (!count) {
                 free(frame.data);
                 sc_machine_fail();
                 return 1;
@@ -272,90 +241,70 @@ sc_machine_writer(void *userdata) {
             written += count;
         }
         free(frame.data);
-        EnterCriticalSection(&machine.mutex);
-        machine.write_started = 0;
+        SDL_LockMutex(machine.mutex);
+        machine.write_deadline = 0;
         machine.in_flight_bytes = 0;
         if (!machine.handshake_written) {
             machine.handshake_written = true;
-            WakeAllConditionVariable(&machine.queue_changed);
+            SDL_BroadcastCondition(machine.queue_changed);
         }
-        LeaveCriticalSection(&machine.mutex);
+        SDL_UnlockMutex(machine.mutex);
     }
 }
 
 /** An independent guard survives blocked protocol and rendering workers. */
-static DWORD WINAPI
+static SC_MACHINE_WORKER
 sc_machine_guard(void *userdata) {
     (void) userdata;
-    HANDLE watched[] = {machine.shutdown_event, machine.parent};
+    uint64_t parent_deadline = 0;
+
     for (;;) {
-        DWORD result = WaitForMultipleObjects(2, watched, FALSE, 100);
-        if (result == WAIT_OBJECT_0) {
+        enum sc_machine_signal signal = sc_machine_guard_wait(!parent_deadline);
+
+        if (signal == SC_MACHINE_SHUTDOWN) {
             return 0;
         }
-        if (result == WAIT_OBJECT_0 + 1) {
-            InterlockedExchange(&machine.stop_requested, 1);
-            InterlockedCompareExchange(&machine.stop_cause, 3, 0);
-            EnterCriticalSection(&machine.mutex);
-            void (*callback)(void *) = machine.request_stop;
-            void *callback_userdata = machine.stop_userdata;
-            LeaveCriticalSection(&machine.mutex);
-            if (callback) {
-                callback(callback_userdata);
-            }
-            if (WaitForSingleObject(machine.shutdown_event,
-                                    SC_MACHINE_PARENT_STOP_MS) != WAIT_OBJECT_0) {
-                TerminateProcess(GetCurrentProcess(), 3);
-            }
-            return 0;
+
+        if (signal == SC_MACHINE_WAIT_FAILED) {
+            sc_machine_abort(SC_MACHINE_GUARD_FAILED);
         }
-        if (result == WAIT_FAILED) {
-            TerminateProcess(GetCurrentProcess(), 4);
-            return 4;
+
+        if (signal == SC_MACHINE_PARENT_EXIT) {
+            parent_deadline = SDL_GetTicks() + SC_MACHINE_PARENT_STOP_MS;
+            sc_machine_request_stop(SC_MACHINE_STOP_PARENT);
         }
-        ULONGLONG now = GetTickCount64();
-        ULONGLONG writer_started;
-        EnterCriticalSection(&machine.mutex);
-        writer_started = machine.write_started;
-        LeaveCriticalSection(&machine.mutex);
-        if ((!InterlockedCompareExchange(&machine.handshake_complete, 0, 0) &&
-             now > machine.handshake_deadline) ||
-                (writer_started && now - writer_started > SC_MACHINE_WRITE_MS)) {
-            TerminateProcess(GetCurrentProcess(), 5);
-            return 5;
+
+        uint64_t now = SDL_GetTicks();
+
+        if (parent_deadline) {
+            if (now >= parent_deadline) {
+                sc_machine_abort(SC_MACHINE_PARENT_TIMEOUT);
+            }
+            continue;
+        }
+
+        uint64_t write_deadline = atomic_load(&machine.write_deadline);
+
+        if ((!machine.handshake_complete && now >= machine.handshake_deadline) ||
+                (write_deadline && now >= write_deadline)) {
+            sc_machine_abort(SC_MACHINE_IO_TIMEOUT);
         }
     }
 }
 
-/** Validate the parent identity before trusting its PID as an owner. */
-static HANDLE
-sc_machine_open_parent(uint32_t pid, uint64_t created) {
-    HANDLE parent = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
-                                FALSE, pid);
-    if (!parent) {
-        return NULL;
-    }
-    FILETIME creation, exit_time, kernel, user;
-    bool valid = GetProcessTimes(parent, &creation, &exit_time, &kernel, &user);
-    if (!valid) {
-        CloseHandle(parent);
-        return NULL;
-    }
-    uint64_t actual = ((uint64_t) creation.dwHighDateTime << 32) |
-                      creation.dwLowDateTime;
-    if (!created || actual != created ||
-            WaitForSingleObject(parent, 0) != WAIT_TIMEOUT ||
-            !SetHandleInformation(parent, HANDLE_FLAG_INHERIT, 0)) {
-        CloseHandle(parent);
-        return NULL;
-    }
-    return parent;
+static void
+sc_machine_release(void) {
+    SDL_DestroyCondition(machine.queue_changed);
+    SDL_DestroyMutex(machine.stop_publication_mutex);
+    SDL_DestroyMutex(machine.mutex);
+    sc_machine_platform_destroy();
+    memset(&machine, 0, sizeof(machine));
 }
 
 /** Establish exact parent ownership before waiting for protocol bytes. */
 bool
 sc_machine_init(const struct sc_machine_config *config) {
-    if (!config || !protocol_output || !config->session_id ||
+    if (!config || !config->session_id ||
             strlen(config->session_id) != 36 || !config->parent_pid) {
         return false;
     }
@@ -372,69 +321,51 @@ sc_machine_init(const struct sc_machine_config *config) {
     if (!nonzero_guid) {
         return false;
     }
-    memset(&machine, 0, sizeof(machine));
-    wchar_t initial[2];
-    DWORD length = GetEnvironmentVariableW(L"SCRCPY_SEAMLESS_START_MUTED",
-                                           initial, 2);
-    if (!length) {
-        if (GetLastError() != ERROR_ENVVAR_NOT_FOUND) {
-            return false;
-        }
-    } else if (length != 1 || initial[0] != L'1' || !config->audio_playback) {
+
+    bool start_muted;
+
+    if (!sc_machine_platform_init(config, &start_muted)) {
         return false;
     }
-    atomic_init(&machine.muted, length == 1);
+
+    atomic_init(&machine.muted, start_muted);
+    atomic_init(&machine.terminal, false);
+    atomic_init(&machine.stop_cause, SC_MACHINE_STOP_NONE);
+    atomic_init(&machine.handshake_complete, false);
+    atomic_init(&machine.write_deadline, 0);
     machine.audio_playback = config->audio_playback;
-    machine.output = protocol_output;
-    machine.input = GetStdHandle(STD_INPUT_HANDLE);
-    machine.parent = sc_machine_open_parent(config->parent_pid,
-                                             config->parent_created);
-    if (!machine.parent) {
-        return false;
-    }
     strcpy(machine.session_id, config->session_id);
-    if (!QueryPerformanceFrequency(&machine.frequency) ||
-            machine.frequency.QuadPart <= 0) {
-        CloseHandle(machine.parent);
+    machine.mutex = SDL_CreateMutex();
+    machine.stop_publication_mutex = SDL_CreateMutex();
+    machine.queue_changed = SDL_CreateCondition();
+
+    if (!machine.mutex || !machine.stop_publication_mutex ||
+            !machine.queue_changed) {
+        sc_machine_release();
         return false;
     }
-    machine.process_started = machine_process_started;
-    InitializeCriticalSection(&machine.mutex);
-    InitializeCriticalSection(&machine.stop_publication_mutex);
-    InitializeConditionVariable(&machine.queue_changed);
-    machine.shutdown_event = CreateEventW(NULL, TRUE, FALSE, NULL);
-    if (!machine.shutdown_event) {
-        CloseHandle(machine.parent);
-        DeleteCriticalSection(&machine.mutex);
-        DeleteCriticalSection(&machine.stop_publication_mutex);
+
+    machine.handshake_deadline = SDL_GetTicks() + SC_MACHINE_HANDSHAKE_MS;
+    machine.writer_thread =
+        sc_machine_start_worker(sc_machine_writer, "ipc-writer");
+
+    if (!machine.writer_thread) {
+        sc_machine_release();
         return false;
     }
-    machine.handshake_deadline = GetTickCount64() + SC_MACHINE_HANDSHAKE_MS;
-    machine.writer_thread = CreateThread(NULL, 0, sc_machine_writer,
-                                         NULL, 0, NULL);
-    if (machine.writer_thread) {
-        machine.guard_thread = CreateThread(NULL, 0, sc_machine_guard,
-                                            NULL, 0, NULL);
-    }
-    if (!machine.writer_thread || !machine.guard_thread) {
-        EnterCriticalSection(&machine.mutex);
+
+    machine.guard_thread = sc_machine_start_worker(sc_machine_guard, "ipc-guard");
+
+    if (!machine.guard_thread) {
+        SDL_LockMutex(machine.mutex);
         machine.closing = true;
-        WakeAllConditionVariable(&machine.queue_changed);
-        LeaveCriticalSection(&machine.mutex);
-        if (machine.writer_thread) {
-            if (WaitForSingleObject(machine.writer_thread,
-                                    SC_MACHINE_JOIN_MS) != WAIT_OBJECT_0) {
-                TerminateProcess(GetCurrentProcess(), 7);
-                abort();
-            }
-            CloseHandle(machine.writer_thread);
-        }
-        CloseHandle(machine.shutdown_event);
-        CloseHandle(machine.parent);
-        DeleteCriticalSection(&machine.mutex);
-        DeleteCriticalSection(&machine.stop_publication_mutex);
+        SDL_BroadcastCondition(machine.queue_changed);
+        SDL_UnlockMutex(machine.mutex);
+        sc_machine_join_worker(machine.writer_thread, false);
+        sc_machine_release();
         return false;
     }
+
     machine.initialized = true;
     return true;
 }
@@ -444,19 +375,24 @@ bool
 sc_machine_handshake(void) {
     struct sc_ipc_message hello;
     struct sc_ipc_message result;
-    if (!machine.initialized || !sc_machine_read_message(&hello) ||
+    if (!machine.initialized) {
+        return false;
+    }
+
+    if (!sc_machine_read_message(&hello) ||
             sc_ipc_hello_evaluate(&hello, &result) != SC_IPC_JSON_OK ||
-            !sc_machine_queue_message(&result)) {
+            !sc_machine_queue_message(&result, false)) {
         sc_machine_fail();
         return false;
     }
-    EnterCriticalSection(&machine.mutex);
+    SDL_LockMutex(machine.mutex);
     while (!machine.handshake_written && !machine.terminal &&
-            GetTickCount64() < machine.handshake_deadline) {
-        SleepConditionVariableCS(&machine.queue_changed, &machine.mutex, 100);
+            SDL_GetTicks() < machine.handshake_deadline) {
+        SDL_WaitConditionTimeout(machine.queue_changed, machine.mutex,
+                                 SC_MACHINE_GUARD_POLL_MS);
     }
     bool delivered = machine.handshake_written && !machine.terminal;
-    LeaveCriticalSection(&machine.mutex);
+    SDL_UnlockMutex(machine.mutex);
     if (!delivered) {
         sc_machine_fail();
         return false;
@@ -477,7 +413,7 @@ sc_machine_handshake(void) {
             !machine.audio_mute_negotiated) {
         return false;
     }
-    InterlockedExchange(&machine.handshake_complete, 1);
+    atomic_store(&machine.handshake_complete, true);
     return true;
 }
 
@@ -491,7 +427,7 @@ sc_machine_send_result(const struct sc_ipc_message *command,
     strcpy(result.session_id, machine.session_id);
     strcpy(result.command, command->command);
     strcpy(result.status, status);
-    return sc_machine_queue_message(&result);
+    return sc_machine_queue_message(&result, false);
 }
 
 struct sc_machine_focus_request {
@@ -507,18 +443,18 @@ sc_machine_focus_on_main(void *userdata) {
         status = SDL_RaiseWindow(machine.window) ? "applied" : "failed";
     }
     sc_machine_send_result(&focus->command, status);
-    EnterCriticalSection(&machine.mutex);
+    SDL_LockMutex(machine.mutex);
     machine.focus_pending--;
-    LeaveCriticalSection(&machine.mutex);
+    SDL_UnlockMutex(machine.mutex);
     free(focus);
 }
 
 /** Handle negotiated commands in strictly increasing request order. */
 static bool
 sc_machine_dispatch(const struct sc_ipc_message *command) {
-    EnterCriticalSection(&machine.mutex);
+    SDL_LockMutex(machine.mutex);
     bool commands_closing = machine.commands_closing;
-    LeaveCriticalSection(&machine.mutex);
+    SDL_UnlockMutex(machine.mutex);
     if (commands_closing) {
         return false;
     }
@@ -530,21 +466,13 @@ sc_machine_dispatch(const struct sc_ipc_message *command) {
     machine.max_request_id = command->request_id;
     if (!strcmp(command->command, "Stop")) {
         // SessionStopped cannot overtake the correlated acceptance frame.
-        EnterCriticalSection(&machine.stop_publication_mutex);
-        InterlockedExchange(&machine.stop_requested, 1);
-        InterlockedCompareExchange(&machine.stop_cause, 1, 0);
-        EnterCriticalSection(&machine.mutex);
-        void (*callback)(void *) = machine.request_stop;
-        void *userdata = machine.stop_userdata;
-        LeaveCriticalSection(&machine.mutex);
-        if (callback) {
-            callback(userdata);
-        }
+        SDL_LockMutex(machine.stop_publication_mutex);
+        sc_machine_request_stop(SC_MACHINE_STOP_COMMAND);
         bool accepted = sc_machine_send_result(command, "accepted");
-        LeaveCriticalSection(&machine.stop_publication_mutex);
+        SDL_UnlockMutex(machine.stop_publication_mutex);
         return accepted;
     }
-    if (machine.stop_requested) {
+    if (sc_machine_stop_requested()) {
         return sc_machine_send_result(command, "invalidState");
     }
     bool mute = !strcmp(command->command, "MuteAudio");
@@ -566,20 +494,20 @@ sc_machine_dispatch(const struct sc_ipc_message *command) {
         return sc_machine_send_result(command, "failed");
     }
     focus->command = *command;
-    EnterCriticalSection(&machine.mutex);
+    SDL_LockMutex(machine.mutex);
     bool capacity = machine.focus_pending < SC_MACHINE_QUEUE_ITEMS;
     if (capacity) {
         machine.focus_pending++;
     }
-    LeaveCriticalSection(&machine.mutex);
+    SDL_UnlockMutex(machine.mutex);
     if (!capacity) {
         free(focus);
         return sc_machine_send_result(command, "failed");
     }
     if (!SDL_RunOnMainThread(sc_machine_focus_on_main, focus, false)) {
-        EnterCriticalSection(&machine.mutex);
+        SDL_LockMutex(machine.mutex);
         machine.focus_pending--;
-        LeaveCriticalSection(&machine.mutex);
+        SDL_UnlockMutex(machine.mutex);
         free(focus);
         return sc_machine_send_result(command, "failed");
     }
@@ -587,7 +515,7 @@ sc_machine_dispatch(const struct sc_ipc_message *command) {
 }
 
 /** A protocol error or pipe EOF is terminal and requests exact-session stop. */
-static DWORD WINAPI
+static SC_MACHINE_WORKER
 sc_machine_reader(void *userdata) {
     (void) userdata;
     for (;;) {
@@ -595,9 +523,9 @@ sc_machine_reader(void *userdata) {
         bool valid = sc_machine_read_message(&message) &&
                      sc_machine_dispatch(&message);
         if (!valid) {
-            EnterCriticalSection(&machine.mutex);
+            SDL_LockMutex(machine.mutex);
             bool closing = machine.commands_closing || machine.closing;
-            LeaveCriticalSection(&machine.mutex);
+            SDL_UnlockMutex(machine.mutex);
             if (closing) {
                 return 0;
             }
@@ -610,17 +538,24 @@ sc_machine_reader(void *userdata) {
 /** Start command dispatch only after the accepted handshake. */
 bool
 sc_machine_start(void (*request_stop)(void *), void *userdata) {
-    if (!InterlockedCompareExchange(&machine.handshake_complete, 0, 0) ||
-            machine.reader_thread) {
+    if (!machine.handshake_complete || machine.reader_thread) {
         return false;
     }
+
     // Published before the reader starts; the guard may already be active.
-    EnterCriticalSection(&machine.mutex);
+    SDL_LockMutex(machine.mutex);
+
+    if (sc_machine_stop_requested()) {
+        SDL_UnlockMutex(machine.mutex);
+        return false;
+    }
+
     machine.request_stop = request_stop;
     machine.stop_userdata = userdata;
-    LeaveCriticalSection(&machine.mutex);
-    machine.reader_thread = CreateThread(NULL, 0, sc_machine_reader,
-                                         NULL, 0, NULL);
+    SDL_UnlockMutex(machine.mutex);
+
+    machine.reader_thread =
+        sc_machine_start_worker(sc_machine_reader, "ipc-reader");
     return machine.reader_thread != NULL;
 }
 
@@ -634,8 +569,7 @@ sc_machine_audio_mute_flag(void) {
 /** Machine route stays opt-in; legacy calls remain unchanged. */
 bool
 sc_machine_is_active(void) {
-    return machine.initialized &&
-           InterlockedCompareExchange(&machine.handshake_complete, 0, 0);
+    return machine.initialized && machine.handshake_complete;
 }
 
 /** Main-thread attempt identity changes only when a new worker is launched. */
@@ -671,30 +605,12 @@ sc_machine_set_window(SDL_Window *window) {
     machine.window = window;
 }
 
-/** Format one real process-relative timestamp and a UTC millisecond timestamp. */
-static void
-sc_machine_timestamp(char utc[25], uint64_t *elapsed_us) {
-    SYSTEMTIME now;
-    GetSystemTime(&now);
-    snprintf(utc, 25, "%04u-%02u-%02uT%02u:%02u:%02u.%03uZ",
-             now.wYear % 10000u, now.wMonth % 100u, now.wDay % 100u,
-             now.wHour % 100u, now.wMinute % 100u, now.wSecond % 100u,
-             now.wMilliseconds % 1000u);
-    LARGE_INTEGER counter;
-    QueryPerformanceCounter(&counter);
-    uint64_t elapsed = counter.QuadPart - machine.process_started.QuadPart;
-    *elapsed_us = elapsed / machine.frequency.QuadPart * 1000000u +
-        (elapsed % machine.frequency.QuadPart) * 1000000u /
-        machine.frequency.QuadPart;
-}
-
-/** Assign sequence and enqueue under one lock so publication order is stable. */
 static bool
 sc_machine_emit_lifecycle_internal(const char *event_type, const char *subsystem,
                                    const char *attempt_id, const char *reason,
                                    const char *error,
                                    const struct sc_ipc_generation_metrics *metrics) {
-    if (!InterlockedCompareExchange(&machine.handshake_complete, 0, 0) ||
+    if (!machine.handshake_complete ||
             !event_type || !subsystem ||
             !reason || !error) {
         return false;
@@ -714,53 +630,26 @@ sc_machine_emit_lifecycle_internal(const char *event_type, const char *subsystem
     if (metrics) {
         message.generation_metrics = *metrics;
     }
-    sc_machine_timestamp(message.utc, &message.monotonic_microseconds);
-    bool session_stopped = !strcmp(event_type, "SessionStopped");
-    if (session_stopped) {
-        EnterCriticalSection(&machine.stop_publication_mutex);
-    }
-    EnterCriticalSection(&machine.mutex);
-    // Evidence never waits for a busy writer or competes for a queued slot.
-    if (metrics && (machine.closing || machine.terminal ||
-                    machine.queue_count || machine.in_flight_bytes)) {
-        LeaveCriticalSection(&machine.mutex);
-        return false;
-    }
-    message.sequence = machine.sequence + 1;
-    // Sequencing and encoding are serialized with the queue owner.
-    uint8_t *payload = NULL;
-    size_t payload_length = 0;
-    bool encoded = sc_ipc_json_encode(&message, &payload,
-                                      &payload_length) == SC_IPC_JSON_OK;
-    uint8_t *frame = NULL;
-    size_t frame_length = 0;
-    bool framed = encoded &&
-        sc_ipc_frame_encode(payload, payload_length, &frame,
-                            &frame_length) == SC_IPC_FRAME_READY;
-    free(payload);
-    bool capacity = framed && machine.queue_count < SC_MACHINE_QUEUE_ITEMS &&
-                    frame_length <= SC_MACHINE_QUEUE_BYTES -
-                                    machine.queue_bytes - machine.in_flight_bytes;
-    bool accepted = !machine.closing && !machine.terminal && capacity;
-    if (accepted) {
-        machine.sequence = message.sequence;
-        size_t tail = (machine.queue_head + machine.queue_count) %
-                      SC_MACHINE_QUEUE_ITEMS;
-        machine.queue[tail] = (struct sc_machine_frame) {frame, frame_length};
-        machine.queue_count++;
-        machine.queue_bytes += frame_length;
-        WakeConditionVariable(&machine.queue_changed);
-    }
-    LeaveCriticalSection(&machine.mutex);
-    if (session_stopped) {
-        LeaveCriticalSection(&machine.stop_publication_mutex);
-    }
-    if (!accepted) {
-        free(frame);
+
+    if (!sc_machine_timestamp(message.utc, &message.monotonic_microseconds)) {
         if (!metrics) {
             sc_machine_fail();
         }
+        return false;
     }
+
+    bool session_stopped = !strcmp(event_type, "SessionStopped");
+
+    if (session_stopped) {
+        SDL_LockMutex(machine.stop_publication_mutex);
+    }
+
+    bool accepted = sc_machine_queue_message(&message, metrics != NULL);
+
+    if (session_stopped) {
+        SDL_UnlockMutex(machine.stop_publication_mutex);
+    }
+
     return accepted;
 }
 
@@ -780,56 +669,28 @@ sc_machine_emit_generation_metrics(const char attempt_id[37],
         return;
     }
 
-    PROCESS_MEMORY_COUNTERS_EX counters = {.cb = sizeof(counters)};
-    if (GetProcessMemoryInfo(GetCurrentProcess(),
-                             (PROCESS_MEMORY_COUNTERS *) &counters,
-                             sizeof(counters))) {
-        sc_ipc_generation_metrics_set(metrics, SC_IPC_METRIC_WORKING_SET_BYTES,
-                                      counters.WorkingSetSize);
-        sc_ipc_generation_metrics_set(metrics, SC_IPC_METRIC_PRIVATE_BYTES,
-                                      counters.PrivateUsage);
-    }
-
+    sc_machine_process_metrics(metrics);
     sc_machine_emit_lifecycle_internal("GenerationRetired", "native", attempt_id,
                                        "none", "none", metrics);
 }
 
-/** Use Windows' UUID generator for per-attempt identity. */
-bool
-sc_machine_new_attempt_id(char attempt_id[37]) {
-    UUID uuid;
-    RPC_STATUS status = UuidCreate(&uuid);
-    if (status != RPC_S_OK && status != RPC_S_UUID_LOCAL_ONLY) {
-        return false;
-    }
-    snprintf(attempt_id, 37,
-             "%08" PRIx32 "-%04" PRIx16 "-%04" PRIx16 "-%04" PRIx16
-             "-%02" PRIx8 "%02" PRIx8 "%02" PRIx8 "%02" PRIx8
-             "%02" PRIx8 "%02" PRIx8,
-             (uint32_t) uuid.Data1, (uint16_t) uuid.Data2,
-             (uint16_t) uuid.Data3,
-             (uint16_t) (((uint16_t) uuid.Data4[0] << 8) | uuid.Data4[1]),
-             uuid.Data4[2], uuid.Data4[3], uuid.Data4[4], uuid.Data4[5],
-             uuid.Data4[6], uuid.Data4[7]);
-    return true;
-}
-
-/** Stop is sticky from a command, channel failure or parent death. */
 bool
 sc_machine_stop_requested(void) {
-    return InterlockedCompareExchange(&machine.stop_requested, 0, 0) != 0;
+    return atomic_load(&machine.stop_cause) != SC_MACHINE_STOP_NONE;
 }
 
-/** Distinguish user Stop from pipe failure and abnormal parent death. */
 const char *
 sc_machine_stop_reason(void) {
-    LONG cause = InterlockedCompareExchange(&machine.stop_cause, 0, 0);
-    if (cause == 1) {
+    enum sc_machine_stop_cause cause = atomic_load(&machine.stop_cause);
+
+    if (cause == SC_MACHINE_STOP_COMMAND) {
         return "userStop";
     }
-    if (cause == 2) {
+
+    if (cause == SC_MACHINE_STOP_PROTOCOL) {
         return "protocolError";
     }
+
     return "unknown";
 }
 
@@ -839,34 +700,22 @@ sc_machine_close_commands(void) {
     if (!machine.initialized || !machine.reader_thread) {
         return;
     }
-    EnterCriticalSection(&machine.mutex);
+    SDL_LockMutex(machine.mutex);
     machine.commands_closing = true;
-    LeaveCriticalSection(&machine.mutex);
-    ULONGLONG deadline = GetTickCount64() + SC_MACHINE_JOIN_MS;
-    for (;;) {
-        // Repeat cancellation until the worker has observed its closing flag;
-        // an I/O may begin in the interval around the first cancellation.
-        CancelSynchronousIo(machine.reader_thread);
-        if (WaitForSingleObject(machine.reader_thread, 100) == WAIT_OBJECT_0) {
-            break;
-        }
-        if (GetTickCount64() >= deadline) {
-            TerminateProcess(GetCurrentProcess(), 6);
-        }
-    }
-    CloseHandle(machine.reader_thread);
+    SDL_UnlockMutex(machine.mutex);
+    sc_machine_join_worker(machine.reader_thread, true);
     machine.reader_thread = NULL;
     // SDL runs pending Focus callbacks on this same main thread.
-    ULONGLONG focus_deadline = GetTickCount64() + 1000u;
+    uint64_t focus_deadline = SDL_GetTicks() + SC_MACHINE_FOCUS_MS;
     for (;;) {
-        EnterCriticalSection(&machine.mutex);
+        SDL_LockMutex(machine.mutex);
         size_t pending = machine.focus_pending;
-        LeaveCriticalSection(&machine.mutex);
+        SDL_UnlockMutex(machine.mutex);
         if (!pending) {
             break;
         }
-        if (GetTickCount64() >= focus_deadline) {
-            TerminateProcess(GetCurrentProcess(), 8);
+        if (SDL_GetTicks() >= focus_deadline) {
+            sc_machine_abort(SC_MACHINE_FOCUS_TIMEOUT);
         }
         SDL_PumpEvents();
     }
@@ -879,35 +728,17 @@ sc_machine_destroy(void) {
         return;
     }
     sc_machine_close_commands();
-    EnterCriticalSection(&machine.mutex);
+    SDL_LockMutex(machine.mutex);
     machine.closing = true;
-    WakeAllConditionVariable(&machine.queue_changed);
-    LeaveCriticalSection(&machine.mutex);
-    if (WaitForSingleObject(machine.writer_thread,
-                            SC_MACHINE_JOIN_MS) != WAIT_OBJECT_0) {
-        CancelSynchronousIo(machine.writer_thread);
-        TerminateProcess(GetCurrentProcess(), 7);
-        abort();
-    }
-    SetEvent(machine.shutdown_event);
-    if (WaitForSingleObject(machine.guard_thread,
-                            SC_MACHINE_JOIN_MS) != WAIT_OBJECT_0) {
-        TerminateProcess(GetCurrentProcess(), 7);
-        abort();
-    }
-    CloseHandle(machine.writer_thread);
-    CloseHandle(machine.guard_thread);
-    CloseHandle(machine.shutdown_event);
-    CloseHandle(machine.parent);
-    CloseHandle(machine.output);
+    SDL_BroadcastCondition(machine.queue_changed);
+    SDL_UnlockMutex(machine.mutex);
+    sc_machine_join_worker(machine.writer_thread, false);
+    sc_machine_signal_shutdown();
+    sc_machine_join_worker(machine.guard_thread, false);
+
     for (size_t index = 0; index < machine.queue_count; ++index) {
         size_t slot = (machine.queue_head + index) % SC_MACHINE_QUEUE_ITEMS;
         free(machine.queue[slot].data);
     }
-    DeleteCriticalSection(&machine.mutex);
-    DeleteCriticalSection(&machine.stop_publication_mutex);
-    memset(&machine, 0, sizeof(machine));
-    protocol_output = NULL;
+    sc_machine_release();
 }
-
-#endif

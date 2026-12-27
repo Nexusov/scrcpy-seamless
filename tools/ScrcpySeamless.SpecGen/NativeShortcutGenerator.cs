@@ -73,8 +73,8 @@ internal static class NativeShortcutGenerator
         {
             string name = NativeName(entry.Id);
             string context = entry.Context == "all" ? "ANY" : entry.Context.ToUpperInvariant();
-            string first = JsonSerializer.Serialize(entry.Gestures[0]);
-            string second = entry.Gestures.Count == 2 ? JsonSerializer.Serialize(entry.Gestures[1]) : "NULL";
+            string first = OutputGenerator.CQuote(entry.Gestures[0]);
+            string second = entry.Gestures.Count == 2 ? OutputGenerator.CQuote(entry.Gestures[1]) : "NULL";
             native.AppendLine($"SC_SHORTCUT_ACTION({name}, \"{entry.Id}\", SC_SHORTCUT_CONTEXT_{context}, {entry.Tap}, {first}, {second})");
             string managedContext = entry.Context == "all" ? "Any" : char.ToUpperInvariant(entry.Context[0]) + entry.Context[1..];
             string gestures = string.Join(", ", entry.Gestures.Select(gesture => JsonSerializer.Serialize(gesture)));

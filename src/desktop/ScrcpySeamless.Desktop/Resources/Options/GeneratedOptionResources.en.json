@@ -55,7 +55,7 @@
   "options.capture-orientation.argument": "value",
   "options.capture-orientation.description": "Set the capture video orientation.\nPossible values are 0, 90, 180, 270, flip0, flip90, flip180 and flip270, possibly prefixed by '@'.\nThe number represents the clockwise rotation in degrees; the flip\" keyword applies a horizontal flip before the rotation.\nIf a leading '@' is passed (@90) for display capture, then the rotation is locked, and is relative to the natural device orientation.\nIf '@' is passed alone, then the rotation is locked to the initial device orientation.\nDefault is 0.",
   "options.capture-orientation.label": "Capture orientation",
-  "options.clipboard-sync-on-copy.description": "Automatically send newly copied PC text to Android during a controllable mirror session on Windows, even while the mirror is unfocused. Enabled by default in Seamless Desktop. This can share sensitive text with connected devices. Disabled by --no-clipboard-autosync.",
+  "options.clipboard-sync-on-copy.description": "Automatically send newly copied PC text to Android during a controllable mirror session on Windows or Linux with X11. On native Wayland, use Ctrl+V to paste. Enabled by default in Seamless Desktop. This can share sensitive text with connected devices. Disabled by --no-clipboard-autosync.",
   "options.clipboard-sync-on-copy.label": "Sync clipboard when copying on PC",
   "options.crop.argument": "width:height:x:y",
   "options.crop.description": "Crop the device screen on the server.\nThe values are expressed in the device natural orientation (typically, portrait for a phone, landscape for a tablet).",
