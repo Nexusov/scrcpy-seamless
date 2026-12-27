@@ -4,6 +4,16 @@ The original Genymobile scrcpy copyright notices and [Apache-2.0 license](LICENS
 are retained. See the [current upstream baseline](docs/upstream/BASELINE.md) and
 [change history](docs/CHANGES.md).
 
+## Linux x64 runtime
+
+Linux ships the same scrcpy fork, yyjson and Android server under the terms
+listed below. [The build](docs/development/linux-packaging.md) uses upstream
+SDL 3.4.22 and FFmpeg 9.1 shared libraries built from source, with dav1d 1.5.5
+in FFmpeg. zlib comes from the distribution. The archive includes the Linux
+Platform-Tools 37.0.4 notice, the native licenses, the .NET runtime notices
+and available NuGet license files. See the Desktop dependency graph in
+`ScrcpySeamless.Desktop.deps.json` in the archive.
+
 ## Current 2.0 Windows x64 runtime
 
 | Component | Version | License / notices |
@@ -53,7 +63,7 @@ for explicitly activated Desktop-owned machine sessions.
 
 | Component | Version | License / notices |
 | --- | --- | --- |
-| [YamlDotNet](https://github.com/aaubry/YamlDotNet), used only by the .NET option specification generator | 18.1.0 | MIT, [`licenses/YamlDotNet-LICENSE.txt`](licenses/YamlDotNet-LICENSE.txt) |
+| [YamlDotNet](https://github.com/aaubry/YamlDotNet), used only by the .NET option specification generator | 18.1.2 | MIT, [`licenses/YamlDotNet-LICENSE.txt`](licenses/YamlDotNet-LICENSE.txt) |
 
 The option specification imports static native CLI help from Genymobile/scrcpy
 [v4.0](https://github.com/Genymobile/scrcpy/tree/v4.0) (tag [`9c0c299ea2628d858012f66371eb2fc70988ba07`](https://api.github.com/repos/Genymobile/scrcpy/git/tags/9c0c299ea2628d858012f66371eb2fc70988ba07)) under Apache-2.0.
