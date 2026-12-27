@@ -156,6 +156,14 @@ If a code change is required after RC:
 Stable 2.0.0 should be the accepted RC source state except for release metadata
 changes that do not alter product behavior.
 
+## Dual-platform releases
+
+For 2.1, take the Windows ZIP and Linux tarball from the same successful
+`main` workflow and verify their separate SHA-256 files, attestations and
+embedded source revision. Upload both archives and checksums plus matching
+dependency sources and their checksum to one draft. Linux links to Releases
+for manual updates. Follow [Linux packaging](linux-packaging.md).
+
 ## Supply-chain integrity
 
 The in-app portable installer recognizes the exact asset name

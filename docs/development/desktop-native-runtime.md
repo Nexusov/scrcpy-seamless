@@ -23,8 +23,7 @@ syntax and meaning. Phase 6B provides the owned process route; Phase 6C selects
 explicit DEV bundle advertises a compatible machine contract and passes the
 existing source/hash validation. A hash-valid older bundle without that claim
 is incompatible with this route, not an implicit legacy fallback. Preview and
-settings-only startup do not launch native. The machine route is Windows x64
-only at this stage. Synthetic process tests do not establish Android video,
+settings-only startup do not launch native. The machine route supports Windows and Linux x64. Synthetic process tests do not establish Android video,
 control or audible output behavior.
 
 The production executable has no private launcher Stop event or environment
@@ -58,10 +57,18 @@ handshake on Mirror, and a failed handshake never starts a legacy child.
 `NativeStartRequest` with absolute native, server and ADB paths, an explicit
 working directory, redirected binary stdin/stdout and independent stderr.
 Arguments select machine mode and provide the captured session GUID, parent
-PID and the parent's creation FILETIME. The native process validates this
-metadata, opens a non-inheritable handle to that exact parent process and
-installs its parent-death watcher before any ADB or media work. A missing,
-already exited or differently created parent fails closed.
+PID and the parent's creation identity. Windows uses FILETIME and a
+non-inheritable process handle. Linux passes field 22 from `/proc/self/stat`
+in kernel ticks, checks the direct parent before and after opening a pidfd
+and compares the start ticks against the parent's proc entry. The watcher
+starts before ADB or media work. Missing proc access, unavailable pidfd support
+or a stale parent identity blocks launch.
+
+The Linux adapter duplicates protocol pipes with close-on-exec, isolates
+stdio, observes command shutdown through eventfd and polls the pidfd. The
+shared writer guard bounds stalled writes. Linux reports resident pages as
+working set and leaves private bytes unspecified. Focus remains best effort.
+See [Linux packaging](linux-packaging.md) for runtime and test boundaries.
 
 The native machine mode reserves stdout for complete framed messages. Human
 diagnostics and subprocess output go to stderr or another safe destination;

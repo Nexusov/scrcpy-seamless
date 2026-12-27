@@ -1,10 +1,10 @@
 # scrcpy Seamless
 
-Mirror and control your Android phone from Windows. Unplug the USB cable and
+Mirror and control your Android phone from Windows or Linux. Unplug the USB cable and
 the mirror can reconnect over Wi-Fi in the same window. Plug it back in and
 the app switches back to USB once the connection is stable
 
-**[Download for Windows x64](https://github.com/Nexusov/scrcpy-seamless/releases)** · [Discussions](https://github.com/Nexusov/scrcpy-seamless/discussions) · [New issue](https://github.com/Nexusov/scrcpy-seamless/issues/new/choose) · [Report a bug][bug-report] · [Build from source](docs/development/portable-packaging.md)
+**[Download for Windows and Linux](https://github.com/Nexusov/scrcpy-seamless/releases/latest)** · [Discussions](https://github.com/Nexusov/scrcpy-seamless/discussions) · [New issue](https://github.com/Nexusov/scrcpy-seamless/issues/new/choose) · [Report a bug][bug-report] · [Build from source](docs/BUILD.md)
 
 [bug-report]: https://github.com/Nexusov/scrcpy-seamless/issues/new?template=bug_report.yml
 
@@ -24,21 +24,33 @@ the app switches back to USB once the connection is stable
 - **Save each phone in a profile.** Pair by QR code or six-digit code, then choose USB, Wi-Fi or automatic switching
 - **Mirror one app or the whole screen.** Pick a favorite app and a preset for this session without changing your saved settings
 - **Control what you hear.** Mute playback on the PC while keeping the recording's audio. On Android 13 and later, you can request sound from one app
-- **Capture a moment from the toolbar.** Start an MP4 recording mid-session, save a screenshot or make a short GIF
-- **View several phones in a grid.** Click a preview in **Sessions** to bring that mirror forward
-- **Share text with your phone.** With **Sync on copy** enabled, text you copy on Windows goes to every phone you're controlling
+- **Capture a moment from the Windows toolbar.** Start an MP4 recording mid-session, save a screenshot or make a short GIF
+- **Control several phones.** Pick a window in **Sessions**. Windows also shows live previews
+- **Share text with your phone.** With **Sync on copy** enabled, new text you copy on Windows or X11 can reach every phone you're controlling
 - **Customize the interface.** Choose colors, edit shortcuts and download just the language you need
 
 ## Requirements
 
 - **Windows x64** — Windows 11 or Windows 10 (build 19041 or newer)
+- **Linux x64** — Ubuntu 24.04 is the build and test environment. Use an X11 session or enable XWayland. Other distributions with compatible system libraries may work
 - **Android** — Android 5.0 or later for USB mirroring. Wireless debugging and audio forwarding require Android 11 or later
 
 ## Download and run
 
-1. Open [Releases](https://github.com/Nexusov/scrcpy-seamless/releases) and download the ZIP ending in **`-win-x64.zip`**
-2. Extract the **whole ZIP** to a new folder you can write to
-3. Open **`ScrcpySeamless.Desktop.exe`** in that folder
+Choose your archive under **Assets** on the [latest release](https://github.com/Nexusov/scrcpy-seamless/releases/latest)
+
+**Windows** — Extract the whole **`-win-x64.zip`** to a new folder you can write to.
+Open **`ScrcpySeamless.Desktop.exe`** in that folder
+
+**Linux** — Extract the **`-linux-x64.tar.gz`** with your archive manager.
+Open a terminal in the extracted folder and run
+
+```sh
+./ScrcpySeamless.Desktop
+```
+
+Run it as your usual user. If USB discovery fails, check your distribution's Android
+[USB permissions](https://developer.android.com/studio/run/device). Ubuntu provides the udev rules in `android-sdk-platform-tools-common`
 
 The app is portable. ADB and the .NET runtime are included. You don't need
 root or a companion app on your phone
@@ -98,6 +110,10 @@ Choose **USB only** if you want unplugging the cable to end the stream
 
 ## Session controls
 
+On Linux, use the app window for audio and session controls. The floating
+mirror toolbar, live grid previews and clipboard image OCR are Windows features.
+If your mirror uses native Wayland, press **Ctrl+V** to paste text manually
+
 - **Audio** mutes or restores playback on this PC. It leaves the phone volume
   and recording audio alone. If you disabled audio capture in Settings, enable
   it before starting a new session
@@ -137,10 +153,10 @@ Some apps block capture
 ## Updates and local data
 
 The app checks for updates at startup. You can also use **Settings → Updates
-→ Check for updates**. When an automatic update is available, choose
-**Update available → Install and restart app**
+→ Check for updates**. On Windows, choose **Update available → Install and
+restart app**. On Linux, **Update available** opens the download page
 
-To update manually, close the app and extract the new ZIP to a fresh folder.
+To update manually, close the app and extract the new archive to a fresh folder.
 Copy the entire **`data/`** folder next to the new executable. It contains
 your profiles, settings, colors and downloaded languages. Keep the old copy
 until you've checked the new one

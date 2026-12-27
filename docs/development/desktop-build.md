@@ -79,14 +79,14 @@ Avalonia.Headless.XUnit 12.1.3, test discovery failed with a
 3.2.2 passes. Upgrade the headless adapter and xUnit together only after a
 real compatibility check.
 
-The Desktop project declares the `win-x64` runtime identifier, so the locked
-restore above prepares a self-contained Windows publish graph. Build a
+The Desktop project declares both Windows and Linux publish graphs.
+Use [Linux packaging](linux-packaging.md) for the Linux build. Build a
 reviewable Phase 5B DEV application from a committed source state with:
 
 ```powershell
 $sourceSha = (git rev-parse --short=8 HEAD).Trim()
 $developmentDirectory = "./dist/dev/scrcpy-seamless-desktop-p05b-g$sourceSha"
-& $sdk publish ./src/desktop/ScrcpySeamless.Desktop/ScrcpySeamless.Desktop.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output $developmentDirectory
+& $sdk publish ./src/desktop/ScrcpySeamless.Desktop/ScrcpySeamless.Desktop.csproj --configuration Release --framework net10.0-windows10.0.19041.0 --runtime win-x64 --self-contained true --no-restore --output $developmentDirectory
 & "$developmentDirectory/ScrcpySeamless.Desktop.exe" --preview --scenario=fallback
 ```
 

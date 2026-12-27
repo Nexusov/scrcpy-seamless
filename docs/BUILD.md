@@ -1,4 +1,8 @@
-# Building for Windows x64
+# Building scrcpy Seamless
+
+For Linux x64, follow [Build and test on Ubuntu](development/linux-packaging.md).
+
+## Windows x64
 
 For the 2.0 product archive and source-build requirements, see the
 [Windows x64 portable package guide](development/portable-packaging.md).

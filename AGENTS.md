@@ -13,9 +13,10 @@ not the project encyclopedia. Detailed rules live under `docs/`.
 
 scrcpy Seamless is an independent Apache-2.0 open-source project derived from
 Genymobile/scrcpy. The published 1.x launcher uses PowerShell/WinForms
-and a modified scrcpy 4.0 client. The Windows x64 Desktop 2.0 candidate uses
+and a modified scrcpy 4.0 client. The Windows and Linux x64 apps use
 .NET/Avalonia, a native machine host and a paired Android server derived
-from scrcpy 5.1. See docs/development/portable-packaging.md for staging.
+from scrcpy 5.1. See docs/development/portable-packaging.md and
+docs/development/linux-packaging.md for staging.
 
 The product name is **scrcpy Seamless**. Do not rename it without an explicit
 product decision.
@@ -128,8 +129,8 @@ The accepted high-level direction is:
 - Reconnection/transport switching becomes a first-class subsystem.
 - Canonical option metadata replaces duplicated option catalogues.
 - The project remains a monorepo.
-- The 2.0 release remains Windows x64, while Core/Application code should not
-  acquire unnecessary Win32 dependencies.
+- Keep Windows and Linux x64 archives separate. Keep platform-specific process
+  and activation code out of Core.
 - The native mirror remains a separate window in 2.0; embedded rendering is a
   future direction, not a 2.0 requirement.
 
