@@ -14,7 +14,7 @@ public sealed class MachineNativePressureTests
     private static readonly TimeSpan FixtureWatchdog = TimeSpan.FromSeconds(8);
 
     /// <summary>A seventeenth valid Focus command cannot exceed the pending-command budget.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task SeventeenthPendingFocusIsRejectedWithoutFailingAdmittedCommands()
     {
         string directory = CreateScratchDirectory();
@@ -68,7 +68,7 @@ public sealed class MachineNativePressureTests
     }
 
     /// <summary>An unread, full lifecycle queue fails the exact channel instead of dropping events.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task FullLifecycleQueueTerminatesTheOwnedChild()
     {
         string directory = CreateScratchDirectory();
@@ -116,7 +116,7 @@ public sealed class MachineNativePressureTests
     }
 
     /// <summary>Overlapping and later Stop calls share one result and one exact-child cleanup.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task OverlappingStopCallsShareTheSingleNativeCommand()
     {
         string directory = CreateScratchDirectory();

@@ -378,7 +378,7 @@
             <Button IsEnabled="{Binding CanLoad}" Click="SendImage">
               <TextBlock Text="{Binding SendLabel}" TextWrapping="Wrap" />
             </Button>
-            <Button IsEnabled="{Binding CanLoad}" Click="ReadText">
+            <Button IsVisible="{Binding CanRecognizeText}" IsEnabled="{Binding CanLoad}" Click="ReadText">
               <TextBlock Text="{Binding OcrLabel}" TextWrapping="Wrap" />
             </Button>
           </WrapPanel>

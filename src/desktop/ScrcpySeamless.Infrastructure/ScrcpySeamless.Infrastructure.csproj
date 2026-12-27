@@ -3,6 +3,8 @@
     <ProjectReference Include="../ScrcpySeamless.Core/ScrcpySeamless.Core.csproj" />
     <EmbeddedResource Include="../../../scripts/portable-runtime.json"
                       LogicalName="ScrcpySeamless.Infrastructure.Runtime.portable-runtime.json" />
+    <EmbeddedResource Include="../../../scripts/portable-runtime-linux-x64.json"
+                      LogicalName="ScrcpySeamless.Infrastructure.Runtime.portable-runtime-linux-x64.json" />
     <EmbeddedResource Include="../../../scripts/install-portable-update.ps1"
                       LogicalName="ScrcpySeamless.Infrastructure.Updates.install-portable-update.ps1" />
   </ItemGroup>

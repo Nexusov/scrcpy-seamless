@@ -248,6 +248,7 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
     public string FavoriteLabel => text.Get("tools.favorite");
     public string ResetLabel => text.Get("launchUi.reset");
     public string SendLabel => text.Get("tools.send");
+    public bool CanRecognizeText => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
     public string OcrLabel => text.Get("tools.ocr");
     public string Status => notice is null ? "" : text.Get(notice);
     public bool HasApps => apps.Count > 0;
@@ -470,7 +471,21 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
 
             Directory.CreateDirectory(Path.GetDirectoryName(favoritesPath)!);
             string temp = favoritesPath + ".tmp";
-            File.WriteAllLines(temp, next);
+            var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
+
+            if (OperatingSystem.IsLinux())
+            {
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            using (var writer = new StreamWriter(temp, options))
+            {
+                foreach (string package in next)
+                {
+                    writer.WriteLine(package);
+                }
+            }
+
             File.Move(temp, favoritesPath, true);
             favorites.Clear();
             favorites.UnionWith(next);
@@ -513,6 +528,7 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
                 return;
             }
 
+#if WINDOWS
             string result;
             try
             {
@@ -533,6 +549,9 @@ public sealed class LaunchToolsViewModel : ObservableViewModel
             }
 
             display(result);
+#else
+            throw new PlatformNotSupportedException();
+#endif
         });
 
     private async Task RunAsync(Func<AdbDevice, CancellationToken, Task> work)

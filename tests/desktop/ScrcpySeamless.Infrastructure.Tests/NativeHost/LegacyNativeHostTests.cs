@@ -179,7 +179,7 @@ public sealed class LegacyNativeHostTests
     }
 
     /// <summary>Natural child exit settles once and does not trigger an automatic replacement.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task ImmediateChildExitCompletesWithoutRestart()
     {
         using EventWaitHandle stopEvent = new(false, EventResetMode.ManualReset);
@@ -196,7 +196,7 @@ public sealed class LegacyNativeHostTests
     }
 
     /// <summary>Large simultaneous pipes continue draining after bounded retention is full.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task LargeOutputCannotBlockCompletion()
     {
         using EventWaitHandle stopEvent = new(false, EventResetMode.ManualReset);
@@ -213,7 +213,7 @@ public sealed class LegacyNativeHostTests
     }
 
     /// <summary>Local lifecycle evidence is bounded and excludes raw native output.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task LifecycleTraceContainsOnlyOrderedOwnedProcessEvents()
     {
         string directory = CreateDirectory();
@@ -254,7 +254,7 @@ public sealed class LegacyNativeHostTests
     }
 
     /// <summary>Repeated stop signals the named event and waits for the same exact child.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task StopTwiceGracefullyReapsOnlyOwnedChild()
     {
         string directory = CreateDirectory();
@@ -283,7 +283,7 @@ public sealed class LegacyNativeHostTests
     }
 
     /// <summary>A pre-Stop assertion failure must settle the exact child before deleting its fixture.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task EarlyStopFixtureFailureDisposesChildBeforeDeletingDirectory()
     {
         string directory = CreateDirectory();
@@ -322,7 +322,7 @@ public sealed class LegacyNativeHostTests
     }
 
     /// <summary>Reports both a primary assertion failure and a later fixture-delete failure.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task StopFixturePreservesPrimaryAndCleanupFailures()
     {
         string directory = CreateDirectory();
@@ -359,7 +359,7 @@ public sealed class LegacyNativeHostTests
     }
 
     /// <summary>An early synthetic child exit gives a bounded readiness failure and no leaked child.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task StopFixtureReportsChildExitBeforeReadiness()
     {
         string directory = CreateDirectory();
@@ -381,7 +381,7 @@ public sealed class LegacyNativeHostTests
     }
 
     /// <summary>Cancellation of a readiness wait still closes the exact owned child.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task StopFixtureCleansUpWhenReadinessIsCancelled()
     {
         string directory = CreateDirectory();
@@ -412,7 +412,7 @@ public sealed class LegacyNativeHostTests
     }
 
     /// <summary>A visible marker is not ready while its synthetic writer still holds the file.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task ReadyMarkerWaitsForClosedPublication()
     {
         string directory = CreateDirectory();
@@ -475,7 +475,7 @@ public sealed class LegacyNativeHostTests
     }
 
     /// <summary>A failed stop attempt does not permanently poison cleanup of the same child.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task FailedStopCanBeRetriedAfterTheOwnedChildExits()
     {
         string directory = CreateDirectory();
@@ -522,7 +522,7 @@ public sealed class LegacyNativeHostTests
     }
 
     /// <summary>Escalation is explicit and cannot terminate an unrelated synthetic process.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task ForcedStopKillsOnlyTheOwnedNativeChild()
     {
         string directory = CreateDirectory();

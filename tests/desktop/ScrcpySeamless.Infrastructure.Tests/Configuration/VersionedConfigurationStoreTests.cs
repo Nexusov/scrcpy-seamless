@@ -69,6 +69,13 @@ public sealed class VersionedConfigurationStoreTests
         Assert.Equal(ConfigurationCommitStatus.Committed, savedConfiguration.Status);
         Assert.Equal(DesktopPreferencesCommitStatus.Committed, savedPreferences.Status);
 
+        if (OperatingSystem.IsLinux())
+        {
+            const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            Assert.Equal(ownerOnly, File.GetUnixFileMode(previous.ConfigurationFile));
+            Assert.Equal(ownerOnly, File.GetUnixFileMode(previous.DesktopPreferencesFile));
+        }
+
         Directory.Move(previous.Directory, current.Directory);
 
         ConfigurationReadResult restoredConfiguration = await new VersionedConfigurationStore(current.ConfigurationFile)

@@ -77,7 +77,7 @@ if (-not $RuntimeArchiveDirectory) {
 }
 
 $desktopProject = Join-Path $repositoryDirectory 'src\desktop\ScrcpySeamless.Desktop\ScrcpySeamless.Desktop.csproj'
-& dotnet publish $desktopProject --configuration Release --runtime win-x64 --self-contained true --no-restore --output $packagePath
+& dotnet publish $desktopProject --configuration Release --framework net10.0-windows10.0.19041.0 --runtime win-x64 --self-contained true --no-restore --output $packagePath
 
 if ($LASTEXITCODE -ne 0) {
     throw 'Self-contained Desktop publish failed; inspect the partial DEV directory.'

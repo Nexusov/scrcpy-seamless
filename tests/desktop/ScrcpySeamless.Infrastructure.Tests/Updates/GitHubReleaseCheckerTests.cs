@@ -91,7 +91,9 @@ public sealed class GitHubReleaseCheckerTests
 
         Assert.Equal(ReleaseCheckStatus.UpdateAvailable, result.Status);
         Assert.Equal(published, result.Version);
-        Assert.Equal(new PortableReleaseAsset(new(AssetUrl), Payload.Length, Digest), result.PortableAsset);
+        Assert.Equal($"https://github.com/Nexusov/scrcpy-seamless/releases/tag/v{published}", result.ReleaseUri!.AbsoluteUri);
+        Assert.Equal(OperatingSystem.IsWindows() ? new PortableReleaseAsset(new(AssetUrl), Payload.Length, Digest) : null,
+            result.PortableAsset);
     }
 
     [Theory]

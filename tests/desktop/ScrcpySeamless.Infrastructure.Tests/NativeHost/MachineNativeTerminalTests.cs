@@ -13,7 +13,7 @@ public sealed class MachineNativeTerminalTests
     private static readonly TimeSpan FixtureSetupWatchdog = TimeSpan.FromSeconds(15);
 
     /// <summary>A terminal observation settles an already received command without inventing success.</summary>
-    [Theory]
+    [WindowsProcessTheory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task TerminalLifecycleSettlesUnansweredFocusBeforeDisposal(bool cancelCallerAfterSend)
@@ -75,21 +75,21 @@ public sealed class MachineNativeTerminalTests
     }
 
     /// <summary>Disposal after a terminal observation waits for the closing child without issuing Stop.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task DisposeAfterTerminalBeforeExitPreservesWindowClose()
     {
         await AssertTerminalStopRaceAsync(stopBeforeTerminal: false);
     }
 
     /// <summary>A terminal observation winning an in-flight Stop preserves the observed exit.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task TerminalBeforeStopResultPreservesWindowClose()
     {
         await AssertTerminalStopRaceAsync(stopBeforeTerminal: true);
     }
 
     /// <summary>A child that reports termination but never exits is still limited to owned escalation.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task TerminalWithoutChildExitEscalatesTheExactProcess()
     {
         string directory = Path.Combine(Path.GetTempPath(), "scrcpy-machine-terminal-hang-" + Guid.NewGuid().ToString("N"));
@@ -161,7 +161,7 @@ public sealed class MachineNativeTerminalTests
     }
 
     /// <summary>A queued command write failing after native termination cannot rewrite the observed exit.</summary>
-    [Theory]
+    [WindowsProcessTheory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -360,21 +360,21 @@ public sealed class MachineNativeTerminalTests
     }
 
     /// <summary>An interrupted outgoing header ends the channel instead of retrying shifted bytes.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task PartiallyPublishedOutgoingFrameFailsTheExactChannel()
     {
         await AssertInterruptedWriteFailsAsync(blockUntilDeadline: false);
     }
 
     /// <summary>A blocked outgoing write obeys the finite production deadline and exact-child cleanup.</summary>
-    [Fact]
+    [WindowsProcessFact]
     public async Task BlockedOutgoingFrameFailsWithinTheWriteBudget()
     {
         await AssertInterruptedWriteFailsAsync(blockUntilDeadline: true);
     }
 
     /// <summary>Unknown and explicitly fatal native terminal reasons remain conservative.</summary>
-    [Theory]
+    [WindowsProcessTheory]
     [InlineData("unknown", 0)]
     [InlineData("nativeFailure", 17)]
     public async Task UnknownOrFatalTerminalDoesNotBecomeWindowClose(string nativeReason, int exitCode)

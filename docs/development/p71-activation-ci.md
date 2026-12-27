@@ -44,7 +44,7 @@ pending-at-the-time observation and this original failed attempt remain visible.
 
 ## Demonstrated fixture boundary and unresolved historical cause
 
-The [service](../../src/desktop/ScrcpySeamless.Infrastructure/Activation/WindowsControlCenterActivation.cs)
+The [service](../../src/desktop/ScrcpySeamless.Infrastructure/Activation/ControlCenterActivation.cs)
 and [test](../../tests/desktop/ScrcpySeamless.Infrastructure.Tests/Activation/WindowsControlCenterActivationTests.cs)
 were byte-identical at base and reviewed head. One frozen focused run passed
 1/1; the frozen class passed 5/5. Neither result dismisses the hosted failure.

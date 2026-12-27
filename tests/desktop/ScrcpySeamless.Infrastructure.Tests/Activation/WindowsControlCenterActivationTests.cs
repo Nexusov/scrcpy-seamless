@@ -16,14 +16,10 @@ public sealed class WindowsControlCenterActivationTests
     [Fact]
     public async Task SameScopeForwardsAndReleasesOwnership()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         string root = NewSyntheticRoot();
-        await using WindowsControlCenterActivation primary = new(root);
-        await using WindowsControlCenterActivation repeated = new(root.ToUpperInvariant());
+        await using ControlCenterActivation primary = new(root);
+        string sameRoot = OperatingSystem.IsWindows() ? root.ToUpperInvariant() : Path.Combine(root, ".");
+        await using ControlCenterActivation repeated = new(sameRoot);
         ActivationRequest show = new(ActivationKind.ShowControlCenter);
         Assert.Equal(ActivationDisposition.PrimaryOwner,
             await primary.AcquireOrForwardAsync(show, TestContext.Current.CancellationToken));
@@ -40,7 +36,7 @@ public sealed class WindowsControlCenterActivationTests
         Assert.False(Directory.Exists(root));
 
         await primary.DisposeAsync();
-        await using WindowsControlCenterActivation successor = new(root);
+        await using ControlCenterActivation successor = new(root);
         Assert.Equal(ActivationDisposition.PrimaryOwner,
             await successor.AcquireOrForwardAsync(show, TestContext.Current.CancellationToken));
     }
@@ -49,14 +45,9 @@ public sealed class WindowsControlCenterActivationTests
     [Fact]
     public async Task SeparateDataRootsOwnSeparateEndpoints()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         string root = NewSyntheticRoot();
-        await using WindowsControlCenterActivation first = new(Path.Combine(root, "one"));
-        await using WindowsControlCenterActivation second = new(Path.Combine(root, "two"));
+        await using ControlCenterActivation first = new(Path.Combine(root, "one"));
+        await using ControlCenterActivation second = new(Path.Combine(root, OperatingSystem.IsLinux() ? "ONE" : "two"));
         ActivationRequest show = new(ActivationKind.ShowControlCenter);
 
         Assert.Equal(ActivationDisposition.PrimaryOwner,
@@ -67,18 +58,60 @@ public sealed class WindowsControlCenterActivationTests
         Assert.False(Directory.Exists(root));
     }
 
+    [Fact]
+    public async Task QueuedLaunchesEachReachTheSamePrimary()
+    {
+        string root = NewSyntheticRoot();
+        await using ControlCenterActivation primary = new(root);
+        CancellationToken token = TestContext.Current.CancellationToken;
+        Assert.Equal(ActivationDisposition.PrimaryOwner,
+            await primary.AcquireOrForwardAsync(new(ActivationKind.ShowControlCenter), token));
+        SessionId[] sessions = [SessionId.New(), SessionId.New(), SessionId.New()];
+
+        await Task.WhenAll(sessions.Select(async session =>
+        {
+            await using ControlCenterActivation peer = new(root);
+            Assert.Equal(ActivationDisposition.ForwardedToPrimary,
+                await peer.AcquireOrForwardAsync(new(ActivationKind.FocusSession, session), token));
+        })).WaitAsync(TestDeadline, token);
+
+        IAsyncEnumerable<ActivationRequest> requests = primary.ObserveRequestsAsync(token);
+        await primary.DisposeAsync();
+        List<SessionId> delivered = [];
+
+        await foreach (ActivationRequest request in requests)
+        {
+            delivered.Add(request.SessionId!.Value);
+        }
+
+        Assert.Equal(sessions.OrderBy(id => id.Value), delivered.OrderBy(id => id.Value));
+    }
+
+    [Fact]
+    public async Task DisconnectedPeerDoesNotPreventTheNextLaunch()
+    {
+        string root = NewSyntheticRoot();
+        await using ControlCenterActivation primary = new(root);
+        CancellationToken token = TestContext.Current.CancellationToken;
+        ActivationRequest show = new(ActivationKind.ShowControlCenter);
+        Assert.Equal(ActivationDisposition.PrimaryOwner, await primary.AcquireOrForwardAsync(show, token));
+
+        await using (NamedPipeClientStream abandoned = new(".", primary.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous))
+        {
+            await abandoned.ConnectAsync(token).WaitAsync(TestDeadline, token);
+        }
+
+        await using ControlCenterActivation repeated = new(root);
+        Assert.Equal(ActivationDisposition.ForwardedToPrimary, await repeated.AcquireOrForwardAsync(show, token));
+    }
+
     /// <summary>Malformed and oversized messages cannot become activation commands.</summary>
     [Fact]
     public async Task RejectsUntrustedCommandBeforeDeliveringValidSessionFocus()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         string root = NewSyntheticRoot();
-        await using WindowsControlCenterActivation primary = new(root);
-        await using WindowsControlCenterActivation repeated = new(root);
+        await using ControlCenterActivation primary = new(root);
+        await using ControlCenterActivation repeated = new(root);
         ActivationRequest show = new(ActivationKind.ShowControlCenter);
         Assert.Equal(ActivationDisposition.PrimaryOwner,
             await primary.AcquireOrForwardAsync(show, TestContext.Current.CancellationToken));
@@ -137,13 +170,8 @@ public sealed class WindowsControlCenterActivationTests
     [Fact]
     public async Task DisposeDoesNotWaitForSilentPeer()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         string root = NewSyntheticRoot();
-        WindowsControlCenterActivation primary = new(root);
+        ControlCenterActivation primary = new(root);
         ActivationRequest show = new(ActivationKind.ShowControlCenter);
         Assert.Equal(ActivationDisposition.PrimaryOwner,
             await primary.AcquireOrForwardAsync(show, TestContext.Current.CancellationToken));
@@ -152,7 +180,7 @@ public sealed class WindowsControlCenterActivationTests
         await silentPeer.ConnectAsync(TestContext.Current.CancellationToken);
 
         await primary.DisposeAsync().AsTask().WaitAsync(TestDeadline, TestContext.Current.CancellationToken);
-        await using WindowsControlCenterActivation successor = new(root);
+        await using ControlCenterActivation successor = new(root);
         Assert.Equal(ActivationDisposition.PrimaryOwner,
             await successor.AcquireOrForwardAsync(show, TestContext.Current.CancellationToken));
     }
@@ -161,12 +189,7 @@ public sealed class WindowsControlCenterActivationTests
     [Fact]
     public void RejectsRelativeScope()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        Assert.Throws<ArgumentException>(() => new WindowsControlCenterActivation("relative-data"));
+        Assert.Throws<ArgumentException>(() => new ControlCenterActivation("relative-data"));
     }
 
     private static string NewSyntheticRoot() =>

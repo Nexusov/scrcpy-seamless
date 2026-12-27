@@ -8,12 +8,16 @@ using ScrcpySeamless.Core.Application.Activation;
 
 namespace ScrcpySeamless.Infrastructure.Activation;
 
-/// <summary>Coordinates one normal control center per Windows user and data root.</summary>
-public sealed class WindowsControlCenterActivation : IControlCenterActivation
+/// <summary>Retains the original public name for existing Windows callers.</summary>
+public sealed class WindowsControlCenterActivation(string dataRoot) : ControlCenterActivation(dataRoot);
+
+/// <summary>Coordinates one normal control center per user and data root.</summary>
+public class ControlCenterActivation : IControlCenterActivation
 {
     private const int ConnectionTimeoutMilliseconds = 3000;
     private const int RequestTimeoutMilliseconds = 5000;
     private const int MaximumRequestBytes = 64;
+    private readonly string mutexName;
     private readonly SemaphoreSlim acquisition = new(1, 1);
     // An internal, nonblocking test observer; normal composition never installs it.
     private readonly Action<ActivationObservation>? observation;
@@ -28,21 +32,16 @@ public sealed class WindowsControlCenterActivation : IControlCenterActivation
     internal string PipeName { get; }
 
     /// <summary>Uses the explicit normal data root as the scope of the activation endpoint.</summary>
-    public WindowsControlCenterActivation(string dataRoot)
+    public ControlCenterActivation(string dataRoot)
         : this(dataRoot, null)
     {
     }
 
     /// <summary>Observes the real pipe path in controlled tests without replacing timing or transport.</summary>
-    internal WindowsControlCenterActivation(string dataRoot, Action<ActivationObservation>? observation)
+    internal ControlCenterActivation(string dataRoot, Action<ActivationObservation>? observation)
     {
         this.observation = observation;
         ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
-
-        if (!OperatingSystem.IsWindows())
-        {
-            throw new PlatformNotSupportedException("Control-center activation requires Windows.");
-        }
 
         if (!Path.IsPathFullyQualified(dataRoot))
         {
@@ -50,11 +49,29 @@ public sealed class WindowsControlCenterActivation : IControlCenterActivation
         }
 
         string normalizedRoot = Path.GetFullPath(dataRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string userId = WindowsIdentity.GetCurrent().User?.Value
-            ?? throw new InvalidOperationException("The current Windows user identity is unavailable.");
-        byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(userId + "\n" + normalizedRoot.ToUpperInvariant()));
-        string scope = Convert.ToHexString(digest);
-        PipeName = "scrcpy-seamless-control-" + scope;
+        string userId;
+
+        if (OperatingSystem.IsWindows())
+        {
+            using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+            userId = identity.User?.Value
+                ?? throw new InvalidOperationException("The current Windows user identity is unavailable.");
+            normalizedRoot = normalizedRoot.ToUpperInvariant();
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            userId = Environment.UserName;
+        }
+        else
+        {
+            throw new PlatformNotSupportedException("Control-center activation requires Windows or Linux.");
+        }
+
+        byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(userId + "\n" + normalizedRoot));
+        string name = "scrcpy-seamless-control-" + Convert.ToHexString(digest);
+        mutexName = OperatingSystem.IsWindows() ? "Local\\" + name : name;
+        // Use a short, fixed Unix socket path even when launches have different or long TMPDIRs.
+        PipeName = OperatingSystem.IsLinux() ? "/tmp/" + name : name;
     }
 
     /// <summary>Starts the sole owner listener or sends a bounded activation command to it.</summary>
@@ -74,7 +91,7 @@ public sealed class WindowsControlCenterActivation : IControlCenterActivation
                 return ActivationDisposition.PrimaryOwner;
             }
 
-            OwnerLease candidate = await OwnerLease.TryAcquireAsync("Local\\" + PipeName, cancellationToken)
+            OwnerLease candidate = await OwnerLease.TryAcquireAsync(mutexName, cancellationToken)
                 .ConfigureAwait(false);
 
             if (candidate.IsOwner)
@@ -133,23 +150,30 @@ public sealed class WindowsControlCenterActivation : IControlCenterActivation
 
             disposed = true;
             Observe(ActivationStage.DisposeStarted);
-            lifetime.Cancel();
-            activeServer?.Dispose();
 
-            if (listener is not null)
+            try
             {
-                await listener.ConfigureAwait(false);
+                lifetime.Cancel();
+                activeServer?.Dispose();
+
+                if (listener is not null)
+                {
+                    await listener.ConfigureAwait(false);
+                }
             }
-
-            requests.Writer.TryComplete();
-            owner?.Dispose();
-
-            if (owner is not null)
+            finally
             {
-                Observe(ActivationStage.OwnershipReleased);
+                requests.Writer.TryComplete();
+                owner?.Dispose();
+
+                if (owner is not null)
+                {
+                    Observe(ActivationStage.OwnershipReleased);
+                }
+
+                lifetime.Dispose();
+                Observe(ActivationStage.DisposeCompleted);
             }
-            lifetime.Dispose();
-            Observe(ActivationStage.DisposeCompleted);
         }
         finally
         {
@@ -157,7 +181,7 @@ public sealed class WindowsControlCenterActivation : IControlCenterActivation
         }
     }
 
-    /// <summary>Creates the unchanged same-user, single-instance activation endpoint.</summary>
+    /// <summary>Creates the same-user, single-instance activation endpoint.</summary>
     private NamedPipeServerStream CreateServer()
     {
         NamedPipeServerStream server = new(
@@ -183,64 +207,32 @@ public sealed class WindowsControlCenterActivation : IControlCenterActivation
         {
             while (!cancellationToken.IsCancellationRequested)
             {
+                Observe(ActivationStage.AcceptStarted);
+
                 try
                 {
-                    using (server)
-                    {
-                        Observe(ActivationStage.AcceptStarted);
-                        await server.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
-                        Observe(ActivationStage.Accepted);
-                        using CancellationTokenSource requestDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                        requestDeadline.CancelAfter(RequestTimeoutMilliseconds);
-                        Observe(ActivationStage.DeadlineArmed);
-
-                        try
-                        {
-                            ActivationRequest? request = await ReadRequestAsync(server, requestDeadline.Token, observation)
-                                .ConfigureAwait(false);
-                            bool accepted = request is not null;
-
-                            if (request is not null)
-                            {
-                                await requests.Writer.WriteAsync(request, requestDeadline.Token).ConfigureAwait(false);
-                                Observe(ActivationStage.Delivered);
-                            }
-
-                            if (!accepted)
-                            {
-                                Observe(ActivationStage.Rejected);
-                            }
-
-                            Observe(ActivationStage.ResponseWriteStarted);
-                            await server.WriteAsync(Encoding.ASCII.GetBytes(accepted ? "OK\n" : "NO\n"), requestDeadline.Token)
-                                .ConfigureAwait(false);
-                            Observe(ActivationStage.ResponseWritten);
-                            await server.FlushAsync(requestDeadline.Token).ConfigureAwait(false);
-                            Observe(ActivationStage.ResponseFlushed);
-                        }
-                        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
-                        {
-                            // Observe cancellation after the actual read/write settles, not via a racing token callback.
-                            ActivationCancellationCause cancellationCause = cancellationToken.IsCancellationRequested
-                                ? ActivationCancellationCause.Lifetime
-                                : requestDeadline.IsCancellationRequested
-                                    ? ActivationCancellationCause.RequestDeadline : ActivationCancellationCause.None;
-                            Observe(ActivationStage.DeadlineCancelled, cancellationCause: cancellationCause,
-                                errorHResult: exception.HResult);
-                            // A silent peer cannot hold the single activation listener indefinitely.
-                        }
-                        catch (IOException exception) when (!cancellationToken.IsCancellationRequested)
-                        {
-                            Observe(ActivationStage.PeerDisconnected, errorHResult: exception.HResult);
-                            // A disconnected peer does not change primary ownership.
-                        }
-                    }
+                    await server.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
                 }
-                finally
+                catch (UnauthorizedAccessException exception) when (OperatingSystem.IsLinux())
                 {
-                    Observe(ActivationStage.PipeDisposed);
+                    // A foreign Unix peer can fail the current-user check during accept.
+                    Observe(ActivationStage.Rejected, errorHResult: exception.HResult);
+                    continue;
                 }
 
+                Observe(ActivationStage.Accepted);
+                await HandleRequestAsync(server, cancellationToken).ConfigureAwait(false);
+
+                if (OperatingSystem.IsLinux())
+                {
+                    // Closing the Unix listener also resets peers already waiting in its accept queue.
+                    server.Disconnect();
+                    Observe(ActivationStage.PipeDisposed);
+                    continue;
+                }
+
+                server.Dispose();
+                Observe(ActivationStage.PipeDisposed);
                 server = CreateServer();
                 activeServer = server;
             }
@@ -260,11 +252,57 @@ public sealed class WindowsControlCenterActivation : IControlCenterActivation
         }
     }
 
+    private async Task HandleRequestAsync(NamedPipeServerStream server, CancellationToken cancellationToken)
+    {
+        using CancellationTokenSource requestDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        requestDeadline.CancelAfter(RequestTimeoutMilliseconds);
+        Observe(ActivationStage.DeadlineArmed);
+
+        try
+        {
+            ActivationRequest? request = await ReadRequestAsync(server, requestDeadline.Token, observation)
+                .ConfigureAwait(false);
+            if (request is not null)
+            {
+                await requests.Writer.WriteAsync(request, requestDeadline.Token).ConfigureAwait(false);
+                Observe(ActivationStage.Delivered);
+            }
+            else
+            {
+                Observe(ActivationStage.Rejected);
+            }
+
+            Observe(ActivationStage.ResponseWriteStarted);
+            await server.WriteAsync(Encoding.ASCII.GetBytes(request is null ? "NO\n" : "OK\n"), requestDeadline.Token)
+                .ConfigureAwait(false);
+            Observe(ActivationStage.ResponseWritten);
+            await server.FlushAsync(requestDeadline.Token).ConfigureAwait(false);
+            Observe(ActivationStage.ResponseFlushed);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Observe cancellation after the actual read/write settles, not via a racing token callback.
+            ActivationCancellationCause cancellationCause = cancellationToken.IsCancellationRequested
+                ? ActivationCancellationCause.Lifetime
+                : requestDeadline.IsCancellationRequested
+                    ? ActivationCancellationCause.RequestDeadline : ActivationCancellationCause.None;
+            Observe(ActivationStage.DeadlineCancelled, cancellationCause: cancellationCause,
+                errorHResult: exception.HResult);
+            // A silent peer cannot hold the single activation listener indefinitely.
+        }
+        catch (IOException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            Observe(ActivationStage.PeerDisconnected, errorHResult: exception.HResult);
+            // A disconnected peer does not change primary ownership.
+        }
+    }
+
     private async Task ForwardAsync(ActivationRequest request, CancellationToken cancellationToken)
     {
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(RequestTimeoutMilliseconds);
-        await using NamedPipeClientStream client = new(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await using NamedPipeClientStream client = new(".", PipeName, PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         await client.ConnectAsync(ConnectionTimeoutMilliseconds, deadline.Token).ConfigureAwait(false);
         string command = request.Kind switch
         {
@@ -386,7 +424,10 @@ public sealed class WindowsControlCenterActivation : IControlCenterActivation
         {
             try
             {
-                using Mutex mutex = new(false, name);
+                // Linux launches from different terminals can have different session IDs.
+                using Mutex mutex = OperatingSystem.IsLinux()
+                    ? new Mutex(name, new NamedWaitHandleOptions { CurrentSessionOnly = false })
+                    : new Mutex(false, name);
                 bool hasOwnership;
 
                 try

@@ -21,11 +21,6 @@ public sealed class ActivationPeerSchedulingTests
     [Fact]
     public async Task CompleteInvalidPeerDoesNotDependOnCallerSynchronizationContext()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         string root = NewSyntheticRoot();
         ObservationTrace trace = new();
         HeldSynchronizationContext heldContext = new();
@@ -33,7 +28,7 @@ public sealed class ActivationPeerSchedulingTests
             CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         using CancellationTokenSource peerCancellation =
             CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        await using WindowsControlCenterActivation primary = new(root, trace.Record);
+        await using ControlCenterActivation primary = new(root, trace.Record);
         SynchronizationContext? originalContext = SynchronizationContext.Current;
         trace.RecordClient("CallerSynchronizationContext:" + (originalContext?.GetType().Name ?? "None"));
         Task<string> peer;
@@ -101,11 +96,6 @@ public sealed class ActivationPeerSchedulingTests
     [Fact]
     public async Task ExpiredSilentPeerDoesNotDeliverAndPrimaryAcceptsFreshFocus()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         string root = NewSyntheticRoot();
         ObservationTrace trace = new();
         using CancellationTokenSource observationCancellation =
@@ -113,7 +103,7 @@ public sealed class ActivationPeerSchedulingTests
         using CancellationTokenSource peerCancellation =
             CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         peerCancellation.CancelAfter(TestDeadline);
-        await using WindowsControlCenterActivation primary = new(root, trace.Record);
+        await using ControlCenterActivation primary = new(root, trace.Record);
         await using NamedPipeClientStream peer = new(".", primary.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         Task<IReadOnlyList<ActivationRequest>>? collected = null;
 
@@ -175,7 +165,7 @@ public sealed class ActivationPeerSchedulingTests
         ActivationRequest show = new(ActivationKind.ShowControlCenter);
         Assert.Equal(ActivationDisposition.PrimaryOwner,
             await options.Primary.AcquireOrForwardAsync(show, TestContext.Current.CancellationToken));
-        await using WindowsControlCenterActivation repeated = new(options.Root);
+        await using ControlCenterActivation repeated = new(options.Root);
         SessionId sessionId = SessionId.New();
         Assert.Equal(ActivationDisposition.ForwardedToPrimary,
             await repeated.AcquireOrForwardAsync(new(ActivationKind.FocusSession, sessionId),
@@ -186,7 +176,7 @@ public sealed class ActivationPeerSchedulingTests
         ActivationRequest only = Assert.Single(received);
         Assert.Equal(ActivationKind.FocusSession, only.Kind);
         Assert.Equal(sessionId, only.SessionId);
-        await using WindowsControlCenterActivation successor = new(options.Root);
+        await using ControlCenterActivation successor = new(options.Root);
         Assert.Equal(ActivationDisposition.PrimaryOwner,
             await successor.AcquireOrForwardAsync(show, TestContext.Current.CancellationToken));
         Assert.False(Directory.Exists(options.Root));
@@ -232,8 +222,8 @@ public sealed class ActivationPeerSchedulingTests
     private static string NewSyntheticRoot() =>
         Path.Combine(Path.GetTempPath(), "scrcpy-activation-scheduling-test-" + Guid.NewGuid().ToString("N"));
 
-    private sealed record CollectionOptions(WindowsControlCenterActivation Primary, CancellationToken CancellationToken);
-    private sealed record FocusOptions(string Root, WindowsControlCenterActivation Primary,
+    private sealed record CollectionOptions(ControlCenterActivation Primary, CancellationToken CancellationToken);
+    private sealed record FocusOptions(string Root, ControlCenterActivation Primary,
         Task<IReadOnlyList<ActivationRequest>> Collected);
     private sealed record PeerOptions(Task<string> Peer, ObservationTrace Trace);
     private sealed record PendingContinuation(SendOrPostCallback Callback, object? State);
