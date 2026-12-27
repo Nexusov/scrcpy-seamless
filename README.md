@@ -4,7 +4,7 @@ Mirror and control your Android phone from Windows or Linux. Unplug the USB cabl
 the mirror can reconnect over Wi-Fi in the same window. Plug it back in and
 the app switches back to USB once the connection is stable
 
-**[Download for Windows and Linux](https://github.com/Nexusov/scrcpy-seamless/releases/latest)** · [Discussions](https://github.com/Nexusov/scrcpy-seamless/discussions) · [New issue](https://github.com/Nexusov/scrcpy-seamless/issues/new/choose) · [Report a bug][bug-report] · [Build from source](docs/BUILD.md)
+**[Download](https://github.com/Nexusov/scrcpy-seamless/releases/latest)** · [Discussions](https://github.com/Nexusov/scrcpy-seamless/discussions) · [New issue](https://github.com/Nexusov/scrcpy-seamless/issues/new/choose) · [Report a bug][bug-report] · [Build from source](docs/BUILD.md)
 
 [bug-report]: https://github.com/Nexusov/scrcpy-seamless/issues/new?template=bug_report.yml
 
